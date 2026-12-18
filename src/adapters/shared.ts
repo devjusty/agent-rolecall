@@ -1,0 +1,94 @@
+import { join, basename } from 'node:path';
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
+import { parse as parseToml } from 'smol-toml';
+import { installationStatus } from '../fs.js';
+import type { Adapter, Component, Evidence, Finding, ScanContext, Tool } from '../model.js';
+
+type Located = { path: string; scope: Evidence['scope'] };
+export type Locations = {
+  config: Located[];
+  skills?: Located[];
+  plugins?: Located[];
+  executable?: string;
+};
+
+export function agentAdapter(id: string, name: string, locations: (context: ScanContext) => Locations): Adapter {
+  return {
+    id,
+    async scan(context) {
+      const found = locations(context);
+      const evidence: Evidence[] = [];
+      const components: Component[] = [];
+      const capabilities = new Set<string>();
+      const findings: Finding[] = [];
+      const add = (path: string, scope: Evidence['scope'], kind: Evidence['kind']): Evidence => {
+        const source: Evidence = { path, scope, kind, detector: id, confidence: 'confirmed' };
+        evidence.push(source);
+        return source;
+      };
+      if (found.executable) {
+        for (const path of await context.fs.findOnPath(found.executable, context)) add(path, 'system', 'executable');
+      }
+      for (const location of found.config) {
+        const text = await context.fs.readText(location.path);
+        if (text.error) {
+          findings.push({ code: 'unreadable-config', severity: 'warning', message: 'Configuration cannot be read', path: location.path, toolId: id });
+          continue;
+        }
+        if (text.value === undefined) continue;
+        const source = add(location.path, location.scope, 'config');
+        components.push({ kind: 'config', name: basename(location.path), source });
+        try {
+          let data: unknown;
+          if (location.path.endsWith('.toml')) data = parseToml(text.value);
+          else {
+            const errors: ParseError[] = [];
+            data = parseJsonc(text.value, errors, { allowTrailingComma: true });
+            if (errors.length) throw new Error('malformed');
+          }
+          if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('malformed');
+          const object = data as Record<string, unknown>;
+          if (id === 'claude-code' && object.hooks && typeof object.hooks === 'object' && !Array.isArray(object.hooks)) {
+            for (const hookName of Object.keys(object.hooks)) {
+              components.push({ kind: 'hook', name: hookName, source, status: 'unverified' });
+              capabilities.add('hooks');
+            }
+          }
+          if (id === 'claude-code' && object.enabledPlugins && typeof object.enabledPlugins === 'object' && !Array.isArray(object.enabledPlugins)) {
+            for (const pluginName of Object.keys(object.enabledPlugins)) components.push({ kind: 'plugin', name: pluginName, source, status: 'unverified' });
+            capabilities.add('plugins');
+          }
+          if (id === 'opencode' && Array.isArray(object.plugin)) {
+            for (const plugin of object.plugin) if (typeof plugin === 'string') components.push({ kind: 'plugin', name: plugin, source, status: 'unverified' });
+            capabilities.add('plugins');
+          }
+        } catch {
+          findings.push({ code: 'malformed-config', severity: 'warning', message: 'Configuration is malformed', path: location.path, toolId: id });
+        }
+      }
+      for (const [kind, directories] of [['skill', found.skills], ['plugin', found.plugins]] as const) {
+        for (const directory of directories || []) {
+          const listed = await context.fs.list(directory.path);
+          if (listed.error) {
+            findings.push({ code: 'unreadable-directory', severity: 'warning', message: `${kind} directory cannot be read`, path: directory.path, toolId: id });
+            continue;
+          }
+          if (!listed.value) continue;
+          const source = add(directory.path, directory.scope, 'directory');
+          for (const entry of listed.value) {
+            const path = join(directory.path, entry);
+            const type = (await context.fs.stat(path)).value;
+            if (kind === 'skill' && type !== 'directory') continue;
+            components.push({ kind, name: entry, source, referencedPath: path, status: 'present' });
+            capabilities.add(`${kind}s`);
+          }
+        }
+      }
+      const tools: Tool[] = evidence.length ? [{
+        id, name, category: 'agent', status: installationStatus(evidence), evidence, components,
+        capabilities: [...capabilities].sort(), installSources: [],
+      }] : [];
+      return { tools, findings };
+    },
+  };
+}

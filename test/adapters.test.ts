@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createReadonlyFs } from '../src/fs.js';
+import { scan } from '../src/scan.js';
+import { adapter as claude } from '../src/adapters/claude.js';
+import { adapter as opencode } from '../src/adapters/opencode.js';
+import { adapter as codex } from '../src/adapters/codex.js';
+import type { ScanContext } from '../src/model.js';
+
+async function fixture(run: (ctx: ScanContext) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), 'inventory-agents-'));
+  const home = join(root, 'home'), cwd = join(root, 'work');
+  await mkdir(home); await mkdir(cwd);
+  try {
+    await run({ home, cwd, platform: 'linux', env: { PATH: '' }, fs: createReadonlyFs(),
+      probe: { async run() { return { stdout: '', error: 'unavailable' }; } } });
+  } finally { await rm(root, { recursive: true, force: true }); }
+}
+
+test('Claude scopes settings, skills, hooks and plugins without leaking commands', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.claude', 'skills', 'review'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.claude'), { recursive: true });
+  await writeFile(join(ctx.home, '.claude', 'settings.json'), JSON.stringify({
+    hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'echo secret-token' }] }] },
+    enabledPlugins: { 'example@marketplace': true },
+  }));
+  await writeFile(join(ctx.cwd, '.claude', 'settings.local.json'), '{}');
+  const report = await scan(ctx, [claude]);
+  const tool = report.tools[0];
+  assert.equal(tool.status, 'footprint');
+  assert.ok(tool.components.some(c => c.kind === 'skill' && c.name === 'review'));
+  assert.ok(tool.components.some(c => c.kind === 'hook' && c.name === 'PreToolUse'));
+  assert.ok(tool.components.some(c => c.kind === 'plugin' && c.name === 'example@marketplace'));
+  assert.equal(JSON.stringify(report).includes('echo secret-token'), false);
+  assert.ok(tool.evidence.some(e => e.scope === 'project'));
+}));
+
+test('OpenCode accepts comments and trailing commas while preserving plugin/skill evidence', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.config', 'opencode', 'skills', 'audit'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.opencode', 'plugins'), { recursive: true });
+  await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.jsonc'), '{ // hi\n "plugin": ["example-plugin",], }');
+  await writeFile(join(ctx.cwd, '.opencode', 'plugins', 'local.ts'), 'export default {}');
+  const report = await scan(ctx, [opencode]);
+  assert.equal(report.findings.some(f => f.code === 'malformed-config'), false);
+  assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'audit'));
+  assert.ok(report.tools[0].components.some(c => c.kind === 'plugin' && c.name === 'local.ts'));
+}));
+
+test('Codex respects CODEX_HOME, reports malformed TOML and isolates other adapters', async () => fixture(async ctx => {
+  ctx.env.CODEX_HOME = join(ctx.home, 'custom-codex');
+  await mkdir(join(ctx.env.CODEX_HOME, 'skills', 'design'), { recursive: true });
+  await writeFile(join(ctx.env.CODEX_HOME, 'config.toml'), 'bad = [');
+  await mkdir(join(ctx.cwd, '.codex'));
+  await writeFile(join(ctx.cwd, '.codex', 'config.toml'), 'model = "some-model"');
+  const report = await scan(ctx, [codex, opencode]);
+  assert.equal(report.tools[0].id, 'codex');
+  assert.equal(report.tools[0].status, 'footprint');
+  assert.ok(report.findings.some(f => f.code === 'malformed-config' && f.toolId === 'codex'));
+  assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'design'));
+}));
