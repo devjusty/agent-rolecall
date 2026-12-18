@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createReadonlyFs, installationStatus } from '../src/fs.js';
 import type { Evidence } from '../src/model.js';
+import { makeTempDir } from './helpers.js';
 
 const evidence = (kind: Evidence['kind']): Evidence => ({
   path: '/test',
@@ -23,7 +23,7 @@ test('installation requires executable, extension or package evidence', () => {
 });
 
 test('missing, unreadable and symlink paths are bounded', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'inventory-fs-'));
+  const root = await makeTempDir('inventory-fs-');
   try {
     const fs = createReadonlyFs();
     assert.deepEqual(await fs.stat(join(root, 'missing')), {});
@@ -43,7 +43,7 @@ test('missing, unreadable and symlink paths are bounded', async () => {
 });
 
 test('PATH inspection handles Unix executables and Windows PATHEXT without spawning', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'inventory-path-'));
+  const root = await makeTempDir('inventory-path-');
   try {
     const fs = createReadonlyFs();
     await writeFile(join(root, 'herdr'), '');
@@ -55,9 +55,12 @@ test('PATH inspection handles Unix executables and Windows PATHEXT without spawn
     assert.deepEqual(await fs.findOnPath('agent-browser', { platform: 'win32', env: { PATH: root, PATHEXT: '.EXE;.CMD' } }), [
       join(root, 'agent-browser.EXE'),
     ]);
-    assert.deepEqual(await fs.findOnPath('agent-browser', { platform: 'win32', env: { PATH: `"${root}"`, PATHEXT: '.exe;.cmd' } }), [
-      join(root, 'agent-browser.EXE'),
-    ]);
+    assert.deepEqual(
+      (await fs.findOnPath('agent-browser', { platform: 'win32', env: { PATH: `"${root}"`, PATHEXT: '.exe;.cmd' } })).map(path =>
+        path.toLowerCase(),
+      ),
+      [join(root, 'agent-browser.exe').toLowerCase()],
+    );
     assert.deepEqual(await fs.findOnPath('linked-herdr', { platform: 'linux', env: { PATH: root } }), [join(root, 'linked-herdr')]);
   } finally {
     await rm(root, { recursive: true, force: true });

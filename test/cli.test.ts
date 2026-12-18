@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type CliIo, run } from '../src/cli.js';
 import type { ScanContext } from '../src/model.js';
+import { makeTempDir } from './helpers.js';
 
 function io(): { io: CliIo; output: string[]; errors: string[]; files: { path: string; text: string }[] } {
   const output: string[] = [],
@@ -107,8 +107,18 @@ test('published binary invokes the CLI help without a scan', () => {
   assert.match(result.stdout, /Usage: agent-inventory/);
 });
 
+test('published binary exits cleanly when stdout reports EPIPE', () => {
+  const script = [
+    "process.argv = [process.execPath, 'agent-inventory', '--help'];",
+    "process.stdout.write = () => { const error = Object.assign(new Error('pipe closed'), { code: 'EPIPE' }); process.stdout.emit('error', error); return false; };",
+    "await import('./bin/agent-inventory.mjs');",
+  ].join('\n');
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('synthetic home and project render all formats without Claude, OpenCode or fx config secrets', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'inventory-e2e-'));
+  const root = await makeTempDir('inventory-e2e-');
   try {
     const home = join(root, 'home'),
       cwd = join(root, 'project');
@@ -148,7 +158,7 @@ test('synthetic home and project render all formats without Claude, OpenCode or 
 
 test('CLI reports fx project configuration as a distinct agent', async () => {
   const fixture = io();
-  const root = await mkdtemp(join(tmpdir(), 'inventory-fx-cli-'));
+  const root = await makeTempDir('inventory-fx-cli-');
   try {
     const home = join(root, 'home'),
       cwd = join(root, 'work');

@@ -124,10 +124,15 @@ export function createReadonlyFs(): ReadonlyFs {
     async findOnPath(name, context) {
       const windows = context.platform === 'win32';
       const found: string[] = [];
+      const seen = new Set<string>();
       for (const directory of pathDirectories(context, windows)) {
         for (const suffix of pathSuffixes(context, windows)) {
           const candidate = join(directory, `${name}${suffix}`);
-          if ((await isRunnableFile(candidate, windows)) && !found.includes(candidate)) found.push(candidate);
+          const key = windows ? candidate.toLowerCase() : candidate;
+          if (!seen.has(key) && (await isRunnableFile(candidate, windows))) {
+            found.push(candidate);
+            seen.add(key);
+          }
         }
       }
       return found;
