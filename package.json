@@ -1,0 +1,19 @@
+{
+  "name": "agent-inventory",
+  "version": "0.1.0",
+  "description": "Offline inventory of coding agents and curated developer tools",
+  "type": "module",
+  "bin": {
+    "agent-inventory": "./bin/agent-inventory.mjs"
+  },
+  "files": ["bin", "dist/src", "README.md"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test dist/test/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.0.0"
+  }
+}

@@ -1,0 +1,71 @@
+export type Evidence = {
+  path: string;
+  detector: string;
+  confidence: 'confirmed' | 'inferred';
+  scope: 'user' | 'project' | 'system';
+  kind: 'executable' | 'extension' | 'config' | 'directory' | 'package';
+};
+
+export type Component = {
+  kind: 'skill' | 'hook' | 'plugin' | 'cli' | 'config';
+  name: string;
+  source: Evidence;
+  referencedPath?: string;
+  status?: 'present' | 'missing' | 'unverified';
+};
+
+export type Tool = {
+  id: string;
+  name: string;
+  category: 'agent' | 'developer-tool';
+  status: 'installed' | 'footprint';
+  evidence: Evidence[];
+  components: Component[];
+  capabilities: string[];
+  version?: string;
+  installSources: string[];
+};
+
+export type Finding = {
+  code: string;
+  severity: 'info' | 'warning' | 'error';
+  message: string;
+  toolId?: string;
+  path?: string;
+};
+
+export type Comparison = {
+  tools: { id: string; status: Tool['status']; capabilities: string[]; findings: Record<Finding['severity'], number> }[];
+};
+
+export type Report = {
+  schemaVersion: 1;
+  generatedAt: string;
+  scope: { home: string; cwd: string; platform: string };
+  tools: Tool[];
+  findings: Finding[];
+  comparison: Comparison;
+};
+
+export type ReadResult<T> = { value?: T; error?: 'unreadable' | 'too-large' };
+export type ReadonlyFs = {
+  stat(path: string): Promise<ReadResult<'file' | 'directory'>>;
+  readText(path: string): Promise<ReadResult<string>>;
+  list(path: string): Promise<ReadResult<string[]>>;
+  findOnPath(name: string, context: Pick<ScanContext, 'env' | 'platform'>): Promise<string[]>;
+};
+export type MetadataProbe = {
+  run(source: 'homebrew' | 'npm' | 'pnpm'): Promise<{ stdout: string; error?: string }>;
+};
+export type ScanContext = {
+  home: string;
+  cwd: string;
+  platform: NodeJS.Platform;
+  env: NodeJS.ProcessEnv;
+  fs: ReadonlyFs;
+  probe: MetadataProbe;
+};
+export type Adapter = {
+  id: string;
+  scan(context: ScanContext): Promise<{ tools: Tool[]; findings: Finding[] }>;
+};
