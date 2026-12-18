@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { access, lstat, stat as followStat, readFile, readdir, readlink } from 'node:fs/promises';
 import { delimiter, join, dirname, resolve } from 'node:path';
-import type { Evidence, ReadonlyFs, Tool } from './model.js';
+import type { Evidence, ReadResult, ReadonlyFs, Tool } from './model.js';
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 256;
@@ -35,6 +35,13 @@ export function createReadonlyFs(): ReadonlyFs {
       return {};
     } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
   };
+  // Early result for list()/links() when `path` is not a readable directory; undefined means it is one.
+  async function notDirectory(path: string): Promise<ReadResult<never> | undefined> {
+    const info = await stat(path);
+    if (info.error) return { error: info.error };
+    if (info.value === undefined) return {};
+    return info.value === 'directory' ? undefined : { error: 'unreadable' };
+  }
   return {
     stat,
     async readText(path) {
@@ -49,10 +56,8 @@ export function createReadonlyFs(): ReadonlyFs {
       } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
     },
     async list(path) {
-      const info = await stat(path);
-      if (info.error) return { error: info.error };
-      if (info.value === undefined) return {};
-      if (info.value !== 'directory') return { error: 'unreadable' };
+      const early = await notDirectory(path);
+      if (early) return early;
       try {
         const names = (await readdir(path)).sort().slice(0, MAX_ENTRIES);
         const valid: string[] = [];
@@ -61,10 +66,8 @@ export function createReadonlyFs(): ReadonlyFs {
       } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
     },
     async links(path) {
-      const info = await stat(path);
-      if (info.error) return { error: info.error };
-      if (info.value === undefined) return {};
-      if (info.value !== 'directory') return { error: 'unreadable' };
+      const early = await notDirectory(path);
+      if (early) return early;
       try {
         const found: { name: string; target: string }[] = [];
         for (const name of (await readdir(path)).sort().slice(0, MAX_ENTRIES)) {
