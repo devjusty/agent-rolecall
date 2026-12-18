@@ -13,8 +13,24 @@ import { adapter as cline } from '../src/adapters/cline.js';
 import { adapter as windsurf } from '../src/adapters/windsurf.js';
 import { adapter as devin } from '../src/adapters/devin.js';
 import { adapter as grok } from '../src/adapters/grok.js';
+import { adapter as ecc } from '../src/adapters/ecc.js';
+import { adapter as gemini } from '../src/adapters/gemini.js';
+import { adapter as router9 } from '../src/adapters/router9.js';
+import { adapter as headroom } from '../src/adapters/headroom.js';
+import { adapter as headroomDesktop } from '../src/adapters/headroom-desktop.js';
+import { adapter as archon } from '../src/adapters/archon.js';
+import { adapter as beads } from '../src/adapters/beads.js';
+import { adapter as gsd } from '../src/adapters/gsd.js';
+import { adapter as copilot } from '../src/adapters/copilot.js';
+import { adapter as goose } from '../src/adapters/goose.js';
+import { adapter as amp } from '../src/adapters/amp.js';
+import { adapter as kiro } from '../src/adapters/kiro.js';
+import { adapter as ollama } from '../src/adapters/ollama.js';
+import { adapter as lmstudio } from '../src/adapters/lmstudio.js';
+import { adapter as omo } from '../src/adapters/omo.js';
 import { adapter as generic } from '../src/adapters/generic.js';
 import { run } from '../src/cli.js';
+import { renderTerminal } from '../src/render/terminal.js';
 import type { ScanContext } from '../src/model.js';
 
 async function fixture(run: (ctx: ScanContext) => Promise<void>) {
@@ -457,4 +473,209 @@ test('fx corroborates executable with fx-specific footprint and suppresses ambig
   assert.ok(fx.evidence.some((source: { kind: string }) => source.kind === 'executable'));
   assert.equal(footReport.findings.some((finding: { code: string; toolId: string }) =>
     finding.code === 'ambiguous-executable' && finding.toolId === 'fx'), false);
+}));
+
+test('ECC detected from install state footprint and npm executable', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.claude', 'ecc'), { recursive: true });
+  await writeFile(join(ctx.home, '.claude', 'ecc', 'install-state.json'), '{}');
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'ecc-install'), '');
+  await chmod(join(bin, 'ecc-install'), 0o755);
+  const footprint = await scan(ctx, [ecc, generic]);
+  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['ecc', 'footprint']]);
+  const installed = await scan({ ...ctx, env: { PATH: bin } }, [ecc, generic]);
+  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['ecc', 'installed']]);
+}));
+
+test('Oh My OpenAgent detected from omo config and npm executable', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+  await writeFile(join(ctx.home, '.config', 'opencode', 'oh-my-opencode.jsonc'), '{}');
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'oh-my-openagent'), '');
+  await chmod(join(bin, 'oh-my-openagent'), 0o755);
+  const footprint = await scan(ctx, [omo, generic]);
+  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['oh-my-openagent', 'footprint']]);
+  const installed = await scan({ ...ctx, env: { PATH: bin } }, [omo, generic]);
+  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['oh-my-openagent', 'installed']]);
+}));
+
+test('OpenCode lists V1 tuple, V2 object plugins and both plugin directories', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.config', 'opencode', 'plugin'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.opencode', 'plugins'), { recursive: true });
+  await writeFile(join(ctx.home, '.config', 'opencode', 'plugin', 'old.ts'), '');
+  await writeFile(join(ctx.cwd, '.opencode', 'plugins', 'new.ts'), '');
+  await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), JSON.stringify({
+    plugin: ['a-plugin', ['b-plugin', { x: 1 }]], plugins: [{ package: '@c/plugin', options: { secret: 'CANARY' } }] }));
+  const report = await scan(ctx, [opencode]);
+  const names = report.tools[0].components.filter(c => c.kind === 'plugin').map(c => c.name).sort();
+  assert.deepEqual(names, ['@c/plugin', 'a-plugin', 'b-plugin', 'new.ts', 'old.ts']);
+  assert.equal(JSON.stringify(report).includes('CANARY'), false);
+  assert.match(renderTerminal(report), /Plugins: @c\/plugin, a-plugin, b-plugin, new\.ts, old\.ts/);
+}));
+
+test('review fixes: URL plugin names, Gemini extension files, dot skill dirs, bare .omo', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+  await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), JSON.stringify({
+    plugin: ['superpowers@git+https://CANARY@example.invalid/x.git', 'git+https://CANARY@example.invalid/repo'] }));
+  await mkdir(join(ctx.home, '.gemini', 'extensions', 'real'), { recursive: true });
+  await writeFile(join(ctx.home, '.gemini', 'extensions', 'extension-enablement.json'), '{}');
+  await mkdir(join(ctx.home, '.codex', 'skills', '.system'), { recursive: true });
+  await mkdir(join(ctx.home, '.omo'), { recursive: true });
+  const report = await scan(ctx, [opencode, gemini, codex, omo]);
+  const plugins = (id: string) => report.tools.find(t => t.id === id)!.components.filter(c => c.kind === 'plugin').map(c => c.name).sort();
+  assert.deepEqual(plugins('opencode'), ['[unverified plugin]', 'superpowers']);
+  assert.deepEqual(plugins('gemini-cli'), ['real']);
+  assert.equal(JSON.stringify(report).includes('CANARY'), false);
+  assert.equal(report.findings.some(f => f.path?.includes('.system')), false);
+  assert.equal(report.tools.some(t => t.id === 'oh-my-openagent'), false);
+}));
+
+test('9Router detected from ~/.9router and npm executable', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.9router'), { recursive: true });
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, '9router'), '');
+  await chmod(join(bin, '9router'), 0o755);
+  const footprint = await scan(ctx, [router9, generic]);
+  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['9router', 'footprint']]);
+  const installed = await scan({ ...ctx, env: { PATH: bin } }, [router9, generic]);
+  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['9router', 'installed']]);
+}));
+
+test('Headroom detected from ~/.headroom and headroom executable', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.headroom'), { recursive: true });
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'headroom'), '');
+  await chmod(join(bin, 'headroom'), 0o755);
+  const footprint = await scan(ctx, [headroom, generic]);
+  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['headroom', 'footprint']]);
+  const installed = await scan({ ...ctx, env: { PATH: bin } }, [headroom, generic]);
+  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['headroom', 'installed']]);
+}));
+
+test('Headroom Desktop detected from app data dir, XDG override, and its executable', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.local', 'share', 'Headroom'), { recursive: true });
+  const footprint = await scan(ctx, [headroomDesktop, generic]);
+  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['headroom-desktop', 'footprint']]);
+  const xdg = join(ctx.home, 'xdg');
+  await mkdir(join(xdg, 'Headroom'), { recursive: true });
+  const custom = await scan({ ...ctx, env: { PATH: '', XDG_DATA_HOME: xdg } }, [headroomDesktop]);
+  assert.deepEqual(custom.tools[0].evidence.map(e => e.path), [join(xdg, 'Headroom')]);
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'headroom-desktop'), '');
+  await chmod(join(bin, 'headroom-desktop'), 0o755);
+  const installed = await scan({ ...ctx, env: { PATH: bin } }, [headroomDesktop, generic]);
+  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['headroom-desktop', 'installed']]);
+}));
+
+test('Archon detected from ARCHON_HOME, project .archon and executable', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.archon'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.archon', 'workflows'), { recursive: true });
+  const footprint = await scan(ctx, [archon, generic]);
+  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['archon', 'footprint']]);
+  assert.equal(footprint.tools[0].evidence.length, 2);
+  const custom = join(ctx.home, 'custom');
+  await mkdir(custom);
+  const home = await scan({ ...ctx, env: { PATH: '', ARCHON_HOME: custom } }, [archon]);
+  assert.ok(home.tools[0].evidence.some(e => e.path === custom));
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'archon'), '');
+  await chmod(join(bin, 'archon'), 0o755);
+  const installed = await scan({ ...ctx, env: { PATH: bin } }, [archon, generic]);
+  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['archon', 'installed']]);
+}));
+
+test('Beads detected from project .beads, BEADS_DIR and bd executable', async () => fixture(async ctx => {
+  await mkdir(join(ctx.cwd, '.beads'), { recursive: true });
+  const footprint = await scan(ctx, [beads, generic]);
+  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['beads', 'footprint']]);
+  const custom = join(ctx.home, 'custom-beads');
+  await mkdir(custom);
+  const dir = await scan({ ...ctx, env: { PATH: '', BEADS_DIR: custom } }, [beads]);
+  assert.deepEqual(dir.tools[0].evidence.map(e => e.path), [custom]);
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'bd'), '');
+  await chmod(join(bin, 'bd'), 0o755);
+  const installed = await scan({ ...ctx, env: { PATH: bin } }, [beads, generic]);
+  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['beads', 'installed']]);
+}));
+
+test('GSD Core detected from install manifest and executable, not bare .planning', async () => fixture(async ctx => {
+  await mkdir(join(ctx.cwd, '.planning'), { recursive: true });
+  assert.deepEqual((await scan(ctx, [gsd])).tools, []);
+  await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+  await writeFile(join(ctx.home, '.config', 'opencode', 'gsd-file-manifest.json'), '{}');
+  const footprint = await scan(ctx, [gsd, generic]);
+  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['gsd-core', 'footprint']]);
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'gsd-tools'), '');
+  await chmod(join(bin, 'gsd-tools'), 0o755);
+  const installed = await scan({ ...ctx, env: { PATH: bin } }, [gsd, generic]);
+  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['gsd-core', 'installed']]);
+}));
+
+test('Copilot CLI, Goose, Amp and Kiro inventory config footprints without claiming shared paths', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.copilot', 'skills', 'review'), { recursive: true });
+  await writeFile(join(ctx.home, '.copilot', 'skills', 'review', 'SKILL.md'), '');
+  await writeFile(join(ctx.home, '.copilot', 'mcp-config.json'), '{}');
+  await mkdir(join(ctx.home, '.config', 'goose', 'recipes'), { recursive: true });
+  await writeFile(join(ctx.home, '.config', 'goose', 'config.yaml'), 'GOOSE_PROVIDER: x');
+  await writeFile(join(ctx.home, '.config', 'goose', 'recipes', 'r.yaml'), '');
+  await mkdir(join(ctx.home, '.config', 'amp', 'plugins'), { recursive: true });
+  await writeFile(join(ctx.home, '.config', 'amp', 'settings.json'), '{}');
+  await writeFile(join(ctx.home, '.config', 'amp', 'plugins', 'p.ts'), '');
+  await mkdir(join(ctx.home, '.config', 'agents', 'skills', 'shared'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.kiro', 'steering'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.kiro', 'settings'), { recursive: true });
+  await writeFile(join(ctx.cwd, '.kiro', 'steering', 'product.md'), '');
+  await writeFile(join(ctx.cwd, '.kiro', 'settings', 'mcp.json'), '{}');
+  const report = await scan(ctx, [copilot, goose, amp, kiro]);
+  assert.deepEqual(report.tools.map(t => [t.id, t.status]),
+    [['amp', 'footprint'], ['copilot-cli', 'footprint'], ['goose', 'footprint'], ['kiro', 'footprint']]);
+  const comps = (id: string) => report.tools.find(t => t.id === id)!.components.map(c => `${c.kind}:${c.name}`);
+  assert.ok(comps('copilot-cli').includes('skill:review'));
+  assert.ok(comps('goose').includes('config:config.yaml') && comps('goose').includes('config:r.yaml'));
+  assert.ok(comps('amp').includes('plugin:p.ts'));
+  assert.equal(comps('amp').some(c => c.includes('shared')), false);
+  assert.ok(comps('kiro').includes('config:product.md'));
+  assert.equal(report.findings.some(f => f.code === 'malformed-config'), false);
+}));
+
+test('Ollama and LM Studio detected from data dirs and executables', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.ollama'), { recursive: true });
+  await mkdir(join(ctx.home, '.lmstudio'), { recursive: true });
+  const models = join(ctx.home, 'big-disk');
+  await mkdir(models);
+  const footprint = await scan({ ...ctx, env: { PATH: '', OLLAMA_MODELS: models } }, [ollama, lmstudio, generic]);
+  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['lm-studio', 'footprint'], ['ollama', 'footprint']]);
+  assert.ok(footprint.tools.find(t => t.id === 'ollama')!.evidence.some(e => e.path === models));
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  for (const name of ['ollama', 'lms']) { await writeFile(join(bin, name), ''); await chmod(join(bin, name), 0o755); }
+  const installed = await scan({ ...ctx, env: { PATH: bin } }, [ollama, lmstudio, generic]);
+  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['lm-studio', 'installed'], ['ollama', 'installed']]);
+}));
+
+test('skill container directories are descended; empty dot dirs and truly missing manifests behave', async () => fixture(async ctx => {
+  const skills = join(ctx.home, '.claude', 'skills');
+  await mkdir(join(skills, 'synced', 'uuid-1', 'pptx'), { recursive: true });
+  await writeFile(join(skills, 'synced', 'uuid-1', 'pptx', 'SKILL.md'), '');
+  await writeFile(join(skills, 'synced', '.bucket-x'), '');
+  await mkdir(join(skills, '.system', 'imagegen'), { recursive: true });
+  await writeFile(join(skills, '.system', 'imagegen', 'SKILL.md'), '');
+  await mkdir(join(skills, '.empty'), { recursive: true });
+  await mkdir(join(skills, 'broken'), { recursive: true });
+  await mkdir(join(skills, 'plain'), { recursive: true });
+  await writeFile(join(skills, 'plain', 'SKILL.md'), '');
+  const report = await scan(ctx, [claude]);
+  const comps = report.tools[0].components.filter(c => c.kind === 'skill').map(c => `${c.name}:${c.status}`).sort();
+  assert.deepEqual(comps, ['broken:missing', 'imagegen:present', 'plain:present', 'pptx:present']);
+  assert.equal(report.findings.filter(f => f.code === 'missing-reference').length, 1);
 }));

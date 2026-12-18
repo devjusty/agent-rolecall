@@ -76,3 +76,14 @@ test('HTML is offline and escapes all special characters in content and attribut
   assert.equal(html.includes('<script src='), false);
   assert.equal(html.includes('http://'), false);
 });
+
+test('--audit terminal output shows skill and hook counts; default does not', () => {
+  const source = { path: '/s', detector: 'x', confidence: 'confirmed' as const, scope: 'user' as const, kind: 'directory' as const };
+  const tool = { id: 'claude-code', name: 'Claude Code', category: 'agent' as const, status: 'installed' as const, evidence: [source],
+    components: [{ kind: 'skill' as const, name: 'a', source }, { kind: 'skill' as const, name: 'b', source }, { kind: 'hook' as const, name: 'PreToolUse', source }],
+    capabilities: [], installSources: [] };
+  const report: Report = { schemaVersion: 1, generatedAt: '2026-01-01T00:00:00.000Z', scope: { home: '/h', cwd: '/w', platform: 'linux' },
+    tools: [tool], findings: [], comparison: { tools: [] } };
+  assert.match(renderTerminal(report, true), /Claude Code \(installed\)\n  Skills: 2, Hooks: 1/);
+  assert.doesNotMatch(renderTerminal(report), /Skills:/);
+});
