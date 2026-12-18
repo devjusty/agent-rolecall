@@ -13,6 +13,7 @@ export const catalog: CatalogEntry[] = [
   { id: 'copilot-cli', name: 'GitHub Copilot CLI', category: 'agent', packages: { npm: ['@github/copilot'], pnpm: ['@github/copilot'], 'homebrew-cask': ['copilot-cli'] }, executables: [] },
   { id: 'goose', name: 'Goose', category: 'agent', packages: { 'homebrew-formula': ['block-goose-cli'] }, executables: [] },
   { id: 'amp', name: 'Amp', category: 'agent', packages: { npm: ['@sourcegraph/amp', '@ampcode/cli'], pnpm: ['@sourcegraph/amp', '@ampcode/cli'] }, executables: ['amp'] },
+  { id: 'kiro', name: 'Kiro', category: 'agent', packages: {}, executables: ['kiro-cli'] },
   { id: 'herdr', name: 'Herdr', category: 'developer-tool', packages: { 'homebrew-formula': ['herdr'] }, executables: ['herdr'] },
   { id: 'agent-browser', name: 'Agent Browser', category: 'developer-tool', packages: { 'homebrew-formula': ['agent-browser'], npm: ['agent-browser'], pnpm: ['agent-browser'] }, executables: ['agent-browser'] },
   { id: 'oh-my-openagent', name: 'Oh My OpenAgent', category: 'developer-tool', packages: { npm: ['oh-my-openagent', 'oh-my-opencode'], pnpm: ['oh-my-openagent', 'oh-my-opencode'] }, executables: ['oh-my-openagent', 'oh-my-opencode'] },
