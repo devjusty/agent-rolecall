@@ -41,8 +41,10 @@ test('PATH inspection handles Unix executables and Windows PATHEXT without spawn
     await writeFile(join(root, 'herdr'), '');
     await chmod(join(root, 'herdr'), 0o755);
     await writeFile(join(root, 'agent-browser.EXE'), '');
+    await symlink(join(root, 'herdr'), join(root, 'linked-herdr'));
     assert.deepEqual(await fs.findOnPath('herdr', { platform: 'linux', env: { PATH: root } }), [join(root, 'herdr')]);
     assert.deepEqual(await fs.findOnPath('herdr', { platform: 'darwin', env: { PATH: root } }), [join(root, 'herdr')]);
     assert.deepEqual(await fs.findOnPath('agent-browser', { platform: 'win32', env: { PATH: root, PATHEXT: '.EXE;.CMD' } }), [join(root, 'agent-browser.EXE')]);
+    assert.deepEqual(await fs.findOnPath('linked-herdr', { platform: 'linux', env: { PATH: root } }), [join(root, 'linked-herdr')]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

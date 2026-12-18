@@ -7,8 +7,11 @@ import type { Adapter, Component, Evidence, Finding, ScanContext, Tool } from '.
 type Located = { path: string; scope: Evidence['scope'] };
 export type Locations = {
   config: Located[];
+  plain?: Located[];
   skills?: Located[];
   plugins?: Located[];
+  hooks?: Located[];
+  rules?: Located[];
   executable?: string;
 };
 
@@ -54,6 +57,15 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
               capabilities.add('hooks');
             }
           }
+          if (id === 'cursor' && object.hooks && typeof object.hooks === 'object' && !Array.isArray(object.hooks)) {
+            for (const hookName of Object.keys(object.hooks)) components.push({ kind: 'hook', name: hookName, source, status: 'unverified' });
+            capabilities.add('hooks');
+          }
+          if (location.path.endsWith('plugin.json')) {
+            const pluginName = typeof object.name === 'string' ? object.name : basename(location.path);
+            components.push({ kind: 'plugin', name: pluginName, source, status: 'present' });
+            capabilities.add('plugins');
+          }
           if (id === 'claude-code' && object.enabledPlugins && typeof object.enabledPlugins === 'object' && !Array.isArray(object.enabledPlugins)) {
             for (const pluginName of Object.keys(object.enabledPlugins)) components.push({ kind: 'plugin', name: pluginName, source, status: 'unverified' });
             capabilities.add('plugins');
@@ -66,7 +78,13 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
           findings.push({ code: 'malformed-config', severity: 'warning', message: 'Configuration is malformed', path: location.path, toolId: id });
         }
       }
-      for (const [kind, directories] of [['skill', found.skills], ['plugin', found.plugins]] as const) {
+      for (const location of found.plain || []) {
+        const result = await context.fs.stat(location.path);
+        if (result.value !== 'file') continue;
+        const source = add(location.path, location.scope, 'config');
+        components.push({ kind: 'config', name: basename(location.path), source });
+      }
+      for (const [kind, directories] of [['skill', found.skills], ['plugin', found.plugins], ['hook', found.hooks], ['config', found.rules]] as const) {
         for (const directory of directories || []) {
           const listed = await context.fs.list(directory.path);
           if (listed.error) {
@@ -79,8 +97,9 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
             const path = join(directory.path, entry);
             const type = (await context.fs.stat(path)).value;
             if (kind === 'skill' && type !== 'directory') continue;
+            if (kind === 'config' && type !== 'file') continue;
             components.push({ kind, name: entry, source, referencedPath: path, status: 'present' });
-            capabilities.add(`${kind}s`);
+            if (kind !== 'config') capabilities.add(`${kind}s`);
           }
         }
       }

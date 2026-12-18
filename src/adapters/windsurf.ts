@@ -1,0 +1,9 @@
+import { join } from 'node:path';
+import { agentAdapter } from './shared.js';
+
+export const adapter = agentAdapter('windsurf', 'Windsurf', context => ({
+  executable: 'windsurf',
+  config: [],
+  plain: [{ path: join(context.home, '.codeium', 'windsurf', 'memories', 'global_rules.md'), scope: 'user' }],
+  rules: [{ path: join(context.cwd, '.windsurf', 'rules'), scope: 'project' }],
+}));

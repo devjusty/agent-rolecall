@@ -8,6 +8,12 @@ import { scan } from '../src/scan.js';
 import { adapter as claude } from '../src/adapters/claude.js';
 import { adapter as opencode } from '../src/adapters/opencode.js';
 import { adapter as codex } from '../src/adapters/codex.js';
+import { adapter as cursor } from '../src/adapters/cursor.js';
+import { adapter as cline } from '../src/adapters/cline.js';
+import { adapter as windsurf } from '../src/adapters/windsurf.js';
+import { adapter as devin } from '../src/adapters/devin.js';
+import { adapter as grok } from '../src/adapters/grok.js';
+import { adapter as generic } from '../src/adapters/generic.js';
 import type { ScanContext } from '../src/model.js';
 
 async function fixture(run: (ctx: ScanContext) => Promise<void>) {
@@ -60,4 +66,34 @@ test('Codex respects CODEX_HOME, reports malformed TOML and isolates other adapt
   assert.equal(report.tools[0].status, 'footprint');
   assert.ok(report.findings.some(f => f.code === 'malformed-config' && f.toolId === 'codex'));
   assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'design'));
+}));
+
+test('Cursor, Cline and Windsurf own distinct local evidence', async () => fixture(async ctx => {
+  await mkdir(join(ctx.cwd, '.cursor', 'skills', 'review'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.cursor-plugin'), { recursive: true });
+  await writeFile(join(ctx.cwd, '.cursor', 'hooks.json'), '{"hooks":{"beforeShellExecution":[]}}');
+  await writeFile(join(ctx.cwd, '.cursor-plugin', 'plugin.json'), '{"name":"test-plugin"}');
+  await mkdir(join(ctx.cwd, '.cline', 'skills', 'fix'), { recursive: true });
+  await writeFile(join(ctx.cwd, '.clinerules'), 'never disclose a secret');
+  await mkdir(join(ctx.cwd, '.windsurf', 'rules'), { recursive: true });
+  await writeFile(join(ctx.cwd, '.windsurf', 'rules', 'review.md'), 'rule');
+  const report = await scan(ctx, [cursor, cline, windsurf, devin, grok, generic]);
+  assert.deepEqual(report.tools.map(t => t.id), ['cline', 'cursor', 'windsurf']);
+  assert.ok(report.tools.find(t => t.id === 'cursor')?.components.some(c => c.kind === 'hook'));
+  assert.ok(report.tools.find(t => t.id === 'cursor')?.components.some(c => c.kind === 'plugin'));
+  assert.ok(report.tools.find(t => t.id === 'cline')?.components.some(c => c.name === '.clinerules'));
+  assert.equal(JSON.stringify(report).includes('never disclose'), false);
+}));
+
+test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () => fixture(async ctx => {
+  await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
+  await writeFile(join(ctx.cwd, '.devin', 'config.json'), '{}');
+  await mkdir(join(ctx.cwd, '.grok', 'plugins'), { recursive: true });
+  await writeFile(join(ctx.cwd, '.grok', 'config.toml'), '[models]\ndefault = "grok-build"');
+  await mkdir(join(ctx.cwd, '.agents', 'skills', 'unclaimed'), { recursive: true });
+  const report = await scan(ctx, [devin, grok, generic]);
+  assert.deepEqual(report.tools.map(t => t.id), ['devin', 'generic', 'grok']);
+  assert.equal(report.tools.find(t => t.id === 'devin')?.status, 'footprint');
+  assert.equal(report.tools.find(t => t.id === 'grok')?.status, 'footprint');
+  assert.equal(report.tools.find(t => t.id === 'generic')?.evidence[0].confidence, 'inferred');
 }));

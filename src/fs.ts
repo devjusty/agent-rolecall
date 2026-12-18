@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access, lstat, readFile, readdir } from 'node:fs/promises';
+import { access, lstat, stat as followStat, readFile, readdir } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import type { Evidence, ReadonlyFs, Tool } from './model.js';
 
@@ -57,7 +57,8 @@ export function createReadonlyFs(): ReadonlyFs {
       for (const directory of paths) {
         for (const extension of extensions) {
           const candidate = join(directory, `${name}${extension}`);
-          if ((await stat(candidate)).value !== 'file') continue;
+          try { if (!(await followStat(candidate)).isFile()) continue; }
+          catch { continue; }
           if (!windows) {
             try { await access(candidate, constants.X_OK); } catch { continue; }
           }
