@@ -12,6 +12,8 @@ export const adapter = agentAdapter('opencode', 'OpenCode', context => {
       }))),
     ],
     skills: [{ path: join(user, 'skills'), scope: 'user' }, { path: join(project, 'skills'), scope: 'project' }],
-    plugins: [{ path: join(user, 'plugins'), scope: 'user' }, { path: join(project, 'plugins'), scope: 'project' }],
+    plugins: [user, project].flatMap((root, i) => ['plugins', 'plugin'].map(dir => ({
+      path: join(root, dir), scope: i === 0 ? 'user' as const : 'project' as const })),
+    ),
   };
 });
