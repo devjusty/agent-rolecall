@@ -10,6 +10,8 @@ const commands = {
   homebrew: ['brew', 'info', '--json=v2', '--installed'],
   npm: ['npm', 'ls', '--global', '--depth=0', '--json'],
   pnpm: ['pnpm', 'list', '--global', '--depth=0', '--json'],
+  dpkg: ['dpkg-query', '-W', '-f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n'],
+  rpm: ['rpm', '-qa', '--qf', '%{NAME}\\t%{VERSION}-%{RELEASE}\\n'],
 } as const;
 type Runner = (file: string, args: string[], options: {
   shell: false; timeout: number; maxBuffer: number; cwd: string; env: NodeJS.ProcessEnv;

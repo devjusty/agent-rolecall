@@ -47,6 +47,10 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
         if (text.value === undefined) continue;
         const source = add(location.path, location.scope, 'config');
         components.push({ kind: 'config', name: basename(location.path), source });
+        if (!text.value.trim()) {
+          findings.push({ code: 'empty-config', severity: 'info', message: 'Configuration is empty', path: location.path, toolId: id });
+          continue;
+        }
         try {
           let data: unknown;
           if (location.path.endsWith('.toml')) data = parseToml(text.value);
@@ -75,6 +79,32 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
               const event = supportedEvents.find(name =>
                 name.toLowerCase() === key.replaceAll('_', '').toLowerCase());
               if (!event) continue;
+              components.push({ kind: 'hook', name: event, source, status: 'unverified' });
+              capabilities.add('hooks');
+            }
+          }
+          if (id === 'gemini-cli' && object.hooks && typeof object.hooks === 'object' && !Array.isArray(object.hooks)) {
+            const supportedEvents = new Set(['SessionStart', 'SessionEnd', 'BeforeAgent', 'AfterAgent',
+              'BeforeModel', 'AfterModel', 'BeforeToolSelection', 'BeforeTool', 'AfterTool',
+              'PreCompress', 'Notification']);
+            for (const key of Object.keys(object.hooks)) {
+              if (!supportedEvents.has(key)) continue;
+              components.push({ kind: 'hook', name: key, source, status: 'unverified' });
+              capabilities.add('hooks');
+            }
+          }
+          if (id === 'antigravity' && basename(location.path) === 'hooks.json') {
+            const supportedEvents = new Set(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
+            const foundEvents = new Set<string>();
+            for (const [key, value] of Object.entries(object)) {
+              if (supportedEvents.has(key)) foundEvents.add(key);
+              else if (value && typeof value === 'object' && !Array.isArray(value)) {
+                for (const nestedKey of Object.keys(value)) {
+                  if (supportedEvents.has(nestedKey)) foundEvents.add(nestedKey);
+                }
+              }
+            }
+            for (const event of foundEvents) {
               components.push({ kind: 'hook', name: event, source, status: 'unverified' });
               capabilities.add('hooks');
             }

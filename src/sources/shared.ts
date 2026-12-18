@@ -1,18 +1,19 @@
 import { classify, type PackageSource } from '../catalog.js';
 import type { Adapter, ScanContext, Tool, Finding, Evidence } from '../model.js';
 
-export async function packages(context: ScanContext, manager: 'homebrew' | 'npm' | 'pnpm',
-  entries: (value: unknown) => { source: PackageSource; name: string; version?: string }[]): Promise<ReturnType<Adapter['scan']> extends Promise<infer T> ? T : never> {
+export async function packages(context: ScanContext, manager: 'homebrew' | 'npm' | 'pnpm' | 'dpkg' | 'rpm',
+  entries: (value: unknown) => { source: PackageSource; name: string; version?: string }[],
+  parse: (stdout: string) => unknown = JSON.parse): Promise<ReturnType<Adapter['scan']> extends Promise<infer T> ? T : never> {
   const result = await context.probe.run(manager);
   if (result.error) return { tools: [], findings: [{ code: 'package-source-unavailable', severity: 'info', message: `${manager} inventory unavailable` }] };
   let parsed: unknown;
-  try { parsed = JSON.parse(result.stdout); }
+  try { parsed = parse(result.stdout); }
   catch { return { tools: [], findings: [{ code: 'malformed-package-metadata', severity: 'warning', message: `${manager} returned invalid metadata` }] }; }
   const tools: Tool[] = [];
   const findings: Finding[] = [];
   try {
     for (const item of entries(parsed).slice(0, 10000)) {
-      if (!item || typeof item.name !== 'string' || !/^[\w@./-]{1,256}$/.test(item.name) ||
+      if (!item || typeof item.name !== 'string' || !/^[\w@./+-]{1,256}$/.test(item.name) ||
         (item.version !== undefined && (typeof item.version !== 'string' || item.version.length > 128))) {
         findings.push({ code: 'malformed-package-metadata', severity: 'warning', message: `${manager} returned an invalid package entry` });
         continue;

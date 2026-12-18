@@ -1,6 +1,6 @@
 import type { Tool } from './model.js';
 
-export type PackageSource = 'homebrew-formula' | 'homebrew-cask' | 'npm' | 'pnpm';
+export type PackageSource = 'homebrew-formula' | 'homebrew-cask' | 'npm' | 'pnpm' | 'dpkg' | 'rpm';
 export type CatalogEntry = {
   id: string;
   name: string;
@@ -15,16 +15,18 @@ export const catalog: CatalogEntry[] = [
   { id: 'claude-code', name: 'Claude Code', category: 'agent', packages: { npm: ['@anthropic-ai/claude-code'], pnpm: ['@anthropic-ai/claude-code'] }, executables: ['claude'] },
   { id: 'opencode', name: 'OpenCode', category: 'agent', packages: { npm: ['opencode-ai'], pnpm: ['opencode-ai'], 'homebrew-formula': ['opencode'] }, executables: ['opencode'] },
   { id: 'codex', name: 'Codex', category: 'agent', packages: { npm: ['@openai/codex'], pnpm: ['@openai/codex'], 'homebrew-cask': ['codex'] }, executables: ['codex'] },
-  { id: 'cursor', name: 'Cursor', category: 'agent', packages: { 'homebrew-cask': ['cursor'] }, executables: ['cursor'] },
-  { id: 'windsurf', name: 'Windsurf', category: 'agent', packages: { 'homebrew-cask': ['windsurf'] }, executables: ['windsurf'] },
+  { id: 'cursor', name: 'Cursor', category: 'agent', packages: { 'homebrew-cask': ['cursor'], dpkg: ['cursor'], rpm: ['cursor'] }, executables: ['cursor'] },
+  { id: 'windsurf', name: 'Windsurf', category: 'agent', packages: { 'homebrew-cask': ['windsurf'], dpkg: ['windsurf'], rpm: ['windsurf'] }, executables: ['windsurf'] },
   { id: 'cline', name: 'Cline', category: 'agent', packages: {}, executables: [] },
   { id: 'grok', name: 'Grok', category: 'agent', packages: {}, executables: [] },
   { id: 'devin', name: 'Devin', category: 'agent', packages: {}, executables: [] },
   { id: 'fx', name: 'fx', category: 'agent', packages: {}, executables: ['fx'] },
   { id: 'crush', name: 'Crush', category: 'agent', packages: { 'homebrew-formula': ['crush'], npm: ['@charmland/crush'], pnpm: ['@charmland/crush'] }, executables: ['crush'] },
+  { id: 'gemini-cli', name: 'Gemini CLI', category: 'agent', packages: { 'homebrew-formula': ['gemini-cli'], npm: ['@google/gemini-cli'], pnpm: ['@google/gemini-cli'] }, executables: ['gemini'] },
+  { id: 'antigravity', name: 'Antigravity', category: 'agent', packages: { 'homebrew-cask': ['antigravity', 'antigravity-cli', 'antigravity-ide'], dpkg: ['antigravity'], rpm: ['antigravity'] }, executables: ['agy'] },
 ];
 
 export function classify(source: string, packageName: string): CatalogEntry | undefined {
-  if (!['homebrew-formula', 'homebrew-cask', 'npm', 'pnpm'].includes(source)) return undefined;
+  if (!['homebrew-formula', 'homebrew-cask', 'npm', 'pnpm', 'dpkg', 'rpm'].includes(source)) return undefined;
   return catalog.find(entry => entry.packages[source as PackageSource]?.includes(packageName));
 }

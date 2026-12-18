@@ -9,6 +9,8 @@ import { renderHtml } from './render/html.js';
 import { adapter as homebrew } from './sources/homebrew.js';
 import { adapter as npm } from './sources/npm.js';
 import { adapter as pnpm } from './sources/pnpm.js';
+import { adapter as dpkg } from './sources/dpkg.js';
+import { adapter as rpm } from './sources/rpm.js';
 import { adapter as managed } from './sources/managed.js';
 import { adapter as claude } from './adapters/claude.js';
 import { adapter as opencode } from './adapters/opencode.js';
@@ -20,6 +22,8 @@ import { adapter as grok } from './adapters/grok.js';
 import { adapter as cline } from './adapters/cline.js';
 import { adapter as fx } from './adapters/fx.js';
 import { adapter as crush } from './adapters/crush.js';
+import { adapter as gemini } from './adapters/gemini.js';
+import { adapter as antigravity } from './adapters/antigravity.js';
 import { adapter as generic } from './adapters/generic.js';
 import type { ScanContext } from './model.js';
 
@@ -49,8 +53,8 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
   try {
     const context = io.context || { home: homedir(), cwd: process.cwd(), platform: process.platform,
       env: process.env, fs: createReadonlyFs(), probe: createMetadataProbe(process.env) };
-    const report = await scan(context, [homebrew, npm, pnpm, managed, claude, opencode, codex,
-      cursor, windsurf, devin, grok, cline, fx, crush, generic]);
+    const report = await scan(context, [homebrew, npm, pnpm, dpkg, rpm, managed, claude, opencode, codex,
+      cursor, windsurf, devin, grok, cline, fx, crush, gemini, antigravity, generic]);
     const text = format === 'json' ? renderJson(report) : format === 'md' ? renderMarkdown(report)
       : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded);
     if (output) await io.writeFile(output, text);

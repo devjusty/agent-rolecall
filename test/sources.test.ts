@@ -5,6 +5,8 @@ import { createMetadataProbe } from '../src/probe.js';
 import { adapter as homebrew } from '../src/sources/homebrew.js';
 import { adapter as npm } from '../src/sources/npm.js';
 import { adapter as pnpm } from '../src/sources/pnpm.js';
+import { adapter as dpkg } from '../src/sources/dpkg.js';
+import { adapter as rpm } from '../src/sources/rpm.js';
 import { scan } from '../src/scan.js';
 import type { ScanContext, Adapter } from '../src/model.js';
 
@@ -57,6 +59,67 @@ test('Crush package metadata maps only its formula and scoped npm package', asyn
   assert.deepEqual(report.tools[0].installSources, ['homebrew', 'npm', 'pnpm']);
 });
 
+test('Gemini CLI and Antigravity package metadata map only curated IDs', async () => {
+  assert.equal(classify('homebrew-formula', 'gemini-cli')?.id, 'gemini-cli');
+  assert.equal(classify('npm', '@google/gemini-cli')?.id, 'gemini-cli');
+  assert.equal(classify('pnpm', '@google/gemini-cli')?.id, 'gemini-cli');
+  assert.equal(classify('npm', 'gemini-cli'), undefined);
+  assert.equal(classify('homebrew-cask', 'google-gemini'), undefined);
+  assert.equal(classify('homebrew-cask', 'antigravity')?.id, 'antigravity');
+  assert.equal(classify('homebrew-cask', 'antigravity-cli')?.id, 'antigravity');
+  assert.equal(classify('homebrew-cask', 'antigravity-ide')?.id, 'antigravity');
+  assert.equal(classify('homebrew-formula', 'antigravity'), undefined);
+  assert.equal(classify('npm', 'antigravity'), undefined);
+  const ctx = context({
+    homebrew: JSON.stringify({
+      formulae: [{ name: 'gemini-cli', installed: [{ version: '0.2.0' }] }],
+      casks: [{ token: 'antigravity-cli', installed: '1.0.0' }],
+    }),
+    npm: JSON.stringify({ dependencies: { '@google/gemini-cli': { version: '0.2.0' } } }),
+    pnpm: JSON.stringify([{ dependencies: [{ name: '@google/gemini-cli', version: '0.2.0' }] }]),
+  });
+  const report = await scan(ctx, [homebrew, npm, pnpm]);
+  assert.deepEqual(report.tools.map(tool => tool.id), ['antigravity', 'gemini-cli']);
+  assert.deepEqual(report.tools.find(tool => tool.id === 'antigravity')?.installSources, ['homebrew']);
+  assert.deepEqual(report.tools.find(tool => tool.id === 'gemini-cli')?.installSources, ['homebrew', 'npm', 'pnpm']);
+});
+
+test('dpkg and rpm detect installed Linux packages, skip removed dpkg states and ignore non-Linux platforms', async () => {
+  assert.equal(classify('dpkg', 'antigravity')?.id, 'antigravity');
+  assert.equal(classify('rpm', 'antigravity')?.id, 'antigravity');
+  assert.equal(classify('dpkg', 'cursor')?.id, 'cursor');
+  assert.equal(classify('rpm', 'windsurf')?.id, 'windsurf');
+  assert.equal(classify('dpkg', 'unrelated'), undefined);
+  const ctx = context({
+    dpkg: [
+      'antigravity\t1.2.3-1\tii ',
+      'cursor\t0.9.0\trc ',
+      'g++\t4:13.2.0-7ubuntu1\tii ',
+      'unrelated\t2.0.0\tii ',
+    ].join('\n'),
+    rpm: [
+      'antigravity\t1.2.3-1',
+      'windsurf\t1.5.0-1',
+      'gpg-pubkey\tdeadbeef-1',
+    ].join('\n'),
+  });
+  const report = await scan(ctx, [dpkg, rpm]);
+  assert.deepEqual(report.tools.map(tool => tool.id), ['antigravity', 'windsurf']);
+  assert.deepEqual(report.tools.find(tool => tool.id === 'antigravity')?.installSources, ['dpkg', 'rpm']);
+  assert.equal(report.tools.find(tool => tool.id === 'antigravity')?.version, '1.2.3-1');
+  assert.equal(report.findings.some(finding => finding.code === 'malformed-package-metadata'), false);
+  const mac = await scan({ ...ctx, platform: 'darwin' }, [dpkg, rpm]);
+  assert.deepEqual(mac.tools, []);
+  assert.deepEqual(mac.findings, []);
+});
+
+test('dpkg and rpm report malformed output without crashing', async () => {
+  const ctx = context({ dpkg: 'not-tsv', rpm: 'too\tmany\tfields' });
+  const report = await scan(ctx, [dpkg, rpm]);
+  assert.deepEqual(report.tools, []);
+  assert.equal(report.findings.filter(finding => finding.code === 'malformed-package-metadata').length, 2);
+});
+
 test('merges package sources, versions disagreement and agent config evidence', async () => {
   const config: Adapter = { id: 'config', async scan() { return { tools: [{
     id: 'claude-code', name: 'Claude Code', category: 'agent', status: 'footprint', evidence: [],
@@ -92,10 +155,12 @@ test('probe uses only fixed read-only argv and no shell', async () => {
     assert.equal(options.env.npm_config_offline, 'true');
     assert.equal(options.env.PATH?.includes('/work'), false);
     return { stdout: '{}' };
-  }, async source => `/usr/bin/${source === 'homebrew' ? 'brew' : source}`);
-  for (const source of ['homebrew', 'npm', 'pnpm'] as const) await probe.run(source);
+  }, async source => `/usr/bin/${source === 'homebrew' ? 'brew' : source === 'dpkg' ? 'dpkg-query' : source}`);
+  for (const source of ['homebrew', 'npm', 'pnpm', 'dpkg', 'rpm'] as const) await probe.run(source);
   assert.deepEqual(calls, ['/usr/bin/brew info --json=v2 --installed',
-    '/usr/bin/npm ls --global --depth=0 --json', '/usr/bin/pnpm list --global --depth=0 --json']);
+    '/usr/bin/npm ls --global --depth=0 --json', '/usr/bin/pnpm list --global --depth=0 --json',
+    '/usr/bin/dpkg-query -W -f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n',
+    '/usr/bin/rpm -qa --qf %{NAME}\\t%{VERSION}-%{RELEASE}\\n']);
 });
 
 test('probe does not execute a project-local manager from PATH', async () => {

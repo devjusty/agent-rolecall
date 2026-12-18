@@ -55,7 +55,7 @@ export type ReadonlyFs = {
   findOnPath(name: string, context: Pick<ScanContext, 'env' | 'platform'>): Promise<string[]>;
 };
 export type MetadataProbe = {
-  run(source: 'homebrew' | 'npm' | 'pnpm'): Promise<{ stdout: string; error?: string }>;
+  run(source: 'homebrew' | 'npm' | 'pnpm' | 'dpkg' | 'rpm'): Promise<{ stdout: string; error?: string }>;
 };
 export type ScanContext = {
   home: string;

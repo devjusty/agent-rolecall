@@ -258,3 +258,149 @@ test('Crush recognizes all documented JSON hook events and case-insensitive spel
   ['PermissionResult', 'PostCompact', 'PostToolUseFailure', 'PreToolUse', 'SessionStart']);
   assert.equal(output[0].includes('CANARY'), false);
 }));
+
+test('Gemini CLI inventories executable, GEMINI_CLI_HOME, GEMINI.md, skills, hooks and extensions without secrets', async () => fixture(async ctx => {
+  const customHome = join(ctx.home, 'custom-gemini-home');
+  const bin = join(ctx.home, 'bin');
+  ctx.env.GEMINI_CLI_HOME = customHome;
+  ctx.env.PATH = bin;
+  await mkdir(bin);
+  await writeFile(join(bin, 'gemini'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+  await chmod(join(bin, 'gemini'), 0o755);
+  await mkdir(join(ctx.home, '.gemini'), { recursive: true });
+  await writeFile(join(ctx.home, '.gemini', 'settings.json'), '{}');
+  await mkdir(join(customHome, '.gemini', 'skills', 'global-skill'), { recursive: true });
+  await mkdir(join(customHome, '.gemini', 'hooks'), { recursive: true });
+  await mkdir(join(customHome, '.gemini', 'extensions', 'my-ext'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.gemini', 'skills', 'local-skill'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.gemini', 'hooks'), { recursive: true });
+  await writeFile(join(customHome, '.gemini', 'skills', 'global-skill', 'SKILL.md'), '# Skill');
+  await writeFile(join(ctx.cwd, '.gemini', 'skills', 'local-skill', 'SKILL.md'), '# Skill');
+  await writeFile(join(customHome, '.gemini', 'hooks', 'check.sh'), 'echo HOOK_CANARY');
+  await writeFile(join(ctx.cwd, '.gemini', 'hooks', 'local.sh'), 'echo HOOK_CANARY');
+  await writeFile(join(customHome, '.gemini', 'GEMINI.md'), 'secret GEMINI_CANARY');
+  await writeFile(join(ctx.cwd, 'GEMINI.md'), 'secret GEMINI_CANARY');
+  await writeFile(join(customHome, '.gemini', 'settings.json'), JSON.stringify({
+    hooks: {
+      SessionStart: [{ matcher: 'startup', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }],
+      BeforeTool: [{ matcher: 'write_file', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }],
+      unknown_secret_CANARY: [],
+    },
+  }));
+  await writeFile(join(ctx.cwd, '.gemini', 'settings.json'), JSON.stringify({
+    hooks: { AfterTool: [{ matcher: '*', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }] },
+  }));
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const report = JSON.parse(output[0]);
+  const gemini = report.tools.find((tool: { id: string }) => tool.id === 'gemini-cli');
+  assert.equal(gemini?.status, 'installed');
+  assert.ok(gemini.evidence.some((source: { kind: string }) => source.kind === 'executable'));
+  assert.equal(gemini.evidence.some((source: { path: string }) => source.path === join(ctx.home, '.gemini', 'settings.json')), false);
+  assert.ok(gemini.evidence.some((source: { path: string }) => source.path.includes('custom-gemini-home')));
+  assert.deepEqual(gemini.components.filter((component: { kind: string }) => component.kind === 'skill')
+    .map((component: { name: string }) => component.name).sort(), ['global-skill', 'local-skill']);
+  assert.deepEqual(gemini.components.filter((component: { kind: string; status?: string }) => component.kind === 'hook' && component.status === 'unverified')
+    .map((component: { name: string }) => component.name).sort(), ['AfterTool', 'BeforeTool', 'SessionStart']);
+  assert.ok(gemini.components.some((component: { kind: string; name: string }) => component.kind === 'plugin' && component.name === 'my-ext'));
+  assert.ok(gemini.components.some((component: { kind: string; name: string; source: { scope: string } }) =>
+    component.kind === 'config' && component.name === 'GEMINI.md' && component.source.scope === 'project'));
+  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'antigravity'), false);
+  for (const secret of ['CANARY']) assert.equal(output[0].includes(secret), false);
+}));
+
+test('GEMINI_CLI_HOME excludes legacy ~/.gemini project paths when cwd is home', async () => fixture(async ctx => {
+  ctx.cwd = ctx.home;
+  ctx.env.GEMINI_CLI_HOME = join(ctx.home, 'custom-gemini-home');
+  await mkdir(join(ctx.home, '.gemini', 'skills', 'legacy'), { recursive: true });
+  await writeFile(join(ctx.home, '.gemini', 'skills', 'legacy', 'SKILL.md'), '# Legacy');
+  await writeFile(join(ctx.home, '.gemini', 'settings.json'), '{}');
+  await mkdir(join(ctx.env.GEMINI_CLI_HOME, '.gemini', 'skills', 'active'), { recursive: true });
+  await writeFile(join(ctx.env.GEMINI_CLI_HOME, '.gemini', 'skills', 'active', 'SKILL.md'), '# Active');
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const gemini = JSON.parse(output[0]).tools.find((tool: { id: string }) => tool.id === 'gemini-cli');
+  assert.deepEqual(gemini.components.filter((component: { kind: string }) => component.kind === 'skill')
+    .map((component: { name: string }) => component.name), ['active']);
+  assert.equal(gemini.evidence.some((source: { path: string }) => source.path === join(ctx.home, '.gemini', 'settings.json')), false);
+}));
+
+test('Antigravity inventories agy, user config, hooks, skills, plugins and rules without claiming .agents or Gemini CLI', async () => fixture(async ctx => {
+  const bin = join(ctx.home, 'bin');
+  ctx.env.PATH = bin;
+  await mkdir(bin);
+  await writeFile(join(bin, 'agy'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+  await chmod(join(bin, 'agy'), 0o755);
+  await mkdir(join(ctx.home, '.gemini', 'antigravity-cli', 'skills', 'cli-skill'), { recursive: true });
+  await mkdir(join(ctx.home, '.gemini', 'config', 'skills', 'app-skill'), { recursive: true });
+  await mkdir(join(ctx.home, '.gemini', 'config', 'plugins', 'my-plugin'), { recursive: true });
+  await mkdir(join(ctx.home, '.gemini', 'config', 'rules'), { recursive: true });
+  await mkdir(join(ctx.home, '.gemini', 'antigravity'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.agents', 'skills', 'shared-skill'), { recursive: true });
+  await writeFile(join(ctx.home, '.gemini', 'antigravity-cli', 'skills', 'cli-skill', 'SKILL.md'), '# Skill');
+  await writeFile(join(ctx.home, '.gemini', 'config', 'skills', 'app-skill', 'SKILL.md'), '# Skill');
+  await writeFile(join(ctx.home, '.gemini', 'config', 'rules', 'style.md'), 'secret RULE_CANARY');
+  await writeFile(join(ctx.home, '.gemini', 'antigravity-cli', 'settings.json'), '{"apiKey":"KEY_CANARY"}');
+  await writeFile(join(ctx.home, '.gemini', 'config', 'config.json'), '{}');
+  await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), '{"mcpServers":{}}');
+  await writeFile(join(ctx.home, '.gemini', 'antigravity', 'mcp_config.json'), '{"mcpServers":{}}');
+  await writeFile(join(ctx.home, '.gemini', 'config', 'hooks.json'), JSON.stringify({
+    'guardrail_CANARY': {
+      SessionStart: [{ type: 'command', command: 'echo CMD_CANARY' }],
+      PreToolUse: [{ matcher: 'run_command', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }],
+      unknown_CANARY: [],
+    },
+    Stop: [{ type: 'command', command: 'echo CMD_CANARY' }],
+  }));
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const report = JSON.parse(output[0]);
+  const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
+  assert.equal(antigravity?.status, 'installed');
+  assert.ok(antigravity.evidence.some((source: { kind: string }) => source.kind === 'executable'));
+  assert.deepEqual(antigravity.components.filter((component: { kind: string }) => component.kind === 'skill')
+    .map((component: { name: string }) => component.name).sort(), ['app-skill', 'cli-skill']);
+  assert.deepEqual(antigravity.components.filter((component: { kind: string }) => component.kind === 'hook')
+    .map((component: { name: string }) => component.name).sort(), ['PreToolUse', 'SessionStart', 'Stop']);
+  assert.ok(antigravity.components.some((component: { kind: string; name: string }) => component.kind === 'plugin' && component.name === 'my-plugin'));
+  assert.ok(antigravity.components.some((component: { kind: string; name: string }) => component.kind === 'config' && component.name === 'style.md'));
+  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'gemini-cli'), false);
+  assert.ok(report.tools.some((tool: { id: string }) => tool.id === 'generic'));
+  assert.equal(output[0].includes('CANARY'), false);
+}));
+
+test('Antigravity does not claim shared .agents/skills directory as footprint', async () => fixture(async ctx => {
+  await mkdir(join(ctx.cwd, '.agents', 'skills', 'shared-skill'), { recursive: true });
+  await writeFile(join(ctx.cwd, '.agents', 'skills', 'shared-skill', 'SKILL.md'), '# Skill');
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const report = JSON.parse(output[0]);
+  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'antigravity'), false);
+  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'gemini-cli'), false);
+}));
+
+test('empty config emits info finding instead of malformed-config warning', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.gemini', 'antigravity'), { recursive: true });
+  await mkdir(join(ctx.home, '.gemini', 'config'), { recursive: true });
+  await writeFile(join(ctx.home, '.gemini', 'antigravity', 'mcp_config.json'), '');
+  await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), '   \n');
+  await writeFile(join(ctx.home, '.gemini', 'config', 'config.json'), '{');
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const report = JSON.parse(output[0]);
+  const emptyFindings = report.findings.filter((finding: { code: string; toolId: string }) =>
+    finding.code === 'empty-config' && finding.toolId === 'antigravity');
+  assert.equal(emptyFindings.length, 2);
+  assert.ok(emptyFindings.every((finding: { severity: string }) => finding.severity === 'info'));
+  const malformedFindings = report.findings.filter((finding: { code: string; toolId: string }) =>
+    finding.code === 'malformed-config' && finding.toolId === 'antigravity');
+  assert.equal(malformedFindings.length, 1);
+  assert.ok(malformedFindings[0].path.endsWith('config.json'));
+  const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
+  assert.ok(antigravity?.components.some((component: { name: string }) => component.name === 'mcp_config.json'));
+}));

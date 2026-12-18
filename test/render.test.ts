@@ -31,6 +31,25 @@ test('terminal separates agents and developer tools; JSON exposes normalized sch
   assert.deepEqual(JSON.parse(renderJson(report)).tools[1].installSources, ['homebrew']);
 });
 
+test('terminal falls back to executable path when no package source is known', () => {
+  const execEvidence = { ...source, kind: 'executable' as const, path: '/home/a/.local/bin/agy' };
+  const sample: Report = {
+    ...report,
+    tools: [
+      { id: 'antigravity', name: 'Antigravity', category: 'agent', status: 'installed',
+        evidence: [execEvidence, execEvidence], components: [], capabilities: [], installSources: [] },
+      { id: 'codex', name: 'Codex', category: 'agent', status: 'installed',
+        evidence: [{ ...execEvidence, path: '/usr/local/bin/codex' }], components: [], capabilities: [], installSources: ['npm'] },
+      { id: 'fx', name: 'fx', category: 'agent', status: 'footprint',
+        evidence: [source], components: [], capabilities: [], installSources: [] },
+    ],
+  };
+  const rendered = renderTerminal(sample);
+  assert.match(rendered, /- Antigravity \(installed\) via \/home\/a\/\.local\/bin\/agy$/m);
+  assert.match(rendered, /- Codex \(installed\) via npm$/m);
+  assert.match(rendered, /- fx \(footprint\)$/m);
+});
+
 test('Markdown escapes untrusted cells and keeps detail sections readable', () => {
   const md = renderMarkdown(report);
   for (const section of ['Agents', 'Developer tools', 'Components', 'Comparison', 'Findings']) assert.ok(md.includes(section));
