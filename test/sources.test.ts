@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { classify } from '../src/catalog.js';
+import { createMetadataProbe } from '../src/probe.js';
+import { adapter as homebrew } from '../src/sources/homebrew.js';
+import { adapter as npm } from '../src/sources/npm.js';
+import { adapter as pnpm } from '../src/sources/pnpm.js';
+import { scan } from '../src/scan.js';
+import type { ScanContext, Adapter } from '../src/model.js';
+
+const output: Record<string, string> = {
+  homebrew: JSON.stringify({ formulae: [{ name: 'herdr', installed: [{ version: '1.0.0' }] },
+    { name: 'agent-browser', installed: [{ version: '0.2.0' }] }, { name: 'unrelated', installed: [] }],
+    casks: [{ token: 'cursor', installed: '2.0' }] }),
+  npm: JSON.stringify({ dependencies: { 'agent-browser': { version: '0.2.0' },
+    '@anthropic-ai/claude-code': { version: '1.0' }, 'unrelated': { version: '9' } } }),
+  pnpm: JSON.stringify([{ dependencies: [{ name: 'agent-browser', version: '0.3.0' }, { name: 'herdr', version: '1.0' },
+    { name: 'unrelated', version: '9' }] }]),
+};
+const context = (probeResult = output): ScanContext => ({
+  home: '/home/a', cwd: '/work', platform: 'linux', env: {},
+  fs: { async findOnPath() { return []; } } as unknown as ScanContext['fs'],
+  probe: { async run(source) { return { stdout: probeResult[source] }; } },
+});
+
+test('classifies only curated package IDs without cross-product aliasing', () => {
+  assert.equal(classify('homebrew-formula', 'herdr')?.id, 'herdr');
+  assert.equal(classify('npm', 'agent-browser')?.id, 'agent-browser');
+  assert.equal(classify('homebrew-cask', 'cursor')?.id, 'cursor');
+  assert.equal(classify('npm', 'unrelated'), undefined);
+  assert.equal(classify('npm', 'grok'), undefined);
+  assert.equal(classify('npm', 'herdr'), undefined);
+});
+
+test('merges package sources, versions disagreement and agent config evidence', async () => {
+  const config: Adapter = { id: 'config', async scan() { return { tools: [{
+    id: 'claude-code', name: 'Claude Code', category: 'agent', status: 'footprint', evidence: [],
+    components: [], capabilities: ['skills'], installSources: [],
+  }], findings: [] }; } };
+  const report = await scan(context(), [config, homebrew, npm, pnpm]);
+  assert.deepEqual(report.tools.map(tool => tool.id), ['agent-browser', 'claude-code', 'cursor', 'herdr']);
+  assert.deepEqual(report.tools.find(tool => tool.id === 'agent-browser')?.installSources, ['homebrew', 'npm', 'pnpm']);
+  assert.equal(report.tools.find(tool => tool.id === 'agent-browser')?.version, undefined);
+  assert.equal(report.tools.find(tool => tool.id === 'claude-code')?.status, 'installed');
+  assert.deepEqual(report.tools.find(tool => tool.id === 'claude-code')?.capabilities, ['skills']);
+});
+
+test('malformed or missing package source preserves other adapters', async () => {
+  const ctx = context({ ...output, homebrew: '{not-json' });
+  ctx.probe.run = async source => source === 'pnpm' ? { stdout: '', error: 'unavailable' } : { stdout: source === 'homebrew' ? '{bad' : output.npm };
+  const report = await scan(ctx, [homebrew, npm, pnpm]);
+  assert.deepEqual(report.tools.map(tool => tool.id), ['agent-browser', 'claude-code']);
+  assert.ok(report.findings.some(finding => finding.code === 'malformed-package-metadata'));
+  assert.ok(report.findings.some(finding => finding.code === 'package-source-unavailable'));
+});
+
+test('probe uses only fixed read-only argv and no shell', async () => {
+  const calls: string[] = [];
+  const probe = createMetadataProbe({}, async (file, args, options) => {
+    calls.push(`${file} ${args.join(' ')}`);
+    assert.equal(options.shell, false);
+    assert.ok(options.timeout <= 5000);
+    assert.ok(options.maxBuffer <= 2 * 1024 * 1024);
+    return { stdout: '{}' };
+  });
+  for (const source of ['homebrew', 'npm', 'pnpm'] as const) await probe.run(source);
+  assert.deepEqual(calls, ['brew info --json=v2 --installed', 'npm ls --global --depth=0 --json', 'pnpm list --global --depth=0 --json']);
+});
