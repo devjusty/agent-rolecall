@@ -112,3 +112,14 @@ test('invalid pnpm global package.json yields a warning', async () => {
   assert.equal(result.tools.length, 0);
   assert.deepEqual(result.findings.map(f => f.code), ['malformed-package-metadata']);
 });
+
+test('unreadable roots and files are reported as unreadable, not malformed', async () => {
+  const base = context({});
+  const failing: ScanContext = { ...base, fs: { ...base.fs,
+    async list() { return { error: 'unreadable' as const }; },
+    async readText() { return { error: 'too-large' as const }; } } };
+  const result = await adapter.scan(failing);
+  assert.equal(result.tools.length, 0);
+  assert.ok(result.findings.length > 0);
+  assert.ok(result.findings.every(f => f.code === 'package-source-unreadable' && f.severity === 'info'));
+});

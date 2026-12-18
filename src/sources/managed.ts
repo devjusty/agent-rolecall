@@ -11,6 +11,11 @@ function malformed(result: Result): void {
   result.findings.push({ code: 'malformed-package-metadata', severity: 'warning', message: 'managed Node package metadata was invalid' });
 }
 
+function unreadable(result: Result): void {
+  if (result.findings.some(finding => finding.code === 'package-source-unreadable')) return;
+  result.findings.push({ code: 'package-source-unreadable', severity: 'info', message: 'managed Node package directories could not be read' });
+}
+
 function validVersion(value: unknown): value is string | undefined {
   return value === undefined || (typeof value === 'string' && value.length <= 128);
 }
@@ -41,7 +46,7 @@ async function scanNpmModules(context: ScanContext, dir: string, result: Result)
   for (const name of names('npm')) {
     const path = join(dir, name, 'package.json');
     const file = await context.fs.readText(path);
-    if (file.error) { malformed(result); continue; }
+    if (file.error) { unreadable(result); continue; }
     if (file.value === undefined) continue;
     try {
       const version = (JSON.parse(file.value) as { version?: unknown })?.version;
@@ -53,7 +58,7 @@ async function scanNpmModules(context: ScanContext, dir: string, result: Result)
 
 async function scanNode(context: ScanContext, versionsDir: string, modulesFor: (version: string) => string, result: Result): Promise<void> {
   const listed = await context.fs.list(versionsDir);
-  if (listed.error) { malformed(result); return; }
+  if (listed.error) { unreadable(result); return; }
   for (const version of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
     await scanNpmModules(context, modulesFor(version), result);
   }
@@ -67,11 +72,11 @@ function pnpmRoots(context: ScanContext): string[] {
 async function scanPnpm(context: ScanContext, root: string, result: Result): Promise<void> {
   const global = join(root, 'global');
   const listed = await context.fs.list(global);
-  if (listed.error) { malformed(result); return; }
+  if (listed.error) { unreadable(result); return; }
   for (const dir of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
     const path = join(global, dir, 'package.json');
     const file = await context.fs.readText(path);
-    if (file.error) { malformed(result); continue; }
+    if (file.error) { unreadable(result); continue; }
     if (file.value === undefined) continue;
     let dependencies: unknown;
     try { dependencies = (JSON.parse(file.value) as { dependencies?: unknown })?.dependencies; }
