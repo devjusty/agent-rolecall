@@ -5,7 +5,7 @@ import { installationStatus } from '../fs.js';
 import type { Adapter, Component, Evidence, Finding, ScanContext, Tool } from '../model.js';
 
 type Located = { path: string; scope: Evidence['scope'] };
-export type Locations = {
+type Locations = {
   config: Located[];
   plain?: Located[];
   skills?: Located[];

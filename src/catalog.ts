@@ -1,7 +1,7 @@
 import type { Tool } from './model.js';
 
 export type PackageSource = 'homebrew-formula' | 'homebrew-cask' | 'npm' | 'pnpm' | 'dpkg' | 'rpm';
-export type CatalogEntry = {
+type CatalogEntry = {
   id: string;
   name: string;
   category: Tool['category'];
