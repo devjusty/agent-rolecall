@@ -1,7 +1,7 @@
 import { execFile as nodeExecFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, realpath, stat } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { MetadataProbe } from './model.js';
 
@@ -47,16 +47,21 @@ export function createMetadataProbe(env: NodeJS.ProcessEnv, runner: Runner = exe
       const [, ...args] = commands[source];
       try {
         const file = await resolver(source);
-        if (!file) return { stdout: '', error: 'unavailable' };
+        if (!file) return { stdout: '', error: 'not-found' };
+        const managerDir = dirname(file);
+        const probePath = [managerDir, ...trustedDirectories.filter(dir => dir !== managerDir)].join(':');
         const { stdout } = await runner(file, args, {
           shell: false, timeout: 5000, maxBuffer: 2 * 1024 * 1024, cwd: '/',
           env: {
-            PATH: trustedDirectories.join(':'), HOME: env.HOME,
+            PATH: probePath, HOME: env.HOME,
             HOMEBREW_NO_AUTO_UPDATE: '1', HOMEBREW_NO_GITHUB_API: '1',
             HOMEBREW_NO_ANALYTICS: '1', npm_config_offline: 'true',
-            npm_config_update_notifier: 'false', npm_config_userconfig: '/dev/null',
-            npm_config_globalconfig: '/dev/null', pnpm_config_offline: 'true',
-            pnpm_config_userconfig: '/dev/null', pnpm_config_globalconfig: '/dev/null',
+            npm_config_update_notifier: 'false',
+            npm_config_userconfig: '/.agent-inventory-no-npm-userconfig',
+            npm_config_globalconfig: '/.agent-inventory-no-npm-globalconfig',
+            pnpm_config_offline: 'true',
+            pnpm_config_userconfig: '/.agent-inventory-no-pnpm-userconfig',
+            pnpm_config_globalconfig: '/.agent-inventory-no-pnpm-globalconfig',
             COREPACK_ENABLE_NETWORK: '0', COREPACK_ENABLE_PROJECT_SPEC: '0',
             COREPACK_ENV_FILE: '0', COREPACK_DEFAULT_TO_LATEST: '0',
             CI: '1',

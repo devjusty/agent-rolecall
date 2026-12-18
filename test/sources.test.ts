@@ -157,6 +157,8 @@ test('probe uses only fixed read-only argv and no shell', async () => {
     assert.equal(options.env.COREPACK_ENABLE_NETWORK, '0');
     assert.equal(options.env.pnpm_config_offline, 'true');
     assert.equal(options.env.npm_config_offline, 'true');
+    assert.notEqual(options.env.npm_config_userconfig, options.env.npm_config_globalconfig);
+    assert.notEqual(options.env.pnpm_config_userconfig, options.env.pnpm_config_globalconfig);
     assert.equal(options.env.PATH?.includes('/work'), false);
     return { stdout: '{}' };
   }, async source => `/usr/bin/${source === 'homebrew' ? 'brew' : source === 'dpkg' ? 'dpkg-query' : source}`);
@@ -167,6 +169,20 @@ test('probe uses only fixed read-only argv and no shell', async () => {
     '/usr/bin/rpm -qa --qf %{NAME}\\t%{VERSION}-%{RELEASE}\\n']);
 });
 
+test('probe puts the resolved manager directory first in PATH while keeping only trusted dirs', async () => {
+  let probePath = '';
+  const probe = createMetadataProbe({ PATH: '/work/bin:/home/a/.local/bin' }, async (_file, _args, options) => {
+    probePath = options.env.PATH || '';
+    return { stdout: '{}' };
+  }, async () => '/home/linuxbrew/.linuxbrew/bin/npm');
+  await probe.run('npm');
+  const entries = probePath.split(':');
+  assert.equal(entries[0], '/home/linuxbrew/.linuxbrew/bin');
+  assert.equal(new Set(entries).size, entries.length);
+  assert.equal(entries.includes('/work/bin'), false);
+  assert.equal(entries.includes('/home/a/.local/bin'), false);
+});
+
 test('probe does not execute a project-local manager from PATH', async () => {
   const calls: string[] = [];
   const probe = createMetadataProbe({ PATH: '/work/node_modules/.bin:/work' }, async file => {
@@ -175,6 +191,58 @@ test('probe does not execute a project-local manager from PATH', async () => {
   });
   for (const source of ['homebrew', 'npm', 'pnpm'] as const) await probe.run(source);
   assert.ok(calls.every(file => !file.startsWith('/work/')));
+});
+
+test('not-found package probes report not probed and suppress npm/pnpm when managed covers them', async () => {
+  const probe = createMetadataProbe({}, async () => ({ stdout: '{}' }), async () => undefined);
+  assert.equal((await probe.run('npm')).error, 'not-found');
+  assert.equal((await probe.run('rpm')).error, 'not-found');
+
+  const notFoundCtx: ScanContext = {
+    ...context(),
+    probe: { async run() { return { stdout: '', error: 'not-found' }; } },
+  };
+  const bare = await scan(notFoundCtx, [npm, pnpm, rpm]);
+  assert.deepEqual(bare.findings.map(finding => finding.message), [
+    'npm not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)',
+    'pnpm not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)',
+    'rpm not probed (not in trusted dirs)',
+  ]);
+
+  const managedAdapter: Adapter = {
+    id: 'managed',
+    async scan() {
+      return {
+        tools: [
+          {
+            id: 'codex', name: 'Codex', category: 'agent', status: 'installed',
+            evidence: [{ path: '/home/a/.nvm/versions/node/v22/lib/node_modules/@openai/codex/package.json',
+              detector: 'managed', confidence: 'confirmed', scope: 'user', kind: 'package' }],
+            components: [], capabilities: [], installSources: ['npm'],
+          },
+          {
+            id: 'agent-browser', name: 'Agent Browser', category: 'developer-tool', status: 'installed',
+            evidence: [{ path: '/home/a/.local/share/pnpm/global/5/package.json',
+              detector: 'managed', confidence: 'confirmed', scope: 'user', kind: 'package' }],
+            components: [], capabilities: [], installSources: ['pnpm'],
+          },
+        ],
+        findings: [],
+      };
+    },
+  };
+  const covered = await scan(notFoundCtx, [managedAdapter, npm, pnpm, rpm]);
+  assert.deepEqual(covered.findings.map(finding => finding.message), ['rpm not probed (not in trusted dirs)']);
+
+  const failedCtx: ScanContext = {
+    ...context(),
+    probe: { async run() { return { stdout: '', error: 'unavailable' }; } },
+  };
+  const failed = await scan(failedCtx, [managedAdapter, npm, pnpm]);
+  assert.deepEqual(failed.findings.map(finding => finding.message), [
+    'npm inventory unavailable',
+    'pnpm inventory unavailable',
+  ]);
 });
 
 test('pnpm dependency maps are recognized and malformed package versions remain local warnings', async () => {

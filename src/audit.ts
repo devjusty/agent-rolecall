@@ -2,8 +2,22 @@ import type { Comparison, Finding, Tool } from './model.js';
 
 export function audit(tools: Tool[], findings: Finding[]): Finding[] {
   const confirmedPackages = new Set(tools.filter(tool => tool.evidence.some(item => item.kind === 'package')).map(tool => tool.id));
-  const output = findings.filter(finding =>
-    !(finding.code === 'ambiguous-executable' && finding.toolId && confirmedPackages.has(finding.toolId)));
+  const managedCovered = new Set<string>();
+  for (const tool of tools) {
+    for (const item of tool.evidence) {
+      if (item.detector !== 'managed') continue;
+      if (/[\\/]lib[\\/]node_modules[\\/]/.test(item.path)) managedCovered.add('npm');
+      if (/[\\/]global[\\/]/.test(item.path)) managedCovered.add('pnpm');
+    }
+  }
+  const output = findings.filter(finding => {
+    if (finding.code === 'ambiguous-executable' && finding.toolId && confirmedPackages.has(finding.toolId)) return false;
+    if (finding.code === 'package-source-unavailable' && finding.message.includes('not probed')) {
+      const manager = finding.message.split(' ')[0];
+      if (managedCovered.has(manager)) return false;
+    }
+    return true;
+  });
   for (const tool of tools) {
     const seen = new Set<string>();
     tool.components = tool.components.filter(component => {

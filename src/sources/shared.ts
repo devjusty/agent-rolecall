@@ -5,7 +5,14 @@ export async function packages(context: ScanContext, manager: 'homebrew' | 'npm'
   entries: (value: unknown) => { source: PackageSource; name: string; version?: string }[],
   parse: (stdout: string) => unknown = JSON.parse): Promise<ReturnType<Adapter['scan']> extends Promise<infer T> ? T : never> {
   const result = await context.probe.run(manager);
-  if (result.error) return { tools: [], findings: [{ code: 'package-source-unavailable', severity: 'info', message: `${manager} inventory unavailable` }] };
+  if (result.error) {
+    const message = result.error === 'not-found'
+      ? manager === 'npm' || manager === 'pnpm'
+        ? `${manager} not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)`
+        : `${manager} not probed (not in trusted dirs)`
+      : `${manager} inventory unavailable`;
+    return { tools: [], findings: [{ code: 'package-source-unavailable', severity: 'info', message }] };
+  }
   let parsed: unknown;
   try { parsed = parse(result.stdout); }
   catch { return { tools: [], findings: [{ code: 'malformed-package-metadata', severity: 'warning', message: `${manager} returned invalid metadata` }] }; }
