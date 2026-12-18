@@ -2,7 +2,7 @@
 
 Find the coding agents and selected developer tools visible on your machine, then see which configuration, skills, hooks, and plugins they leave in your home directory and current project. Agent Inventory is a **read-only, offline scanner**: it reports evidence and potential problems without running discovered agent code.
 
-Requires **Node.js 22 or newer**. The package has not been published as part of this repository, so start from a local clone:
+Requires **Node.js 22 or newer**. This package is not published to npm, so start from a local clone:
 
 ```sh
 npm install
@@ -35,7 +35,7 @@ Developer tools
 Findings: 1
 ```
 
-`installed` means an executable, extension, or recognized installed package was detected. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. A product missing from the report is not proof that it is absent from the computer.
+`installed` means an executable on `PATH` or a recognized installed package was detected. Cline has no executable or package mapping, so it can only appear as `footprint`. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. A product missing from the report is not proof that it is absent from the computer.
 
 ## Usage
 
@@ -59,7 +59,7 @@ node bin/agent-inventory.mjs --version
 | `--audit` | Expand findings in terminal output. JSON, Markdown, and HTML include findings without it. |
 | `--help` / `--version` | Print information without scanning. |
 
-The HTML report is self-contained and can be opened locally. Markdown and HTML include tool, component, comparison, and finding tables. JSON is the machine-readable format. Unknown or incomplete options exit with code `2`; a globally incomplete scan exits with code `1` while still producing a report when possible. Individual detector warnings need not make the whole scan fail.
+The HTML report is self-contained and can be opened locally. Markdown and HTML include tool, component, comparison, and finding tables. JSON is the machine-readable format. Unknown or incomplete options exit with code `2`; a globally incomplete scan exits with code `1` while still producing a report when possible. Exit code `1` also results when the `--output` file cannot be written (for example, a missing parent directory): the CLI prints `Inventory could not complete.` and no report. `--output` overwrites an existing file without prompting. Individual detector warnings need not make the whole scan fail.
 
 ## What it recognizes
 
@@ -89,7 +89,7 @@ The scan checks supported files and directories for configuration, skills, hooks
 
 ## Reading a report
 
-- **Evidence** records where a signal came from, its detector, scope (`user`, `project`, or `system`), kind, and confidence (`confirmed` or `inferred`). Package evidence and executable evidence can combine with an agent's configuration footprint.
+- **Evidence** (shown in JSON output only; terminal, Markdown, and HTML omit it) records where a signal came from, its detector, scope (`user`, `project`, or `system`), kind, and confidence (`confirmed` or `inferred`). Package evidence and executable evidence can combine with an agent's configuration footprint.
 - **Components** are named skills, hooks, plugins, or configuration artifacts. A component marked `unverified` is a reference or declaration, not proof it will run.
 - **Findings** carry `info`, `warning`, or `error` severity. Examples include malformed or unreadable configuration, missing skill references, unavailable package sources, and detector failures. Inspect the message and path rather than treating a count alone as a verdict.
 - **Comparison** summarizes each detected tool's presence, capabilities, and counts of its findings by severity; it does not compare raw configuration values.
@@ -99,8 +99,8 @@ The scan checks supported files and directories for configuration, skills, hooks
 
 - The scan does not execute agent binaries, discovered hooks, plugin scripts, or configuration scripts (including Crush `crushrc`). File inspection is bounded. Any path reached through a symlink — including a symlinked home or project directory, or a dotfile manager's symlinked `~/.claude`-style directory — is skipped **silently, without a finding**, so such setups can appear empty.
 - The only subprocesses used during a scan are fixed, read-only installed-package metadata queries for Homebrew, npm, and pnpm. They run without a shell, with time and output limits and offline settings, using trusted system installation paths rather than project-local package-manager shims.
-- If a package manager cannot be resolved safely, its package-source results are unavailable; other detectors can still report PATH and configuration evidence. On Windows, package-manager probes are skipped because common manager shims require a shell; filesystem and PATH inspection remain available.
-- Reports omit parsed configuration values and apply redaction to sensitive-looking names and paths. **Redaction is best-effort, not a guarantee**: paths, filenames, and tool names may still reveal local information. Review reports before sharing or uploading them.
+- Package managers are resolved only from `/usr/bin`, `/bin`, `/usr/local/bin`, `/opt/homebrew/bin`, and `/home/linuxbrew/.linuxbrew/bin`, and corepack shims are rejected. npm or pnpm installed through nvm, fnm, Volta, mise, or corepack is therefore always unavailable as a package source. Its package-source results are then missing, while other detectors can still report PATH and configuration evidence, so a tool can appear `installed` (via `PATH`) with no `via` source. On Windows, package-manager probes are skipped because common manager shims require a shell; filesystem and PATH inspection remain available.
+- Reports omit parsed configuration values and apply redaction to sensitive-looking names and paths. **Redaction is best-effort, not a guarantee**: paths, filenames, and tool names may still reveal local information. Every format prints a scope line with your full home and working-directory paths, which usually contain your username. Review reports before sharing or uploading them.
 - A malformed or unreadable input generally produces a finding while other detectors continue. Scans are limited to known locations, bounded files and directory listings, the current project's working directory, and recognized package identifiers; absence of evidence is not evidence of absence.
 
 ## Development
