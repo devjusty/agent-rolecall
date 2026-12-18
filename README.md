@@ -134,11 +134,32 @@ The scan checks supported files and directories for configuration, skills, hooks
 - **Comparison** summarizes each detected tool's presence, capabilities, and counts of its findings by severity; it does not compare raw configuration values.
 - **JSON** has `schemaVersion: 1` and top-level `generatedAt`, `scope`, `tools`, `findings`, and `comparison` fields. Use the schema version when consuming it programmatically.
 
+## Trusted directories
+
+Package-manager probes are the only place the scanner runs another program, so it resolves each manager (`brew`, `npm`, `pnpm`, `dpkg-query`, `rpm`) from a short fixed list of system directories instead of trusting `PATH`:
+
+| Directory | Typical owner |
+| --- | --- |
+| `/usr/bin`, `/bin` | OS package manager |
+| `/usr/local/bin` | Manual or system-wide installs |
+| `/opt/homebrew/bin` | Homebrew on Apple Silicon |
+| `/home/linuxbrew/.linuxbrew/bin` | Homebrew on Linux |
+
+A manager is used only if its binary in one of those directories is an executable regular file whose real path (after resolving symlinks) is still inside a trusted prefix. Corepack shims are rejected. A project-local `node_modules/.bin` or any directory in a repository can therefore never supply the executable. The probe also runs without a shell, from `/`, with a 5 second timeout, a 2 MiB output cap, offline package-manager settings (no update checks, no network, no user or global npm/pnpm config), and a `PATH` limited to the manager's own trusted directory plus the other trusted directories.
+
+What this means in practice:
+
+- **`<manager> not probed (not in trusted dirs)`** (`info`): the manager is on your `PATH` but not in a trusted directory (for example Volta, mise, or a per-user install such as `~/.local/bin`). Its packages are not listed. Tools it installed can still appear as `installed` through their executable on `PATH`, without a `via` source.
+- **No finding at all:** the manager is not installed anywhere on `PATH`, so there is nothing to probe. For example, `rpm` on a Debian-based machine.
+- **`<manager> inventory unavailable`** (`info`): the manager was found but the query failed or timed out.
+- **To get package metadata for a manager outside these directories:** install it (or a copy of it) in a trusted directory. The directory list is intentionally not configurable, so an untrusted environment variable or project file cannot widen it.
+- nvm, fnm, and user-level pnpm global installs do not need a trusted manager: they are read directly from disk (see below).
+
 ## Safety and limitations
 
 - The scan does not execute agent binaries, discovered hooks, plugin scripts, or configuration scripts (including Crush `crushrc`). File inspection is bounded. Any path reached through a symlink — including a symlinked home or project directory, or a dotfile manager's symlinked `~/.claude`-style directory — is skipped **silently, without a finding**, so such setups can appear empty.
 - The only subprocesses used during a scan are fixed, read-only installed-package metadata queries for Homebrew, npm, pnpm, and (on Linux) dpkg and rpm. They run without a shell, with time and output limits and offline settings, using trusted system installation paths rather than project-local package-manager shims.
-- Package managers are resolved only from `/usr/bin`, `/bin`, `/usr/local/bin`, `/opt/homebrew/bin`, and `/home/linuxbrew/.linuxbrew/bin`, and corepack shims are rejected. Managers installed through Volta, mise, or corepack are therefore unavailable as package sources, so a tool installed that way can appear `installed` (via `PATH`) with no `via` source. nvm, fnm, and user-level pnpm global installs are instead read directly from disk, without running anything: nvm (`$NVM_DIR`, `~/.nvm`, `$XDG_CONFIG_HOME/nvm`), fnm (`$FNM_DIR`, `$XDG_DATA_HOME/fnm`, `~/.local/share/fnm`, `~/.fnm`, and on macOS `~/Library/Application Support/fnm`), and pnpm (`$PNPM_HOME`, `$XDG_DATA_HOME/pnpm`, `~/.local/share/pnpm`, and on macOS `~/Library/pnpm`). Roots that are symlinks, or reached through a symlink, are not followed. On Windows, package-manager probes are skipped because common manager shims require a shell; filesystem and PATH inspection remain available.
+- Package managers are resolved only from the [trusted directories](#trusted-directories), and corepack shims are rejected. Managers installed through Volta, mise, or corepack are therefore unavailable as package sources, so a tool installed that way can appear `installed` (via `PATH`) with no `via` source. nvm, fnm, and user-level pnpm global installs are instead read directly from disk, without running anything: nvm (`$NVM_DIR`, `~/.nvm`, `$XDG_CONFIG_HOME/nvm`), fnm (`$FNM_DIR`, `$XDG_DATA_HOME/fnm`, `~/.local/share/fnm`, `~/.fnm`, and on macOS `~/Library/Application Support/fnm`), and pnpm (`$PNPM_HOME`, `$XDG_DATA_HOME/pnpm`, `~/.local/share/pnpm`, and on macOS `~/Library/pnpm`). Roots that are symlinks, or reached through a symlink, are not followed. On Windows, package-manager probes are skipped because common manager shims require a shell; filesystem and PATH inspection remain available.
 - Reports omit parsed configuration values and apply redaction to sensitive-looking names and paths. **Redaction is best-effort, not a guarantee**: paths, filenames, and tool names may still reveal local information. Every format prints a scope line with your full home and working-directory paths, which usually contain your username. Review reports before sharing or uploading them.
 - A malformed or unreadable input generally produces a finding while other detectors continue. Scans are limited to known locations, bounded files and directory listings, the current project's working directory, and recognized package identifiers; absence of evidence is not evidence of absence.
 
