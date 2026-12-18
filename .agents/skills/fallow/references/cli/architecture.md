@@ -4,13 +4,13 @@ Reports circular dependencies, re-export cycles, package cycles, boundary violat
 
 `fallow dead-code` still reports these findings by default until the next major version. Its `--circular-deps`, `--re-export-cycles`, `--package-cycles`, `--boundary-violations` and `--policy-violations` flags are deprecated aliases. `fallow architecture` reports only part of the issue types, so `--fail-on-stale-baseline` does not gate on it, with any baseline. A baseline that `fallow architecture --save-baseline` writes lists only the architecture findings, and `fallow dead-code` warns when it reads such a baseline.
 
-| Flag | Selects |
-|---|---|
-| `--cycles` | Circular dependencies, re-export cycles and package cycles (`dead-code --circular-deps --re-export-cycles --package-cycles`) |
-| `--boundaries` | Boundary violations, boundary coverage and forbidden calls (`dead-code --boundary-violations`) |
-| `--policy` | Rule-pack policy violations (`dead-code --policy-violations`) |
-| `--file <PATH>` | Only report findings in these files |
-| `--finding-id <ID>` | Only report the findings with these ids |
+| Flag                | Selects                                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `--cycles`          | Circular dependencies, re-export cycles and package cycles (`dead-code --circular-deps --re-export-cycles --package-cycles`) |
+| `--boundaries`      | Boundary violations, boundary coverage and forbidden calls (`dead-code --boundary-violations`)                               |
+| `--policy`          | Rule-pack policy violations (`dead-code --policy-violations`)                                                                |
+| `--file <PATH>`     | Only report findings in these files                                                                                          |
+| `--finding-id <ID>` | Only report the findings with these ids                                                                                      |
 
 Without a selection flag, the command reports every architecture issue type.
 
@@ -21,9 +21,7 @@ Without a selection flag, the command reports every architecture issue type.
   "version": "3.59.0",
   "elapsed_ms": 38,
   "total_issues": 1,
-  "circular_dependencies": [
-    { "files": ["src/a.ts", "src/b.ts"], "length": 2, "finding_id": "dc1:circular-dependency:...", "actions": [] }
-  ],
+  "circular_dependencies": [{ "files": ["src/a.ts", "src/b.ts"], "length": 2, "finding_id": "dc1:circular-dependency:...", "actions": [] }],
   "boundary_violations": [],
   "policy_violations": []
 }

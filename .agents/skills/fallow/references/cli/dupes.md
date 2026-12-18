@@ -7,23 +7,23 @@ By default, `fallow dupes` skips generated framework and tool output matching `*
 ## Flags
 
 <!-- generated:flags:dupes:start -->
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--mode` | `strict\|mild\|weak\|semantic` | - | Detection mode: `strict`, `mild`, `weak`, or `semantic`. Defaults to the config file value, or `mild` if unset |
-| `--near` | `bool` | `false` | Enable function-scoped near-miss clone detection |
-| `--min-tokens` | `string` | - | Minimum token count for a clone group. Defaults to the config file value, or `50` if unset |
-| `--min-lines` | `string` | - | Minimum line count for a clone group. Defaults to the config file value, or `5` if unset |
-| `--min-occurrences` | `string` | - | Minimum number of instances before reporting a clone group. Raise this to skip pair-only clones and focus on wider duplication. Defaults to the config file value, or `2` if unset |
-| `--skip-local` | `bool` | `false` | Report only the clone groups with instances in two or more directories |
-| `--cross-language` | `bool` | `false` | Enable cross-language detection by stripping TypeScript type annotations to match TS and JS files |
-| `--ignore-imports` | `bool` | `false` | Exclude imports, re-exports, and top-level static `require` bindings from clone detection (default). Pass `--no-ignore-imports` to include them |
-| `--no-ignore-imports` | `bool` | `false` | Include imports, re-exports and top-level static `require` bindings in clone detection, overriding the default exclusion |
-| `--ignore-symlinks` | `bool` | `false` | Exclude clone instances whose path is a symlink or inside a symlinked directory. Clone groups with fewer than two remaining instances are omitted; without this flag, JSON output marks them with `is_symlink: true` |
-| `--no-ignore-symlinks` | `bool` | `false` | Include symlinked clone instances, overriding `duplicates.ignoreSymlinks: true` in the config file |
-| `--top` | `string` | - | Show only the N highest-ranked clone groups, ranked by size, instance count, and spread. `clone_families[]` narrows to the remaining groups while `stats` still covers the full project (`clone_groups_shown` and `clone_groups_omitted` report the split). Rejected with exit code 2 alongside `--group-by`, which computes per-bucket stats over all clone groups |
-| `--no-fragments` | `bool` | `false` | Omit verbatim source code from clone instances in `--format json` output. File paths and line and column ranges remain included, cutting payload size on large reports |
-| `--trace` | `string` | - | Trace clone groups at a file location (`FILE:LINE`, such as `src/utils.ts:42`) or by handle (`dup:<fingerprint>`, such as `dup:f42424e8`). The trace of each group adds an extract-function suggestion and the estimated savings. A proposed function name is added when fallow can derive one. |
-| `--threshold` | `string` | - | Fail if duplication exceeds this percentage. `0` disables the gate (use `--fail-on-issues` to fail on any clone group). Defaults to the config file value, or `0` if unset |
+| Flag                   | Type                           | Default | Description                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------------- | ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--mode`               | `strict\|mild\|weak\|semantic` | -       | Detection mode: `strict`, `mild`, `weak`, or `semantic`. Defaults to the config file value, or `mild` if unset                                                                                                                                                                                                                                                      |
+| `--near`               | `bool`                         | `false` | Enable function-scoped near-miss clone detection                                                                                                                                                                                                                                                                                                                    |
+| `--min-tokens`         | `string`                       | -       | Minimum token count for a clone group. Defaults to the config file value, or `50` if unset                                                                                                                                                                                                                                                                          |
+| `--min-lines`          | `string`                       | -       | Minimum line count for a clone group. Defaults to the config file value, or `5` if unset                                                                                                                                                                                                                                                                            |
+| `--min-occurrences`    | `string`                       | -       | Minimum number of instances before reporting a clone group. Raise this to skip pair-only clones and focus on wider duplication. Defaults to the config file value, or `2` if unset                                                                                                                                                                                  |
+| `--skip-local`         | `bool`                         | `false` | Report only the clone groups with instances in two or more directories                                                                                                                                                                                                                                                                                              |
+| `--cross-language`     | `bool`                         | `false` | Enable cross-language detection by stripping TypeScript type annotations to match TS and JS files                                                                                                                                                                                                                                                                   |
+| `--ignore-imports`     | `bool`                         | `false` | Exclude imports, re-exports, and top-level static `require` bindings from clone detection (default). Pass `--no-ignore-imports` to include them                                                                                                                                                                                                                     |
+| `--no-ignore-imports`  | `bool`                         | `false` | Include imports, re-exports and top-level static `require` bindings in clone detection, overriding the default exclusion                                                                                                                                                                                                                                            |
+| `--ignore-symlinks`    | `bool`                         | `false` | Exclude clone instances whose path is a symlink or inside a symlinked directory. Clone groups with fewer than two remaining instances are omitted; without this flag, JSON output marks them with `is_symlink: true`                                                                                                                                                |
+| `--no-ignore-symlinks` | `bool`                         | `false` | Include symlinked clone instances, overriding `duplicates.ignoreSymlinks: true` in the config file                                                                                                                                                                                                                                                                  |
+| `--top`                | `string`                       | -       | Show only the N highest-ranked clone groups, ranked by size, instance count, and spread. `clone_families[]` narrows to the remaining groups while `stats` still covers the full project (`clone_groups_shown` and `clone_groups_omitted` report the split). Rejected with exit code 2 alongside `--group-by`, which computes per-bucket stats over all clone groups |
+| `--no-fragments`       | `bool`                         | `false` | Omit verbatim source code from clone instances in `--format json` output. File paths and line and column ranges remain included, cutting payload size on large reports                                                                                                                                                                                              |
+| `--trace`              | `string`                       | -       | Trace clone groups at a file location (`FILE:LINE`, such as `src/utils.ts:42`) or by handle (`dup:<fingerprint>`, such as `dup:f42424e8`). The trace of each group adds an extract-function suggestion and the estimated savings. A proposed function name is added when fallow can derive one.                                                                     |
+| `--threshold`          | `string`                       | -       | Fail if duplication exceeds this percentage. `0` disables the gate (use `--fail-on-issues` to fail on any clone group). Defaults to the config file value, or `0` if unset                                                                                                                                                                                          |
 
 Common global flags for this command: [`--format`](global-flags.md), [`--quiet`](global-flags.md), [`--changed-since`](global-flags.md), [`--baseline`](global-flags.md), [`--save-baseline`](global-flags.md), [`--workspace`](global-flags.md), [`--changed-workspaces`](global-flags.md), [`--group-by`](global-flags.md), [`--explain-skipped`](global-flags.md).
 <!-- generated:flags:dupes:end -->
@@ -32,12 +32,12 @@ With `--group-by`, each clone group goes to its **largest owner** (the most inst
 
 ## Detection Modes
 
-| Mode | Behavior |
-|------|----------|
-| `strict` | Exact token match (no normalization) |
-| `mild` | Syntax normalized (whitespace, semicolons) |
-| `weak` | Different literal values treated as equivalent |
-| `semantic` | Renamed variables also treated as equivalent |
+| Mode       | Behavior                                       |
+| ---------- | ---------------------------------------------- |
+| `strict`   | Exact token match (no normalization)           |
+| `mild`     | Syntax normalized (whitespace, semicolons)     |
+| `weak`     | Different literal values treated as equivalent |
+| `semantic` | Renamed variables also treated as equivalent   |
 
 Near-miss detection is an independent opt-in, not another normalization mode.
 Near groups include `similarity`; every clone-group finding includes `spread`.

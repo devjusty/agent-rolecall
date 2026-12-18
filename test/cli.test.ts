@@ -8,14 +8,50 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 function io(): { io: CliIo; output: string[]; errors: string[]; files: { path: string; text: string }[] } {
-  const output: string[] = [], errors: string[] = [], files: { path: string; text: string }[] = [];
-  const context = { home: '/empty', cwd: '/work', platform: 'linux', env: { PATH: '' },
-    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async links() { return {}; }, async findOnPath() { return []; } },
-    probe: { async run() { return { stdout: '', error: 'unavailable' }; } } } as ScanContext;
-  return { output, errors, files, io: {
-    context, stdout: text => output.push(text), stderr: text => errors.push(text),
-    writeFile: async (path, text) => { files.push({ path, text }); },
-  } };
+  const output: string[] = [],
+    errors: string[] = [],
+    files: { path: string; text: string }[] = [];
+  const context = {
+    home: '/empty',
+    cwd: '/work',
+    platform: 'linux',
+    env: { PATH: '' },
+    fs: {
+      async stat() {
+        return {};
+      },
+      async readText() {
+        return {};
+      },
+      async list() {
+        return {};
+      },
+      async links() {
+        return {};
+      },
+      async findOnPath() {
+        return [];
+      },
+    },
+    probe: {
+      async run() {
+        return { stdout: '', error: 'unavailable' };
+      },
+    },
+  } as ScanContext;
+  return {
+    output,
+    errors,
+    files,
+    io: {
+      context,
+      stdout: text => output.push(text),
+      stderr: text => errors.push(text),
+      writeFile: async (path, text) => {
+        files.push({ path, text });
+      },
+    },
+  };
 }
 
 test('output writes a single requested file without stdout contamination', async () => {
@@ -47,7 +83,9 @@ test('ordinary adapter findings do not make partial scans fail', async () => {
 
 test('global detector failure preserves a report but returns nonzero', async () => {
   const fixture = io();
-  const fail = async (): Promise<never> => { throw new Error('broken'); };
+  const fail = async (): Promise<never> => {
+    throw new Error('broken');
+  };
   fixture.io.context!.fs = { stat: fail, readText: fail, list: fail, links: fail, findOnPath: fail };
   fixture.io.context!.probe = { run: fail };
   assert.equal(await run(['--format', 'json'], fixture.io), 1);
@@ -63,19 +101,23 @@ test('published binary invokes the CLI help without a scan', () => {
 test('synthetic home and project render all formats without Claude, OpenCode or fx config secrets', async () => {
   const root = await mkdtemp(join(tmpdir(), 'inventory-e2e-'));
   try {
-    const home = join(root, 'home'), cwd = join(root, 'project');
+    const home = join(root, 'home'),
+      cwd = join(root, 'project');
     await mkdir(join(home, '.claude'), { recursive: true });
     await mkdir(join(home, '.config', 'opencode'), { recursive: true });
     await mkdir(cwd);
-    await writeFile(join(home, '.claude', 'settings.json'),
-      JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: 'echo seeded-secret-123' }] }] } }));
-    await writeFile(join(home, '.config', 'opencode', 'opencode.json'),
-      JSON.stringify({ plugin: ['git+https://CANARY@example.invalid/repo', 'https://example.invalid/?access_token=CANARY'] }));
+    await writeFile(
+      join(home, '.claude', 'settings.json'),
+      JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: 'echo seeded-secret-123' }] }] } }),
+    );
+    await writeFile(
+      join(home, '.config', 'opencode', 'opencode.json'),
+      JSON.stringify({ plugin: ['git+https://CANARY@example.invalid/repo', 'https://example.invalid/?access_token=CANARY'] }),
+    );
     await writeFile(join(cwd, '.fx.json'), JSON.stringify({ token: 'fx-secret-456' }));
     const bin = resolve('bin/agent-inventory.mjs');
     for (const format of ['terminal', 'json', 'md', 'html']) {
-      const result = spawnSync(process.execPath, [bin, '--format', format],
-        { cwd, env: { HOME: home, PATH: '' }, encoding: 'utf8' });
+      const result = spawnSync(process.execPath, [bin, '--format', format], { cwd, env: { HOME: home, PATH: '' }, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout.includes('seeded-secret-123'), false);
       assert.equal(result.stdout.includes('CANARY'), false);
@@ -90,42 +132,122 @@ test('synthetic home and project render all formats without Claude, OpenCode or 
         assert.equal(result.stdout.includes('<script src='), false);
       }
     }
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('CLI reports fx project configuration as a distinct agent', async () => {
   const fixture = io();
   const root = await mkdtemp(join(tmpdir(), 'inventory-fx-cli-'));
   try {
-    const home = join(root, 'home'), cwd = join(root, 'work');
-    await mkdir(home); await mkdir(cwd);
+    const home = join(root, 'home'),
+      cwd = join(root, 'work');
+    await mkdir(home);
+    await mkdir(cwd);
     await writeFile(join(cwd, '.fx.json'), '{}');
     fixture.io.context = { ...fixture.io.context!, home, cwd, fs: (await import('../src/fs.js')).createReadonlyFs() };
     assert.equal(await run(['--format', 'json'], fixture.io), 0);
     const report = JSON.parse(fixture.output[0]);
     assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'fx')?.status, 'footprint');
-    assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'crush'), false);
-  } finally { await rm(root, { recursive: true, force: true }); }
+    assert.equal(
+      report.tools.some((tool: { id: string }) => tool.id === 'crush'),
+      false,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('--skills is accepted and adds a Skills section', async () => {
   const out: string[] = [];
-  const code = await run(['--skills'], { stdout: t => out.push(t), stderr() {}, async writeFile() {}, context: {
-    home: '/h', cwd: '/w', platform: 'linux', env: {},
-    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async links() { return {}; }, async findOnPath() { return []; } },
-    probe: { async run() { return { stdout: '', error: 'unavailable' }; } } } });
+  const code = await run(['--skills'], {
+    stdout: t => out.push(t),
+    stderr() {},
+    async writeFile() {},
+    context: {
+      home: '/h',
+      cwd: '/w',
+      platform: 'linux',
+      env: {},
+      fs: {
+        async stat() {
+          return {};
+        },
+        async readText() {
+          return {};
+        },
+        async list() {
+          return {};
+        },
+        async links() {
+          return {};
+        },
+        async findOnPath() {
+          return [];
+        },
+      },
+      probe: {
+        async run() {
+          return { stdout: '', error: 'unavailable' };
+        },
+      },
+    },
+  });
   assert.equal(code, 0);
   assert.match(out.join(''), /\nSkills\n- None detected\n/);
   assert.doesNotMatch(out.join(''), /Agents|Developer tools/);
 });
 
 test('terminal output ends with a summary and accepts io.columns', async () => {
-  const ctx = { home: '/h', cwd: '/w', platform: 'linux' as const, env: {},
-    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async links() { return {}; }, async findOnPath() { return []; } },
-    probe: { async run() { return { stdout: '', error: 'unavailable' as const }; } } };
-  const out: string[] = []; const files: string[] = [];
-  await run([], { stdout: t => out.push(t), stderr() {}, async writeFile(_p, t) { files.push(t); }, context: ctx, columns: 20 });
+  const ctx = {
+    home: '/h',
+    cwd: '/w',
+    platform: 'linux' as const,
+    env: {},
+    fs: {
+      async stat() {
+        return {};
+      },
+      async readText() {
+        return {};
+      },
+      async list() {
+        return {};
+      },
+      async links() {
+        return {};
+      },
+      async findOnPath() {
+        return [];
+      },
+    },
+    probe: {
+      async run() {
+        return { stdout: '', error: 'unavailable' as const };
+      },
+    },
+  };
+  const out: string[] = [];
+  const files: string[] = [];
+  await run([], {
+    stdout: t => out.push(t),
+    stderr() {},
+    async writeFile(_p, t) {
+      files.push(t);
+    },
+    context: ctx,
+    columns: 20,
+  });
   assert.match(out.join(''), /Summary: 0 agents, 0 developer tools, \d+ findings?.*\n$/);
-  await run(['--output', 'x.txt'], { stdout() {}, stderr() {}, async writeFile(_p, t) { files.push(t); }, context: ctx, columns: 20 });
+  await run(['--output', 'x.txt'], {
+    stdout() {},
+    stderr() {},
+    async writeFile(_p, t) {
+      files.push(t);
+    },
+    context: ctx,
+    columns: 20,
+  });
   assert.match(files[0], /Agents \(0\)/);
 });

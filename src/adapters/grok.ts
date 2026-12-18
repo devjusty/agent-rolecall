@@ -6,9 +6,21 @@ export const grokAdapter = agentAdapter('grok', 'Grok Build', context => {
   const project = join(context.cwd, '.grok');
   return {
     executable: 'grok',
-    config: [{ path: join(user, 'config.toml'), scope: 'user' }, { path: join(project, 'config.toml'), scope: 'project' }],
-    skills: [{ path: join(user, 'skills'), scope: 'user' }, { path: join(project, 'skills'), scope: 'project' }],
-    hooks: [{ path: join(user, 'hooks'), scope: 'user' }, { path: join(project, 'hooks'), scope: 'project' }],
-    plugins: [{ path: join(user, 'plugins'), scope: 'user' }, { path: join(project, 'plugins'), scope: 'project' }],
+    config: [
+      { path: join(user, 'config.toml'), scope: 'user' },
+      { path: join(project, 'config.toml'), scope: 'project' },
+    ],
+    skills: [
+      { path: join(user, 'skills'), scope: 'user' },
+      { path: join(project, 'skills'), scope: 'project' },
+    ],
+    hooks: [
+      { path: join(user, 'hooks'), scope: 'user' },
+      { path: join(project, 'hooks'), scope: 'project' },
+    ],
+    plugins: [
+      { path: join(user, 'plugins'), scope: 'user' },
+      { path: join(project, 'plugins'), scope: 'project' },
+    ],
   };
 });

@@ -20,13 +20,13 @@ The `mutation` and `mutation-inspect` JSON envelopes use schema version `"2"`. T
 
 The `kill_matrix` object has these fields:
 
-| Field | Meaning |
-|---|---|
-| `status` | `complete`, `incomplete`, or `unavailable`, separate from mutation completion. |
-| `reasons` | Evidence limitations, such as `kill-matrix-disabled`, `incomplete-mutant-results`, `baseline-failure`, `partial-mutation-run`, `missing-test-file-metadata`, or `unmatched-target`. |
-| `tests` | Entries with `test_id`, `file`, `kills`, `unique_kills`, `subsuming_tests`, and `notes`. |
-| `candidates` | Test IDs whose observed kill sets other tests cover. |
-| `coverage_without_kills` | Test IDs with runtime coverage and no observed kills. |
+| Field                    | Meaning                                                                                                                                                                             |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`                 | `complete`, `incomplete`, or `unavailable`, separate from mutation completion.                                                                                                      |
+| `reasons`                | Evidence limitations, such as `kill-matrix-disabled`, `incomplete-mutant-results`, `baseline-failure`, `partial-mutation-run`, `missing-test-file-metadata`, or `unmatched-target`. |
+| `tests`                  | Entries with `test_id`, `file`, `kills`, `unique_kills`, `subsuming_tests`, and `notes`.                                                                                            |
+| `candidates`             | Test IDs whose observed kill sets other tests cover.                                                                                                                                |
+| `coverage_without_kills` | Test IDs with runtime coverage and no observed kills.                                                                                                                               |
 
 Each mutant and attempt records `killing_tests` and `kill_matrix_complete`. The existing `killed_by` field keeps the first observed killer. Outside matrix mode, `killing_tests` is empty.
 
@@ -149,10 +149,10 @@ The opt-in operator `reverted-change` runs each changed function with its body a
 
 The mutants stay out of `summary`, `functions`, the `mutation-min-score` and `mutation-min-coverage` gates, `fallow mutation tasks` and `--recheck`. Read the `reverted_changes` object:
 
-| Field | Meaning |
-|---|---|
-| `counts` | The number of changed functions for each outcome. |
-| `changes` | One entry for each changed function with a mutant: `mutant_id`, `file`, `function`, `function_line`, `status`, `outcome`, `inputs_checked`. |
+| Field     | Meaning                                                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `counts`  | The number of changed functions for each outcome.                                                                                                                                           |
+| `changes` | One entry for each changed function with a mutant: `mutant_id`, `file`, `function`, `function_line`, `status`, `outcome`, `inputs_checked`.                                                 |
 | `skipped` | Changed functions without a mutant, with `reason`: `signature-changed`, `kind-changed`, `body-form-changed`, `directives-changed`, `empty-body`, `hoisting-changed` or `base-does-not-fit`. |
 
 The `outcome` is `detected`, `unprotected`, `no_difference_found`, `survived`, `compile_error`, `no_coverage` or `inconclusive`. An `unprotected` change has a recorded input that gives a different result on the base body; read the `witness` of the mutant in the run report. A `no_difference_found` change is often a refactor. A surviving mutant reports an unprotected behavior change, not a defect.
@@ -167,11 +167,11 @@ fallow mutation --changed-since main --survivor-causes --format json --quiet
 
 After the mutant runs, Fallow runs the tests once more with no active mutant. At each pure expression site (no call, assignment, update or `await`), the run compares the original value with the value of each mutant. Each `survived` mutant of such a site gets `cause`:
 
-| `cause.kind` | `cause.wanted` | Next test |
-|---|---|---|
-| `branch-never-taken` | `true-condition` or `false-condition` | A test where the condition has that value |
-| `not-infected` | `different-value` | Inputs where the original and the changed expression differ. `operands` lists up to 3 observed pairs that did not differ (numbers, booleans, `null`, `undefined` only) |
-| `not-observed` | `assertion` | An assertion on the result in a test of `infected_by`: that test already changed the value |
+| `cause.kind`         | `cause.wanted`                        | Next test                                                                                                                                                              |
+| -------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `branch-never-taken` | `true-condition` or `false-condition` | A test where the condition has that value                                                                                                                              |
+| `not-infected`       | `different-value`                     | Inputs where the original and the changed expression differ. `operands` lists up to 3 observed pairs that did not differ (numbers, booleans, `null`, `undefined` only) |
+| `not-observed`       | `assertion`                           | An assertion on the result in a test of `infected_by`: that test already changed the value                                                                             |
 
 `cause` is advisory. It never changes a status, the score or the exit code. `fallow mutation tasks` copies it into each survived task. A survivor of an impure site has no `cause`; `survivor_causes.unclassified` counts them, and `survivor_causes.error` says why the pass gave no observation.
 

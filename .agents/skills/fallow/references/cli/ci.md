@@ -8,15 +8,15 @@ Review comments end with a `<!-- fallow-fingerprint:v3: <fp> -->` marker. A dead
 
 ## Flags
 
-| Flag | Type | Description |
-|------|------|-------------|
-| `--provider` | `github\|gitlab` | Required. Selects the provider API. |
-| `--pr` | `<number>` | GitHub PR number. Required when `--provider github`. |
-| `--mr` | `<iid>` | GitLab MR internal id. Required when `--provider gitlab`. |
-| `--repo` | `owner/name` | GitHub repo. Defaults to `$GH_REPO` / `$GITHUB_REPOSITORY`. |
-| `--project-id` | `<id>` | GitLab project id (numeric or `group/project`). Defaults to `$CI_PROJECT_ID`. |
-| `--api-url` | `<url>` | Override the API base URL (GitHub Enterprise, self-hosted GitLab). |
-| `--envelope` | `<path>` | Path to the review envelope JSON written by `--format review-{github,gitlab}`. |
-| `--dry-run` | `bool` | Compute the new/stale plan without posting / resolving. |
+| Flag           | Type             | Description                                                                    |
+| -------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `--provider`   | `github\|gitlab` | Required. Selects the provider API.                                            |
+| `--pr`         | `<number>`       | GitHub PR number. Required when `--provider github`.                           |
+| `--mr`         | `<iid>`          | GitLab MR internal id. Required when `--provider gitlab`.                      |
+| `--repo`       | `owner/name`     | GitHub repo. Defaults to `$GH_REPO` / `$GITHUB_REPOSITORY`.                    |
+| `--project-id` | `<id>`           | GitLab project id (numeric or `group/project`). Defaults to `$CI_PROJECT_ID`.  |
+| `--api-url`    | `<url>`          | Override the API base URL (GitHub Enterprise, self-hosted GitLab).             |
+| `--envelope`   | `<path>`         | Path to the review envelope JSON written by `--format review-{github,gitlab}`. |
+| `--dry-run`    | `bool`           | Compute the new/stale plan without posting / resolving.                        |
 
 The HTTP layer mirrors the bash `gh_api_retry` / `curl_retry` helpers: `FALLOW_API_RETRIES` (default 3) caps attempts; `FALLOW_API_RETRY_DELAY` (default 2) sets the floor delay; server-supplied `Retry-After` overrides the floor on 429 responses.

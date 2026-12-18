@@ -6,7 +6,13 @@ export const codexAdapter = agentAdapter('codex', 'Codex', context => {
   const project = join(context.cwd, '.codex');
   return {
     executable: 'codex',
-    config: [{ path: join(user, 'config.toml'), scope: 'user' }, { path: join(project, 'config.toml'), scope: 'project' }],
-    skills: [{ path: join(user, 'skills'), scope: 'user' }, { path: join(project, 'skills'), scope: 'project' }],
+    config: [
+      { path: join(user, 'config.toml'), scope: 'user' },
+      { path: join(project, 'config.toml'), scope: 'project' },
+    ],
+    skills: [
+      { path: join(user, 'skills'), scope: 'user' },
+      { path: join(project, 'skills'), scope: 'project' },
+    ],
   };
 });

@@ -23,8 +23,11 @@ export function installationStatus(evidence: Evidence[]): Tool['status'] {
 }
 
 function pathDirectories(context: Pick<ScanContext, 'env' | 'platform'>, windows: boolean): string[] {
-  return (context.env.PATH || context.env.Path || '').split(windows ? ';' : delimiter)
-    .map(path => windows ? path.replace(/^"(.*)"$/, '$1') : path).filter(Boolean).slice(0, 256);
+  return (context.env.PATH || context.env.Path || '')
+    .split(windows ? ';' : delimiter)
+    .map(path => (windows ? path.replace(/^"(.*)"$/, '$1') : path))
+    .filter(Boolean)
+    .slice(0, 256);
 }
 
 // Candidate file-name suffixes: none on POSIX; PATHEXT in every case on Windows.
@@ -39,15 +42,20 @@ async function isRunnableFile(candidate: string, windows: boolean): Promise<bool
     if (!(await followStat(candidate)).isFile()) return false;
     if (!windows) await access(candidate, constants.X_OK);
     return true;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 export function createReadonlyFs(): ReadonlyFs {
   async function hasSymlinkAncestor(path: string): Promise<boolean> {
     let current = resolve(path);
     for (;;) {
-      try { if ((await lstat(current)).isSymbolicLink()) return true; }
-      catch (error) { if (!missing(error)) return true; }
+      try {
+        if ((await lstat(current)).isSymbolicLink()) return true;
+      } catch (error) {
+        if (!missing(error)) return true;
+      }
       const parent = dirname(current);
       if (parent === current) return false;
       current = parent;
@@ -61,7 +69,9 @@ export function createReadonlyFs(): ReadonlyFs {
       if (info.isFile()) return { value: 'file' };
       if (info.isDirectory()) return { value: 'directory' };
       return {};
-    } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
+    } catch (error) {
+      return missing(error) ? {} : { error: 'unreadable' };
+    }
   };
   // Early result for list()/links() when `path` is not a readable directory; undefined means it is one.
   async function notDirectory(path: string): Promise<ReadResult<never> | undefined> {
@@ -81,7 +91,9 @@ export function createReadonlyFs(): ReadonlyFs {
         if ((await lstat(path)).size > MAX_FILE_BYTES) return { error: 'too-large' };
         const file = await readFile(path);
         return file.byteLength > MAX_FILE_BYTES ? { error: 'too-large' } : { value: file.toString('utf8') };
-      } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
+      } catch (error) {
+        return missing(error) ? {} : { error: 'unreadable' };
+      }
     },
     async list(path) {
       const early = await notDirectory(path);
@@ -91,7 +103,9 @@ export function createReadonlyFs(): ReadonlyFs {
         const valid: string[] = [];
         for (const name of names) if ((await stat(join(path, name))).value) valid.push(name);
         return { value: valid };
-      } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
+      } catch (error) {
+        return missing(error) ? {} : { error: 'unreadable' };
+      }
     },
     async links(path) {
       const early = await notDirectory(path);
@@ -103,7 +117,9 @@ export function createReadonlyFs(): ReadonlyFs {
           if ((await lstat(entry)).isSymbolicLink()) found.push({ name, target: await readlink(entry) });
         }
         return { value: found };
-      } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
+      } catch (error) {
+        return missing(error) ? {} : { error: 'unreadable' };
+      }
     },
     async findOnPath(name, context) {
       const windows = context.platform === 'win32';
@@ -111,7 +127,7 @@ export function createReadonlyFs(): ReadonlyFs {
       for (const directory of pathDirectories(context, windows)) {
         for (const suffix of pathSuffixes(context, windows)) {
           const candidate = join(directory, `${name}${suffix}`);
-          if (await isRunnableFile(candidate, windows) && !found.includes(candidate)) found.push(candidate);
+          if ((await isRunnableFile(candidate, windows)) && !found.includes(candidate)) found.push(candidate);
         }
       }
       return found;

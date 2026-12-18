@@ -32,7 +32,22 @@
     "stale_suppressions": 0
   },
   "unused_files": [{ "path": "src/old.ts" }],
-  "unused_exports": [{ "path": "src/utils.ts", "name": "unusedFn", "line": 42, "actions": [{"type": "remove-export", "auto_fixable": true, "description": "Remove the unused export from the public API"}, {"type": "suppress-line", "auto_fixable": false, "description": "Suppress with an inline comment above the line", "comment": "// fallow-ignore-next-line unused-export"}] }],
+  "unused_exports": [
+    {
+      "path": "src/utils.ts",
+      "name": "unusedFn",
+      "line": 42,
+      "actions": [
+        { "type": "remove-export", "auto_fixable": true, "description": "Remove the unused export from the public API" },
+        {
+          "type": "suppress-line",
+          "auto_fixable": false,
+          "description": "Suppress with an inline comment above the line",
+          "comment": "// fallow-ignore-next-line unused-export"
+        }
+      ]
+    }
+  ],
   "unused_types": [{ "path": "src/types.ts", "name": "OldType", "line": 10 }],
   "unused_dependencies": [{ "name": "lodash", "line": 5, "used_in_workspaces": ["packages/web"] }],
   "unused_dev_dependencies": [{ "name": "jest", "line": 8 }],
@@ -42,12 +57,43 @@
   "unlisted_dependencies": [{ "name": "chalk", "imported_from": [{ "path": "src/cli.ts", "line": 1, "col": 0 }] }],
   "duplicate_exports": [{ "name": "Config", "locations": ["src/config.ts:5", "src/types.ts:12"] }],
   "circular_dependencies": [{ "cycle": ["src/a.ts", "src/b.ts", "src/a.ts"], "line": 3, "col": 0, "is_cross_package": false }],
-  "re_export_cycles": [{ "files": ["src/api/index.ts", "src/api/internal/index.ts"], "kind": "multi-node", "actions": [{ "type": "fix", "kind": "refactor-re-export-cycle", "auto_fixable": false, "description": "Remove one `export * from` (or `export { ... } from`) statement on any one member to break the cycle" }, { "type": "suppress-file", "kind": "suppress-file", "auto_fixable": false, "comment": "// fallow-ignore-file re-export-cycle" }] }],
-  "boundary_violations": [{ "from_path": "src/ui/Button.ts", "to_path": "src/data/db.ts", "from_zone": "ui", "to_zone": "data", "import_specifier": "../data/db", "line": 5, "col": 0 }],
+  "re_export_cycles": [
+    {
+      "files": ["src/api/index.ts", "src/api/internal/index.ts"],
+      "kind": "multi-node",
+      "actions": [
+        {
+          "type": "fix",
+          "kind": "refactor-re-export-cycle",
+          "auto_fixable": false,
+          "description": "Remove one `export * from` (or `export { ... } from`) statement on any one member to break the cycle"
+        },
+        { "type": "suppress-file", "kind": "suppress-file", "auto_fixable": false, "comment": "// fallow-ignore-file re-export-cycle" }
+      ]
+    }
+  ],
+  "boundary_violations": [
+    {
+      "from_path": "src/ui/Button.ts",
+      "to_path": "src/data/db.ts",
+      "from_zone": "ui",
+      "to_zone": "data",
+      "import_specifier": "../data/db",
+      "line": 5,
+      "col": 0
+    }
+  ],
   "unused_optional_dependencies": [{ "name": "fsevents" }],
   "type_only_dependencies": [{ "name": "zod", "used_in": ["src/schema.ts"], "line": 12 }],
   "test_only_dependencies": [{ "name": "msw", "path": "package.json", "line": 15 }],
-  "stale_suppressions": [{ "path": "src/utils.ts", "line": 5, "col": 0, "origin": { "type": "inline_comment", "issue_type": "unused-export", "is_file_level": false } }]
+  "stale_suppressions": [
+    {
+      "path": "src/utils.ts",
+      "line": 5,
+      "col": 0,
+      "origin": { "type": "inline_comment", "issue_type": "unused-export", "is_file_level": false }
+    }
+  ]
 }
 ```
 
@@ -57,16 +103,16 @@ For dependency findings, `used_in_workspaces` means the package is imported by a
 
 Every issue in `dead-code` JSON output includes an `actions` array with structured fix suggestions. Each action has:
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `type` | string | yes | Action type in kebab-case (for example `remove-export`, `remove-file`, `remove-dependency`, `move-dependency`, `suppress-line`, `add-to-config`) |
-| `auto_fixable` | bool | yes | `true` if `fallow fix` handles this action automatically. Evaluated PER FINDING, not per action type: the same `type` may carry `true` on one finding and `false` on another when per-instance guards in the applier discriminate. Filter on this bool of each individual action, not on `type` alone. |
-| `description` | string | yes | Human-readable description of the action |
-| `comment` | string | no | Suppression comment text (on `suppress-line` actions) |
-| `note` | string | no | Additional context on non-auto-fixable items |
-| `config_key` | string | no | Config field to update (on `add-to-config` actions) |
-| `value` | string \| array | no | Value to add to the config field (on `add-to-config` actions). Scalar for `ignoreDependencies`-style keys (e.g. `"lodash"`); array of `{ file, exports }` rule objects for `ignoreExports`. |
-| `value_schema` | string | no | URL pointing at the JSON Schema fragment that describes `value` (on `add-to-config` actions). Agents that want to validate `value` before writing it into a user's config can fetch and apply the linked schema. |
+| Field          | Type            | Required | Description                                                                                                                                                                                                                                                                                            |
+| -------------- | --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `type`         | string          | yes      | Action type in kebab-case (for example `remove-export`, `remove-file`, `remove-dependency`, `move-dependency`, `suppress-line`, `add-to-config`)                                                                                                                                                       |
+| `auto_fixable` | bool            | yes      | `true` if `fallow fix` handles this action automatically. Evaluated PER FINDING, not per action type: the same `type` may carry `true` on one finding and `false` on another when per-instance guards in the applier discriminate. Filter on this bool of each individual action, not on `type` alone. |
+| `description`  | string          | yes      | Human-readable description of the action                                                                                                                                                                                                                                                               |
+| `comment`      | string          | no       | Suppression comment text (on `suppress-line` actions)                                                                                                                                                                                                                                                  |
+| `note`         | string          | no       | Additional context on non-auto-fixable items                                                                                                                                                                                                                                                           |
+| `config_key`   | string          | no       | Config field to update (on `add-to-config` actions)                                                                                                                                                                                                                                                    |
+| `value`        | string \| array | no       | Value to add to the config field (on `add-to-config` actions). Scalar for `ignoreDependencies`-style keys (e.g. `"lodash"`); array of `{ file, exports }` rule objects for `ignoreExports`.                                                                                                            |
+| `value_schema` | string          | no       | URL pointing at the JSON Schema fragment that describes `value` (on `add-to-config` actions). Agents that want to validate `value` before writing it into a user's config can fetch and apply the linked schema.                                                                                       |
 
 Example:
 
@@ -130,12 +176,12 @@ Per-instance `auto_fixable` flips today (the same action `type` flipping between
 
 Health findings (`fallow health` JSON output) include an `actions` array. Primary action selection is formula-aware: the rule first checks whether full coverage CAN bring CRAP under threshold (CRAP bottoms out at `cyclomatic` at 100% coverage, so `cyclomatic < maxCrap` means coverage is a viable remediation), then uses `coverage_tier` to choose the description.
 
-| Condition | Primary action |
-|-----------|----------------|
-| `cyclomatic >= maxCrap` (coverage cannot remediate, regardless of tier) | `refactor-function` |
-| `cyclomatic < maxCrap` and `coverage_tier=none` | `add-tests` ("start from scratch") |
-| `cyclomatic < maxCrap` and `coverage_tier=partial` or `high` | `increase-coverage` ("targeted branch coverage") |
-| Cyclomatic/cognitive triggered (no CRAP) | `refactor-function` |
+| Condition                                                               | Primary action                                   |
+| ----------------------------------------------------------------------- | ------------------------------------------------ |
+| `cyclomatic >= maxCrap` (coverage cannot remediate, regardless of tier) | `refactor-function`                              |
+| `cyclomatic < maxCrap` and `coverage_tier=none`                         | `add-tests` ("start from scratch")               |
+| `cyclomatic < maxCrap` and `coverage_tier=partial` or `high`            | `increase-coverage` ("targeted branch coverage") |
+| Cyclomatic/cognitive triggered (no CRAP)                                | `refactor-function`                              |
 
 The `coverage_tier` field is `"none"` (file not test-reachable / Istanbul 0%), `"partial"` (Istanbul `(0, 70)` / estimated 40%), or `"high"` (Istanbul `>= 70` / estimated 85%).
 
@@ -176,10 +222,7 @@ When `--baseline` is used in combined output, the JSON includes a `baseline_delt
   "duplication_percentage": 4.2,
   "clone_groups": [
     {
-      "instances": [
-        { "path": "src/a.ts", "start_line": 10, "end_line": 25 },
-        { "path": "src/b.ts", "start_line": 40, "end_line": 55 }
-      ],
+      "instances": [{ "path": "src/a.ts", "start_line": 10, "end_line": 25 }, { "path": "src/b.ts", "start_line": 40, "end_line": 55 }],
       "tokens": 120,
       "lines": 16,
       "family": { "suggestion": "extract_function", "shared_files": ["src/a.ts", "src/b.ts"] }
@@ -268,5 +311,5 @@ With `--score`, the combined output's `health` section includes a `health_score`
 ## Error output (exit code 2)
 
 ```json
-{"error": true, "message": "invalid config: unknown field 'detect'", "exit_code": 2}
+{ "error": true, "message": "invalid config: unknown field 'detect'", "exit_code": 2 }
 ```

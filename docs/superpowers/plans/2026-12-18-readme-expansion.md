@@ -31,9 +31,11 @@
 ### Task 1: Expand README
 
 **Files:**
+
 - Modify: `README.md`
 
 **Interfaces:**
+
 - Consumes: `src/cli.ts` flags/exit behavior; `src/catalog.ts` product identities; `src/model.ts` report shape; `src/probe.ts` package scan constraints; `src/render/{terminal,markdown,html}.ts` visible sections.
 - Produces: a README with quick start and illustrative output, option/format reference, detector scope and support table, report interpretation, safety/limitations, local development.
 

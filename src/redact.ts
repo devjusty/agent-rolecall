@@ -3,8 +3,11 @@ import type { Report } from './model.js';
 const MARKER = '[REDACTED]';
 
 function safe(value: string, key: string): string {
-  if (/(?:command|secret|password|token|authorization|api[_-]?key|credential)/i.test(key) ||
-    /(?:^|\s)(?:curl|bash|sh|node|python|powershell)\s|(?:Bearer\s+\S+)|(?:\b(?:sk-|ghp_|github_pat_)[\w-]+)/i.test(value)) return MARKER;
+  if (
+    /(?:command|secret|password|token|authorization|api[_-]?key|credential)/i.test(key) ||
+    /(?:^|\s)(?:curl|bash|sh|node|python|powershell)\s|(?:Bearer\s+\S+)|(?:\b(?:sk-|ghp_|github_pat_)[\w-]+)/i.test(value)
+  )
+    return MARKER;
   if (/\/\.env(?:[/?]|$)|\\\.env(?:[\\?]|$)/i.test(value)) return MARKER;
   return value
     .replace(/(?:git\+)?https?:\/\/[^\s<>"']+/gi, MARKER)

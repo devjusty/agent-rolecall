@@ -13,9 +13,17 @@ const commands = {
   dpkg: ['dpkg-query', '-W', '-f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n'],
   rpm: ['rpm', '-qa', '--qf', '%{NAME}\\t%{VERSION}-%{RELEASE}\\n'],
 } as const;
-type Runner = (file: string, args: string[], options: {
-  shell: false; timeout: number; maxBuffer: number; cwd: string; env: NodeJS.ProcessEnv;
-}) => Promise<{ stdout: string }>;
+type Runner = (
+  file: string,
+  args: string[],
+  options: {
+    shell: false;
+    timeout: number;
+    maxBuffer: number;
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+  },
+) => Promise<{ stdout: string }>;
 
 const trustedDirectories = ['/usr/bin', '/bin', '/usr/local/bin', '/opt/homebrew/bin', '/home/linuxbrew/.linuxbrew/bin'];
 type Manager = keyof typeof commands;
@@ -29,19 +37,27 @@ async function resolveManager(source: Manager): Promise<string | undefined> {
       if (!(await stat(path)).isFile()) continue;
       const target = await realpath(path);
       if (target.toLowerCase().includes('corepack')) continue;
-      if (!trustedDirectories.some(root => {
-        const prefix = root.endsWith('/bin') ? root.slice(0, -4) : root;
-        const rel = relative(prefix, target);
-        return rel !== '..' && !rel.startsWith('../') && !rel.startsWith('..\\') && !rel.startsWith('/');
-      })) continue;
+      if (
+        !trustedDirectories.some(root => {
+          const prefix = root.endsWith('/bin') ? root.slice(0, -4) : root;
+          const rel = relative(prefix, target);
+          return rel !== '..' && !rel.startsWith('../') && !rel.startsWith('..\\') && !rel.startsWith('/');
+        })
+      )
+        continue;
       return path;
-    } catch { /* missing or unsafe manager */ }
+    } catch {
+      /* missing or unsafe manager */
+    }
   }
   return undefined;
 }
 
-export function createMetadataProbe(env: NodeJS.ProcessEnv, runner: Runner = exec,
-  resolver: (source: Manager) => Promise<string | undefined> = resolveManager): MetadataProbe {
+export function createMetadataProbe(
+  env: NodeJS.ProcessEnv,
+  runner: Runner = exec,
+  resolver: (source: Manager) => Promise<string | undefined> = resolveManager,
+): MetadataProbe {
   return {
     async run(source) {
       const [, ...args] = commands[source];
@@ -51,19 +67,27 @@ export function createMetadataProbe(env: NodeJS.ProcessEnv, runner: Runner = exe
         const managerDir = dirname(file);
         const probePath = [managerDir, ...trustedDirectories.filter(dir => dir !== managerDir)].join(':');
         const { stdout } = await runner(file, args, {
-          shell: false, timeout: 5000, maxBuffer: 2 * 1024 * 1024, cwd: '/',
+          shell: false,
+          timeout: 5000,
+          maxBuffer: 2 * 1024 * 1024,
+          cwd: '/',
           env: {
-            PATH: probePath, HOME: env.HOME,
-            HOMEBREW_NO_AUTO_UPDATE: '1', HOMEBREW_NO_GITHUB_API: '1',
-            HOMEBREW_NO_ANALYTICS: '1', npm_config_offline: 'true',
+            PATH: probePath,
+            HOME: env.HOME,
+            HOMEBREW_NO_AUTO_UPDATE: '1',
+            HOMEBREW_NO_GITHUB_API: '1',
+            HOMEBREW_NO_ANALYTICS: '1',
+            npm_config_offline: 'true',
             npm_config_update_notifier: 'false',
             npm_config_userconfig: '/.agent-inventory-no-npm-userconfig',
             npm_config_globalconfig: '/.agent-inventory-no-npm-globalconfig',
             pnpm_config_offline: 'true',
             pnpm_config_userconfig: '/.agent-inventory-no-pnpm-userconfig',
             pnpm_config_globalconfig: '/.agent-inventory-no-pnpm-globalconfig',
-            COREPACK_ENABLE_NETWORK: '0', COREPACK_ENABLE_PROJECT_SPEC: '0',
-            COREPACK_ENV_FILE: '0', COREPACK_DEFAULT_TO_LATEST: '0',
+            COREPACK_ENABLE_NETWORK: '0',
+            COREPACK_ENABLE_PROJECT_SPEC: '0',
+            COREPACK_ENV_FILE: '0',
+            COREPACK_DEFAULT_TO_LATEST: '0',
             CI: '1',
           },
         });

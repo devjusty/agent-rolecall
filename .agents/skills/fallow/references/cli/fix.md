@@ -5,10 +5,10 @@ Auto-removes unused exports, dependencies, enum members, and pnpm catalog entrie
 ## Flags
 
 <!-- generated:flags:fix:start -->
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--dry-run` | `bool` | `false` | Preview planned edits without modifying files. For a fix that adds a config rule, the preview shows a unified diff of the config file. In JSON output, the fix entry holds this diff in `proposed_diff`. |
-| `--yes` | `bool` | `false` | Skip the confirmation prompt (required in non-TTY environments such as CI or coding agents) |
+| Flag                 | Type   | Default | Description                                                                                                                                                                                                                                                                                       |
+| -------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--dry-run`          | `bool` | `false` | Preview planned edits without modifying files. For a fix that adds a config rule, the preview shows a unified diff of the config file. In JSON output, the fix entry holds this diff in `proposed_diff`.                                                                                          |
+| `--yes`              | `bool` | `false` | Skip the confirmation prompt (required in non-TTY environments such as CI or coding agents)                                                                                                                                                                                                       |
 | `--no-create-config` | `bool` | `false` | Do not create a new config file if none exists. Recommended for pre-commit hooks, CI bots, and `fallow watch`. Source-file edits still apply. When no config file exists, fallow skips the duplicate-export config rules and gives a `skip_reason`. An existing config file still gets the rules. |
 
 Common global flags for this command: [`--format`](global-flags.md), [`--quiet`](global-flags.md).

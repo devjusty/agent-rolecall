@@ -47,8 +47,11 @@ async function scanConfig(id: string, context: ScanContext, sink: Sink, location
   const source = addEvidence(sink, id, location.path, location.scope, 'config', 'config');
   sink.components.push({ kind: 'config', name: basename(location.path), source });
   if (!text.value.trim()) return void finding('empty-config', 'info', 'Configuration is empty');
-  try { parseConfig(id, location.path, parseObject(location.path, text.value), source, sink); }
-  catch { finding('malformed-config', 'warning', 'Configuration is malformed'); }
+  try {
+    parseConfig(id, location.path, parseObject(location.path, text.value), source, sink);
+  } catch {
+    finding('malformed-config', 'warning', 'Configuration is malformed');
+  }
 }
 
 // Plugins/rules/hooks accept any entry except where a tool only accepts a type (Gemini extensions are dirs, rules are files).
@@ -57,7 +60,15 @@ function acceptsEntry(id: string, kind: DirectoryKind, type: string | undefined)
   return !(kind === 'plugin' && id === 'gemini-cli') || type === 'directory';
 }
 
-async function addEntry(id: string, context: ScanContext, sink: Sink, kind: DirectoryKind, path: string, entry: string, source: Evidence): Promise<void> {
+async function addEntry(
+  id: string,
+  context: ScanContext,
+  sink: Sink,
+  kind: DirectoryKind,
+  path: string,
+  entry: string,
+  source: Evidence,
+): Promise<void> {
   const type = (await context.fs.stat(path)).value;
   if (kind === 'skill') {
     if (type === 'directory') await addSkillEntry(context, sink, path, entry, source);
@@ -68,10 +79,23 @@ async function addEntry(id: string, context: ScanContext, sink: Sink, kind: Dire
   if (kind !== 'config') sink.capabilities.add(`${kind}s`);
 }
 
-async function scanDirectory(id: string, context: ScanContext, sink: Sink, kind: DirectoryKind, directory: Located, skillRoots: string[]): Promise<void> {
+async function scanDirectory(
+  id: string,
+  context: ScanContext,
+  sink: Sink,
+  kind: DirectoryKind,
+  directory: Located,
+  skillRoots: string[],
+): Promise<void> {
   const listed = await context.fs.list(directory.path);
   if (listed.error) {
-    sink.findings.push({ code: 'unreadable-directory', severity: 'warning', message: `${kind} directory cannot be read`, path: directory.path, toolId: id });
+    sink.findings.push({
+      code: 'unreadable-directory',
+      severity: 'warning',
+      message: `${kind} directory cannot be read`,
+      path: directory.path,
+      toolId: id,
+    });
     return;
   }
   if (!listed.value) return;
@@ -94,23 +118,43 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
       for (const [kind, directories] of directoryGroups(found)) {
         for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, skillRoots(context, found));
       }
-      const tools: Tool[] = sink.evidence.length ? [{
-        id, name, category: 'agent', status: installationStatus(sink.evidence), evidence: sink.evidence, components: sink.components,
-        capabilities: [...sink.capabilities].sort(), installSources: [],
-      }] : [];
+      const tools: Tool[] = sink.evidence.length
+        ? [
+            {
+              id,
+              name,
+              category: 'agent',
+              status: installationStatus(sink.evidence),
+              evidence: sink.evidence,
+              components: sink.components,
+              capabilities: [...sink.capabilities].sort(),
+              installSources: [],
+            },
+          ]
+        : [];
       return { tools, findings: sink.findings };
     },
   };
 }
 
 function skillRoots(context: ScanContext, found: Locations): string[] {
-  return [join(context.home, '.agents', 'skills'), join(context.home, '.config', 'agents', 'skills'),
-    join(context.cwd, '.agents', 'skills'), ...(found.skills || []).map(item => item.path)];
+  return [
+    join(context.home, '.agents', 'skills'),
+    join(context.home, '.config', 'agents', 'skills'),
+    join(context.cwd, '.agents', 'skills'),
+    ...(found.skills || []).map(item => item.path),
+  ];
 }
 
 function directoryGroups(found: Locations) {
-  return ([['skill', found.skills], ['plugin', found.plugins], ['hook', found.hooks], ['config', found.rules]] as const)
-    .map(([kind, directories]) => [kind, directories || []] as const);
+  return (
+    [
+      ['skill', found.skills],
+      ['plugin', found.plugins],
+      ['hook', found.hooks],
+      ['config', found.rules],
+    ] as const
+  ).map(([kind, directories]) => [kind, directories || []] as const);
 }
 
 async function scanPlain(id: string, context: ScanContext, sink: Sink, location: Located): Promise<void> {
@@ -134,8 +178,21 @@ export function footprintAdapter(id: string, name: string, probes: (context: Sca
         evidence.push({ path, scope, ...probeEvidence[type], detector: id, confidence: 'confirmed' });
       }
       if (!evidence.length) return { tools: [], findings: [] };
-      return { tools: [{ id, name, category: 'developer-tool', status: installationStatus(evidence),
-        evidence, components: [], capabilities: [], installSources: [] }], findings: [] };
+      return {
+        tools: [
+          {
+            id,
+            name,
+            category: 'developer-tool',
+            status: installationStatus(evidence),
+            evidence,
+            components: [],
+            capabilities: [],
+            installSources: [],
+          },
+        ],
+        findings: [],
+      };
     },
   };
 }

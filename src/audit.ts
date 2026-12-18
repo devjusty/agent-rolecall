@@ -28,8 +28,13 @@ export function audit(tools: Tool[], findings: Finding[]): Finding[] {
     });
     for (const component of tool.components) {
       if (component.status === 'missing' && ['hook', 'skill'].includes(component.kind)) {
-        output.push({ code: 'missing-reference', severity: 'warning',
-          message: `Referenced ${component.kind} is missing`, toolId: tool.id, path: component.referencedPath });
+        output.push({
+          code: 'missing-reference',
+          severity: 'warning',
+          message: `Referenced ${component.kind} is missing`,
+          toolId: tool.id,
+          path: component.referencedPath,
+        });
       }
     }
   }
@@ -37,12 +42,18 @@ export function audit(tools: Tool[], findings: Finding[]): Finding[] {
 }
 
 export function compare(tools: Tool[], findings: Finding[]): Comparison {
-  return { tools: tools.map(tool => ({
-    id: tool.id, status: tool.status, capabilities: [...tool.capabilities].sort(),
-    findings: {
-      info: findings.filter(finding => finding.toolId === tool.id && finding.severity === 'info').length,
-      warning: findings.filter(finding => finding.toolId === tool.id && finding.severity === 'warning').length,
-      error: findings.filter(finding => finding.toolId === tool.id && finding.severity === 'error').length,
-    },
-  })).sort((a, b) => a.id.localeCompare(b.id)) };
+  return {
+    tools: tools
+      .map(tool => ({
+        id: tool.id,
+        status: tool.status,
+        capabilities: [...tool.capabilities].sort(),
+        findings: {
+          info: findings.filter(finding => finding.toolId === tool.id && finding.severity === 'info').length,
+          warning: findings.filter(finding => finding.toolId === tool.id && finding.severity === 'warning').length,
+          error: findings.filter(finding => finding.toolId === tool.id && finding.severity === 'error').length,
+        },
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+  };
 }

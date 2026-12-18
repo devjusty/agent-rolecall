@@ -22,7 +22,13 @@ async function scanChildren(context: ScanContext, sink: Sink, path: string, sour
 }
 
 // Returns the dir's own SKILL.md status, or 'container' after adding skills found beneath it.
-async function findSkills(context: ScanContext, sink: Sink, path: string, source: Evidence, depth: number): Promise<SkillCheck | 'container'> {
+async function findSkills(
+  context: ScanContext,
+  sink: Sink,
+  path: string,
+  source: Evidence,
+  depth: number,
+): Promise<SkillCheck | 'container'> {
   const manifest = join(path, 'SKILL.md');
   const own = await context.fs.stat(manifest);
   if (own.value === 'file') return { manifest, status: 'present' };
@@ -53,8 +59,14 @@ async function linkStatus(context: ScanContext, target: string, manifest: string
 
 // Symlinked skills (e.g. ~/.claude/skills/x -> ../../.agents/skills/x). Links are never followed or read:
 // the raw target is resolved textually and only trusted inside known skill roots.
-export async function addLinkedSkills(context: ScanContext, sink: Sink, id: string, directory: Located, source: Evidence,
-  roots: string[]): Promise<void> {
+export async function addLinkedSkills(
+  context: ScanContext,
+  sink: Sink,
+  id: string,
+  directory: Located,
+  source: Evidence,
+  roots: string[],
+): Promise<void> {
   for (const link of (await context.fs.links(directory.path)).value || []) {
     if (link.name.startsWith('.')) continue;
     const path = join(directory.path, link.name);
@@ -62,7 +74,14 @@ export async function addLinkedSkills(context: ScanContext, sink: Sink, id: stri
     const manifest = join(target, 'SKILL.md');
     let status: Status = 'unverified';
     if (roots.some(root => target === root || target.startsWith(root + sep))) status = await linkStatus(context, target, manifest);
-    else sink.findings.push({ code: 'skill-link-outside-roots', severity: 'info', message: 'Skill link points outside known skill directories', path, toolId: id });
+    else
+      sink.findings.push({
+        code: 'skill-link-outside-roots',
+        severity: 'info',
+        message: 'Skill link points outside known skill directories',
+        path,
+        toolId: id,
+      });
     sink.components.push({ kind: 'skill', name: link.name, source, referencedPath: manifest, status, linkTarget: target });
     sink.capabilities.add('skills');
   }

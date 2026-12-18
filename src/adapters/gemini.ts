@@ -2,8 +2,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { agentAdapter } from './shared.js';
 
 export const geminiAdapter = agentAdapter('gemini-cli', 'Gemini CLI', context => {
-  const userHome = context.env.GEMINI_CLI_HOME && isAbsolute(context.env.GEMINI_CLI_HOME)
-    ? context.env.GEMINI_CLI_HOME : context.home;
+  const userHome = context.env.GEMINI_CLI_HOME && isAbsolute(context.env.GEMINI_CLI_HOME) ? context.env.GEMINI_CLI_HOME : context.home;
   const user = join(userHome, '.gemini');
   const project = join(context.cwd, '.gemini');
   const includeProject = resolve(userHome) === resolve(context.home) || resolve(project) !== resolve(join(context.home, '.gemini'));
@@ -25,8 +24,6 @@ export const geminiAdapter = agentAdapter('gemini-cli', 'Gemini CLI', context =>
       { path: join(user, 'hooks'), scope: 'user' },
       ...(includeProject ? [{ path: join(project, 'hooks'), scope: 'project' as const }] : []),
     ],
-    plugins: [
-      { path: join(user, 'extensions'), scope: 'user' },
-    ],
+    plugins: [{ path: join(user, 'extensions'), scope: 'user' }],
   };
 });

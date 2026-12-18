@@ -11,8 +11,7 @@ function pluginIdentifier(value: unknown): string {
   if (typeof value !== 'string') return '[unverified plugin]';
   // `name@git+https://...` / `name@https://...`: keep only the name, never the URL.
   const name = value.replace(/@(?:git\+|https?:|ssh:|file:|github:).*$/i, '');
-  return /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*(?:@[a-z0-9][a-z0-9._-]*)?$/i.test(name)
-    ? name : '[unverified plugin]';
+  return /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*(?:@[a-z0-9][a-z0-9._-]*)?$/i.test(name) ? name : '[unverified plugin]';
 }
 
 function addHook(sink: Sink, source: Evidence, name: string): void {
@@ -34,12 +33,39 @@ function addHooks(object: Json, source: Evidence, sink: Sink, normalize: (key: s
   }
 }
 
-const allowlist = (events: string[]) => (key: string): string | undefined => events.includes(key) ? key : undefined;
+const allowlist =
+  (events: string[]) =>
+  (key: string): string | undefined =>
+    events.includes(key) ? key : undefined;
 
-const crushEvents = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'PermissionResult',
-  'SessionStart', 'SessionEnd', 'TurnStart', 'TurnEnd', 'StopFailure', 'Interrupt', 'PreCompact', 'PostCompact'];
-const geminiEvents = ['SessionStart', 'SessionEnd', 'BeforeAgent', 'AfterAgent', 'BeforeModel', 'AfterModel',
-  'BeforeToolSelection', 'BeforeTool', 'AfterTool', 'PreCompress', 'Notification'];
+const crushEvents = [
+  'PreToolUse',
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PermissionRequest',
+  'PermissionResult',
+  'SessionStart',
+  'SessionEnd',
+  'TurnStart',
+  'TurnEnd',
+  'StopFailure',
+  'Interrupt',
+  'PreCompact',
+  'PostCompact',
+];
+const geminiEvents = [
+  'SessionStart',
+  'SessionEnd',
+  'BeforeAgent',
+  'AfterAgent',
+  'BeforeModel',
+  'AfterModel',
+  'BeforeToolSelection',
+  'BeforeTool',
+  'AfterTool',
+  'PreCompress',
+  'Notification',
+];
 const antigravityEvents = new Set(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
 
 function antigravityHooks(object: Json, source: Evidence, sink: Sink, path: string): void {
@@ -58,8 +84,8 @@ const hookParsers: Record<string, Parser> = {
     addHooks(object, source, sink);
     if (isObject(object.hooks)) sink.capabilities.add('hooks'); // kept even when the hooks object is empty
   },
-  crush: (object, source, sink) => addHooks(object, source, sink, key =>
-    crushEvents.find(name => name.toLowerCase() === key.replaceAll('_', '').toLowerCase())),
+  crush: (object, source, sink) =>
+    addHooks(object, source, sink, key => crushEvents.find(name => name.toLowerCase() === key.replaceAll('_', '').toLowerCase())),
   'gemini-cli': (object, source, sink) => addHooks(object, source, sink, allowlist(geminiEvents)),
   antigravity: antigravityHooks,
 };

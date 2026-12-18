@@ -2,8 +2,8 @@ import { isAbsolute, join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
 export const crushAdapter = agentAdapter('crush', 'Crush', context => {
-  const configHome = context.env.XDG_CONFIG_HOME && isAbsolute(context.env.XDG_CONFIG_HOME)
-    ? context.env.XDG_CONFIG_HOME : join(context.home, '.config');
+  const configHome =
+    context.env.XDG_CONFIG_HOME && isAbsolute(context.env.XDG_CONFIG_HOME) ? context.env.XDG_CONFIG_HOME : join(context.home, '.config');
   const user = join(configHome, 'crush');
   return {
     executable: 'crush',

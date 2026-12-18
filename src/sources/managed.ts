@@ -13,7 +13,11 @@ function malformed(result: Result): void {
 
 function unreadable(result: Result): void {
   if (result.findings.some(finding => finding.code === 'package-source-unreadable')) return;
-  result.findings.push({ code: 'package-source-unreadable', severity: 'info', message: 'managed Node package directories could not be read' });
+  result.findings.push({
+    code: 'package-source-unreadable',
+    severity: 'info',
+    message: 'managed Node package directories could not be read',
+  });
 }
 
 function validVersion(value: unknown): value is string | undefined {
@@ -24,8 +28,17 @@ function addTool(result: Result, source: 'npm' | 'pnpm', name: string, version: 
   const product = classify(source, name);
   if (!product) return;
   const evidence: Evidence = { path, detector: 'managed', confidence: 'confirmed', scope: 'user', kind: 'package' };
-  result.tools.push({ id: product.id, name: product.name, category: product.category, status: 'installed',
-    evidence: [evidence], components: [], capabilities: [], version, installSources: [source] });
+  result.tools.push({
+    id: product.id,
+    name: product.name,
+    category: product.category,
+    status: 'installed',
+    evidence: [evidence],
+    components: [],
+    capabilities: [],
+    version,
+    installSources: [source],
+  });
 }
 
 function names(source: PackageSource): string[] {
@@ -39,27 +52,41 @@ function nvmRoots(context: ScanContext): string[] {
 
 function fnmRoots(context: ScanContext): string[] {
   if (context.env.FNM_DIR) return [context.env.FNM_DIR];
-  return [join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'fnm'), join(context.home, '.fnm'),
-    ...(context.platform === 'darwin' ? [join(context.home, 'Library/Application Support/fnm')] : [])];
+  return [
+    join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'fnm'),
+    join(context.home, '.fnm'),
+    ...(context.platform === 'darwin' ? [join(context.home, 'Library/Application Support/fnm')] : []),
+  ];
 }
 
 async function scanNpmModules(context: ScanContext, dir: string, result: Result): Promise<void> {
   for (const name of names('npm')) {
     const path = join(dir, name, 'package.json');
     const file = await context.fs.readText(path);
-    if (file.error) { unreadable(result); continue; }
+    if (file.error) {
+      unreadable(result);
+      continue;
+    }
     if (file.value === undefined) continue;
     try {
       const version = (JSON.parse(file.value) as { version?: unknown })?.version;
-      if (!validVersion(version)) { malformed(result); continue; }
+      if (!validVersion(version)) {
+        malformed(result);
+        continue;
+      }
       addTool(result, 'npm', name, version, path);
-    } catch { malformed(result); }
+    } catch {
+      malformed(result);
+    }
   }
 }
 
 async function scanNode(context: ScanContext, versionsDir: string, modulesFor: (version: string) => string, result: Result): Promise<void> {
   const listed = await context.fs.list(versionsDir);
-  if (listed.error) { unreadable(result); return; }
+  if (listed.error) {
+    unreadable(result);
+    return;
+  }
   for (const version of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
     await scanNpmModules(context, modulesFor(version), result);
   }
@@ -67,12 +94,17 @@ async function scanNode(context: ScanContext, versionsDir: string, modulesFor: (
 
 function pnpmRoots(context: ScanContext): string[] {
   if (context.env.PNPM_HOME) return [context.env.PNPM_HOME];
-  return [join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'pnpm'), ...(context.platform === 'darwin' ? [join(context.home, 'Library/pnpm')] : [])];
+  return [
+    join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'pnpm'),
+    ...(context.platform === 'darwin' ? [join(context.home, 'Library/pnpm')] : []),
+  ];
 }
 
 function lockfileVersion(lock: string, name: string): string | undefined {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`^ {6}['"]?${escaped}['"]?:\\n(?: {8}[^\\n]*\\n)*? {8}version: ([^\\s(]+)`, 'm').exec(lock.split(/^packages:/m)[0]);
+  const match = new RegExp(`^ {6}['"]?${escaped}['"]?:\\n(?: {8}[^\\n]*\\n)*? {8}version: ([^\\s(]+)`, 'm').exec(
+    lock.split(/^packages:/m)[0],
+  );
   return match && validVersion(match[1]) ? match[1] : undefined;
 }
 
@@ -86,17 +118,25 @@ function parseDependencies(text: string): object | undefined | null {
     const dependencies = (JSON.parse(text) as { dependencies?: unknown })?.dependencies;
     if (dependencies === undefined) return undefined;
     return isObject(dependencies) ? dependencies : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 async function scanPnpmInstall(context: ScanContext, dir: string, result: Result): Promise<boolean> {
   const path = join(dir, 'package.json');
   const file = await context.fs.readText(path);
-  if (file.error) { unreadable(result); return true; }
+  if (file.error) {
+    unreadable(result);
+    return true;
+  }
   if (file.value === undefined) return false;
   const dependencies = parseDependencies(file.value);
   if (dependencies === undefined) return true;
-  if (dependencies === null) { malformed(result); return true; }
+  if (dependencies === null) {
+    malformed(result);
+    return true;
+  }
   const lock = (await context.fs.readText(join(dir, 'pnpm-lock.yaml'))).value;
   for (const name of Object.keys(dependencies)) {
     if (!NAME.test(name) || !classify('pnpm', name)) continue;
@@ -108,12 +148,18 @@ async function scanPnpmInstall(context: ScanContext, dir: string, result: Result
 async function scanPnpm(context: ScanContext, root: string, result: Result): Promise<void> {
   const global = join(root, 'global');
   const listed = await context.fs.list(global);
-  if (listed.error) { unreadable(result); return; }
+  if (listed.error) {
+    unreadable(result);
+    return;
+  }
   for (const dir of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
     // pnpm 10 keeps the install in global/<n>; pnpm 11 nests installs in global/v11/<id>.
     if (await scanPnpmInstall(context, join(global, dir), result)) continue;
     const nested = await context.fs.list(join(global, dir));
-    if (nested.error) { unreadable(result); continue; }
+    if (nested.error) {
+      unreadable(result);
+      continue;
+    }
     for (const child of (nested.value ?? []).slice(0, MAX_VERSIONS)) await scanPnpmInstall(context, join(global, dir, child), result);
   }
 }

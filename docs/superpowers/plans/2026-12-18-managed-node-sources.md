@@ -32,11 +32,13 @@
 ### Task 1: nvm and fnm detection
 
 **Files:**
+
 - Create: `src/sources/managed.ts`
 - Create: `test/managed.test.ts`
 - Modify: `src/cli.ts` (import `adapter as managed` from `./sources/managed.js`; add `managed` to the `scan(context, [...])` list next to `pnpm`)
 
 **Interfaces:**
+
 - Produces: `export const adapter: Adapter` (id `'managed'`) in `src/sources/managed.ts`; Task 2 extends its `scan` without changing the signature.
 
 - [ ] **Step 1: Write failing tests in `test/managed.test.ts`.** Build a `ScanContext` whose `fs` is backed by a `Record<string,string>` of file contents (`readText` returns `{value}` or `{}`; `list(path)` returns immediate child names derived from the keys, `{}` when none). Tests:
@@ -66,10 +68,12 @@ git commit -m "feat: detect nvm and fnm global npm packages"
 ### Task 2: pnpm global detection
 
 **Files:**
+
 - Modify: `src/sources/managed.ts`
 - Modify: `test/managed.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 1's adapter, fake-fs helper in `test/managed.test.ts`.
 - Produces: pnpm results from the same `adapter.scan` (source `pnpm`).
 
@@ -95,6 +99,7 @@ git commit -m "feat: detect pnpm global packages from filesystem"
 ### Task 3: Documentation
 
 **Files:**
+
 - Modify: `README.md` (line ~102 and the package-source section)
 - Modify: `AGENTS.md` (Architecture bullet on sources)
 

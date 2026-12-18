@@ -31,6 +31,7 @@
 ### Task 1: fx identity and adapter
 
 **Files:**
+
 - Modify: `src/catalog.ts`
 - Create: `src/adapters/fx.ts`
 - Modify: `src/cli.ts`
@@ -39,6 +40,7 @@
 - Modify: `test/adapters.test.ts`
 
 **Interfaces:**
+
 - Consumes: `agentAdapter(id: string, name: string, locations: (context: ScanContext) => Locations): Adapter`; `classify(source: string, packageName: string): CatalogEntry | undefined`; `run(argv: string[], io: CliIo): Promise<number>`.
 - Produces: `adapter: Adapter` in `src/adapters/fx.ts`; catalog identity `fx`, category `agent`, no packages, executable `fx`.
 
@@ -51,6 +53,7 @@
 ### Task 2: Crush identity and adapter
 
 **Files:**
+
 - Modify: `src/catalog.ts`
 - Create: `src/adapters/crush.ts`
 - Modify: `src/adapters/shared.ts`
@@ -59,6 +62,7 @@
 - Modify: `test/adapters.test.ts`
 
 **Interfaces:**
+
 - Consumes: `agentAdapter(id: string, name: string, locations: (context: ScanContext) => Locations): Adapter`; existing `Locations` fields `config`, `plain`, `skills`, `plugins`, `executable`; `classify(...)` and CLI `run(...)`.
 - Produces: `adapter: Adapter` in `src/adapters/crush.ts`; catalog identity `crush`, category `agent`, Homebrew formula `crush`, npm/pnpm `@charmland/crush`, executable `crush`; hook event components from parsed static `crush.json`.
 

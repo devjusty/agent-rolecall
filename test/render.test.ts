@@ -9,19 +9,38 @@ import type { Report } from '../src/model.js';
 const path = '/tmp/a|`<>&"\'';
 const source = { path, detector: 'fixture', confidence: 'confirmed' as const, scope: 'project' as const, kind: 'config' as const };
 const report: Report = {
-  schemaVersion: 1, generatedAt: '2026-12-18T00:00:00Z', scope: { home: '/home/a', cwd: '/work', platform: 'linux' },
+  schemaVersion: 1,
+  generatedAt: '2026-12-18T00:00:00Z',
+  scope: { home: '/home/a', cwd: '/work', platform: 'linux' },
   tools: [
-    { id: 'agent', name: 'Agent|`<>&"\'\nBreak', category: 'agent', status: 'footprint',
-      evidence: [source], components: [{ kind: 'skill', name: 'Review|`<>&"\'', source, status: 'present' }],
-      capabilities: ['skills'], installSources: [] },
-    { id: 'herdr', name: 'Herdr', category: 'developer-tool', status: 'installed', evidence: [source],
-      components: [], capabilities: [], installSources: ['homebrew'] },
+    {
+      id: 'agent',
+      name: 'Agent|`<>&"\'\nBreak',
+      category: 'agent',
+      status: 'footprint',
+      evidence: [source],
+      components: [{ kind: 'skill', name: 'Review|`<>&"\'', source, status: 'present' }],
+      capabilities: ['skills'],
+      installSources: [],
+    },
+    {
+      id: 'herdr',
+      name: 'Herdr',
+      category: 'developer-tool',
+      status: 'installed',
+      evidence: [source],
+      components: [],
+      capabilities: [],
+      installSources: ['homebrew'],
+    },
   ],
   findings: [{ code: 'malformed-config', severity: 'warning', message: 'Invalid <config>', toolId: 'agent', path }],
-  comparison: { tools: [
-    { id: 'agent', status: 'footprint', capabilities: ['skills'], findings: { info: 0, warning: 1, error: 0 } },
-    { id: 'herdr', status: 'installed', capabilities: [], findings: { info: 0, warning: 0, error: 0 } },
-  ] },
+  comparison: {
+    tools: [
+      { id: 'agent', status: 'footprint', capabilities: ['skills'], findings: { info: 0, warning: 1, error: 0 } },
+      { id: 'herdr', status: 'installed', capabilities: [], findings: { info: 0, warning: 0, error: 0 } },
+    ],
+  },
 };
 
 test('terminal separates agents and developer tools; JSON exposes normalized schema', () => {
@@ -36,12 +55,36 @@ test('terminal falls back to executable path when no package source is known', (
   const sample: Report = {
     ...report,
     tools: [
-      { id: 'antigravity', name: 'Antigravity', category: 'agent', status: 'installed',
-        evidence: [execEvidence, execEvidence], components: [], capabilities: [], installSources: [] },
-      { id: 'codex', name: 'Codex', category: 'agent', status: 'installed',
-        evidence: [{ ...execEvidence, path: '/usr/local/bin/codex' }], components: [], capabilities: [], installSources: ['npm'] },
-      { id: 'fx', name: 'fx', category: 'agent', status: 'footprint',
-        evidence: [source], components: [], capabilities: [], installSources: [] },
+      {
+        id: 'antigravity',
+        name: 'Antigravity',
+        category: 'agent',
+        status: 'installed',
+        evidence: [execEvidence, execEvidence],
+        components: [],
+        capabilities: [],
+        installSources: [],
+      },
+      {
+        id: 'codex',
+        name: 'Codex',
+        category: 'agent',
+        status: 'installed',
+        evidence: [{ ...execEvidence, path: '/usr/local/bin/codex' }],
+        components: [],
+        capabilities: [],
+        installSources: ['npm'],
+      },
+      {
+        id: 'fx',
+        name: 'fx',
+        category: 'agent',
+        status: 'footprint',
+        evidence: [source],
+        components: [],
+        capabilities: [],
+        installSources: [],
+      },
     ],
   };
   const rendered = renderTerminal(sample);
@@ -79,28 +122,69 @@ test('HTML is offline and escapes all special characters in content and attribut
 
 test('--audit terminal output shows skill and hook counts; default does not', () => {
   const source = { path: '/s', detector: 'x', confidence: 'confirmed' as const, scope: 'user' as const, kind: 'directory' as const };
-  const tool = { id: 'claude-code', name: 'Claude Code', category: 'agent' as const, status: 'installed' as const, evidence: [source],
-    components: [{ kind: 'skill' as const, name: 'a', source }, { kind: 'skill' as const, name: 'b', source }, { kind: 'hook' as const, name: 'PreToolUse', source }],
-    capabilities: [], installSources: [] };
-  const report: Report = { schemaVersion: 1, generatedAt: '2026-01-01T00:00:00.000Z', scope: { home: '/h', cwd: '/w', platform: 'linux' },
-    tools: [tool], findings: [], comparison: { tools: [] } };
+  const tool = {
+    id: 'claude-code',
+    name: 'Claude Code',
+    category: 'agent' as const,
+    status: 'installed' as const,
+    evidence: [source],
+    components: [
+      { kind: 'skill' as const, name: 'a', source },
+      { kind: 'skill' as const, name: 'b', source },
+      { kind: 'hook' as const, name: 'PreToolUse', source },
+    ],
+    capabilities: [],
+    installSources: [],
+  };
+  const report: Report = {
+    schemaVersion: 1,
+    generatedAt: '2026-01-01T00:00:00.000Z',
+    scope: { home: '/h', cwd: '/w', platform: 'linux' },
+    tools: [tool],
+    findings: [],
+    comparison: { tools: [] },
+  };
   assert.match(renderTerminal(report, true), /Claude Code \(installed\)\n  Skills: 2, Hooks: 1/);
   assert.doesNotMatch(renderTerminal(report), /Skills:/);
 });
 
 test('--skills terminal section groups skill names by scope and flags missing manifests', () => {
-  const at = (scope: 'user' | 'project') => ({ path: `/${scope}`, detector: 'x', confidence: 'confirmed' as const, scope, kind: 'directory' as const });
-  const tool = { id: 'claude-code', name: 'Claude Code', category: 'agent' as const, status: 'installed' as const, evidence: [at('user')],
+  const at = (scope: 'user' | 'project') => ({
+    path: `/${scope}`,
+    detector: 'x',
+    confidence: 'confirmed' as const,
+    scope,
+    kind: 'directory' as const,
+  });
+  const tool = {
+    id: 'claude-code',
+    name: 'Claude Code',
+    category: 'agent' as const,
+    status: 'installed' as const,
+    evidence: [at('user')],
     components: [
-      { kind: 'skill' as const, name: 'b', source: at('user') }, { kind: 'skill' as const, name: 'a', source: at('user') },
+      { kind: 'skill' as const, name: 'b', source: at('user') },
+      { kind: 'skill' as const, name: 'a', source: at('user') },
       { kind: 'skill' as const, name: 'p', source: at('project') },
       { kind: 'skill' as const, name: 'bad', source: at('project'), status: 'missing' as const },
-      { kind: 'hook' as const, name: 'PreToolUse', source: at('user') }],
-    capabilities: [], installSources: [] };
-  const report: Report = { schemaVersion: 1, generatedAt: '2026-01-01T00:00:00.000Z', scope: { home: '/h', cwd: '/w', platform: 'linux' },
-    tools: [tool], findings: [], comparison: { tools: [] } };
+      { kind: 'hook' as const, name: 'PreToolUse', source: at('user') },
+    ],
+    capabilities: [],
+    installSources: [],
+  };
+  const report: Report = {
+    schemaVersion: 1,
+    generatedAt: '2026-01-01T00:00:00.000Z',
+    scope: { home: '/h', cwd: '/w', platform: 'linux' },
+    tools: [tool],
+    findings: [],
+    comparison: { tools: [] },
+  };
   const out = renderTerminal(report, false, true);
-  assert.match(out, /\nSkills\n- Claude Code \(4\)\n  user \(2\): a, b\n  project \(2\): bad \(missing SKILL\.md\), p\nTotal: 4 skill entries, 4 unique\n\nFindings: 0/);
+  assert.match(
+    out,
+    /\nSkills\n- Claude Code \(4\)\n  user \(2\): a, b\n  project \(2\): bad \(missing SKILL\.md\), p\nTotal: 4 skill entries, 4 unique\n\nFindings: 0/,
+  );
   assert.doesNotMatch(renderTerminal(report), /\nSkills\n/);
   assert.doesNotMatch(out, /Agents|Developer tools|Summary:/);
 });
@@ -110,12 +194,28 @@ test('terminal shortens home paths, collapses extra executables, counts sections
   const plugins = ['alpha-plugin', 'beta-plugin', 'gamma-plugin', 'delta-plugin'].map(name => ({ kind: 'plugin' as const, name, source }));
   const sample: Report = {
     ...report,
-    findings: [{ code: 'x', severity: 'warning', message: 'w', toolId: 'cursor', path: '/home/a/.cursor/x' }, { code: 'y', severity: 'info', message: 'i' }],
-    tools: [{ id: 'cursor', name: 'Cursor', category: 'agent', status: 'installed',
-      evidence: [at('/home/a/.local/bin/cursor'), at('/mnt/c/cursor')], components: plugins, capabilities: [], installSources: [] }],
+    findings: [
+      { code: 'x', severity: 'warning', message: 'w', toolId: 'cursor', path: '/home/a/.cursor/x' },
+      { code: 'y', severity: 'info', message: 'i' },
+    ],
+    tools: [
+      {
+        id: 'cursor',
+        name: 'Cursor',
+        category: 'agent',
+        status: 'installed',
+        evidence: [at('/home/a/.local/bin/cursor'), at('/mnt/c/cursor')],
+        components: plugins,
+        capabilities: [],
+        installSources: [],
+      },
+    ],
   };
   const plain = renderTerminal(sample, true);
-  assert.match(plain, /Agents \(1\)\n- Cursor \(installed\) via ~\/\.local\/bin\/cursor \(\+1 more\)\n  Plugins: alpha-plugin, beta-plugin, delta-plugin, gamma-plugin\n/);
+  assert.match(
+    plain,
+    /Agents \(1\)\n- Cursor \(installed\) via ~\/\.local\/bin\/cursor \(\+1 more\)\n  Plugins: alpha-plugin, beta-plugin, delta-plugin, gamma-plugin\n/,
+  );
   assert.match(plain, /Developer tools \(0\)/);
   assert.match(plain, /WARNING cursor: w \(~\/\.cursor\/x\)/);
   assert.match(plain, /Summary: 1 agent, 0 developer tools, 2 findings \(1 warning\)\n$/);

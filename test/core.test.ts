@@ -5,25 +5,67 @@ import type { Adapter, ScanContext } from '../src/model.js';
 
 test('merges overlapping evidence and survives a failing adapter', async () => {
   const context = {
-    home: '/home/example', cwd: '/work', platform: 'linux', env: {},
-    fs: {} as ScanContext['fs'], probe: {} as ScanContext['probe'],
+    home: '/home/example',
+    cwd: '/work',
+    platform: 'linux',
+    env: {},
+    fs: {} as ScanContext['fs'],
+    probe: {} as ScanContext['probe'],
   } as ScanContext;
   const adapters: Adapter[] = [
-    { id: 'first', async scan() { return { tools: [{
-      id: 'herdr', name: 'Herdr', category: 'developer-tool', status: 'footprint',
-      evidence: [{ path: '/home/example/.herdr', detector: 'first', confidence: 'inferred', scope: 'user', kind: 'config' }],
-      components: [], capabilities: [], installSources: [],
-    }], findings: [] }; } },
-    { id: 'broken', async scan() { throw new Error('bad secret'); } },
-    { id: 'second', async scan() { return { tools: [{
-      id: 'herdr', name: 'Herdr', category: 'developer-tool', status: 'installed',
-      evidence: [{ path: '/usr/bin/herdr', detector: 'second', confidence: 'confirmed', scope: 'system', kind: 'executable' }],
-      components: [], capabilities: ['CLI'], installSources: ['homebrew'],
-    }], findings: [] }; } },
+    {
+      id: 'first',
+      async scan() {
+        return {
+          tools: [
+            {
+              id: 'herdr',
+              name: 'Herdr',
+              category: 'developer-tool',
+              status: 'footprint',
+              evidence: [{ path: '/home/example/.herdr', detector: 'first', confidence: 'inferred', scope: 'user', kind: 'config' }],
+              components: [],
+              capabilities: [],
+              installSources: [],
+            },
+          ],
+          findings: [],
+        };
+      },
+    },
+    {
+      id: 'broken',
+      async scan() {
+        throw new Error('bad secret');
+      },
+    },
+    {
+      id: 'second',
+      async scan() {
+        return {
+          tools: [
+            {
+              id: 'herdr',
+              name: 'Herdr',
+              category: 'developer-tool',
+              status: 'installed',
+              evidence: [{ path: '/usr/bin/herdr', detector: 'second', confidence: 'confirmed', scope: 'system', kind: 'executable' }],
+              components: [],
+              capabilities: ['CLI'],
+              installSources: ['homebrew'],
+            },
+          ],
+          findings: [],
+        };
+      },
+    },
   ];
   const report = await scan(context, adapters);
   assert.equal(report.schemaVersion, 1);
-  assert.deepEqual(report.tools.map(tool => tool.id), ['herdr']);
+  assert.deepEqual(
+    report.tools.map(tool => tool.id),
+    ['herdr'],
+  );
   assert.equal(report.tools[0].status, 'installed');
   assert.deepEqual(report.tools[0].installSources, ['homebrew']);
   assert.equal(report.tools[0].evidence.length, 2);
@@ -32,11 +74,27 @@ test('merges overlapping evidence and survives a failing adapter', async () => {
 });
 
 test('all detectors failing is marked as globally incomplete', async () => {
-  const context = { home: '/home/a', cwd: '/work', platform: 'linux', env: {},
-    fs: {} as ScanContext['fs'], probe: {} as ScanContext['probe'] } as ScanContext;
+  const context = {
+    home: '/home/a',
+    cwd: '/work',
+    platform: 'linux',
+    env: {},
+    fs: {} as ScanContext['fs'],
+    probe: {} as ScanContext['probe'],
+  } as ScanContext;
   const report = await scan(context, [
-    { id: 'one', async scan() { throw new Error('fail'); } },
-    { id: 'two', async scan() { throw new Error('fail'); } },
+    {
+      id: 'one',
+      async scan() {
+        throw new Error('fail');
+      },
+    },
+    {
+      id: 'two',
+      async scan() {
+        throw new Error('fail');
+      },
+    },
   ]);
   assert.ok(report.findings.some(finding => finding.code === 'scan-incomplete' && finding.severity === 'error'));
 });

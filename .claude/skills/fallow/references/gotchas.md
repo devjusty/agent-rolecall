@@ -36,6 +36,7 @@ fallow dead-code --format json --quiet
 ```
 
 Only create a config when you need to:
+
 - Change rule severity levels for incremental adoption
 - Add custom ignore patterns or ignore dependencies
 - Specify additional entry points not auto-detected
@@ -144,13 +145,13 @@ Fallow fully resolves `export *` and named re-export chains through barrel files
 
 ```typescript
 // src/utils.ts
-export const helper = () => {};  // NOT flagged, used via barrel chain
+export const helper = () => {}; // NOT flagged, used via barrel chain
 
 // src/index.ts (barrel)
 export * from './utils';
 
 // src/app.ts
-import { helper } from './index';  // Resolves through the chain
+import { helper } from './index'; // Resolves through the chain
 ```
 
 A re-export alone does not prove that an export is used. If Fallow reports an export from a barrel, trace its consumers before removal. Dynamic imports and external callers may be outside static analysis.
@@ -159,11 +160,11 @@ A re-export alone does not prove that an export is used. If Fallow reports an ex
 
 ## Exit Code 1 vs 2
 
-| Code | Meaning | Action |
-|------|---------|--------|
-| 0 | No error-severity issues | Success |
-| 1 | Error-severity issues found | Review findings |
-| 2 | Runtime error (`fix` without `--yes` in non-TTY, invalid config) | Fix config or add `--yes` |
+| Code | Meaning                                                          | Action                    |
+| ---- | ---------------------------------------------------------------- | ------------------------- |
+| 0    | No error-severity issues                                         | Success                   |
+| 1    | Error-severity issues found                                      | Review findings           |
+| 2    | Runtime error (`fix` without `--yes` in non-TTY, invalid config) | Fix config or add `--yes` |
 
 Error-severity findings can trigger exit code 1. Default severity varies by rule: some rules default to `"warn"` or `"off"`. Use the rules system to control which findings fail CI:
 
@@ -316,7 +317,7 @@ const handler = createStandardHandler(config);
 
 // CORRECT: suppress only one clone, with the reason next to the code
 // fallow-ignore-start code-duplication -- one field block per locale
-export const en = { title: "", body: "", footer: "" };
+export const en = { title: '', body: '', footer: '' };
 // fallow-ignore-end code-duplication
 ```
 
@@ -430,7 +431,7 @@ Fallow detects `// fallow-ignore` comments and `@expected-unused` JSDoc tags tha
 ```typescript
 // STALE: the export below is actually used now
 // fallow-ignore-next-line unused-export
-export const helper = () => {};  // imported in app.ts
+export const helper = () => {}; // imported in app.ts
 ```
 
 Use `--stale-suppressions` to filter for only stale suppression findings. The `stale-suppressions` rule defaults to `warn`. Set to `error` in CI to enforce suppression hygiene:
@@ -502,7 +503,9 @@ export const Layout = () => (
       <link rel="stylesheet" href="/static/style.css" />
       <script src="/static/app.js"></script>
     </head>
-    <body><h1>Hello</h1></body>
+    <body>
+      <h1>Hello</h1>
+    </body>
   </html>
 );
 ```
@@ -593,8 +596,12 @@ Fallow tracks class member usage through instance variables. If you instantiate 
 
 ```typescript
 class MyService {
-  greet() { return 'hello'; }   // NOT flagged: used via instance
-  unused() { return 'bye'; }    // Flagged: never called
+  greet() {
+    return 'hello';
+  } // NOT flagged: used via instance
+  unused() {
+    return 'bye';
+  } // Flagged: never called
 }
 
 const svc = new MyService();
@@ -611,10 +618,10 @@ In `--production` mode, fallow detects production dependencies that are only imp
 
 ```typescript
 // If "zod" is in dependencies (not devDependencies):
-import type { ZodSchema } from 'zod';  // Flagged as type-only dependency
+import type { ZodSchema } from 'zod'; // Flagged as type-only dependency
 
 // This is a real import, not type-only:
-import { z } from 'zod';  // NOT flagged
+import { z } from 'zod'; // NOT flagged
 ```
 
 ```bash
@@ -638,7 +645,7 @@ A test runner config or setup file (`vitest.config.*`, `vitest.unit.config.ts`, 
 ```typescript
 // If "msw" is in dependencies (not devDependencies):
 // src/handlers.test.ts
-import { setupServer } from 'msw/node';  // Flagged as test-only dependency
+import { setupServer } from 'msw/node'; // Flagged as test-only dependency
 
 // src/app.ts: no imports of "msw" here
 ```
@@ -692,12 +699,12 @@ fallow license refresh: your stored license is too stale to refresh: set FALLOW_
 
 Stable codes the CLI surfaces today:
 
-| Code | Operation | Meaning |
-|------|-----------|---------|
-| `token_stale` | `refresh` | Stored JWT is more than 45 days past its `exp`. Surfaced only when no full-access API key was available to retry with. |
-| `invalid_token` | `refresh` | Stored JWT is missing required claims (e.g. `sub`). Reactivate. |
-| `unauthorized` | `refresh` or `trial` | Auth failed. Reactivate. |
-| `rate_limit_exceeded` | `trial` | Trial endpoint is capped at 5 per hour per IP. Wait or use a different network. |
+| Code                  | Operation            | Meaning                                                                                                                |
+| --------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `token_stale`         | `refresh`            | Stored JWT is more than 45 days past its `exp`. Surfaced only when no full-access API key was available to retry with. |
+| `invalid_token`       | `refresh`            | Stored JWT is missing required claims (e.g. `sub`). Reactivate.                                                        |
+| `unauthorized`        | `refresh` or `trial` | Auth failed. Reactivate.                                                                                               |
+| `rate_limit_exceeded` | `trial`              | Trial endpoint is capped at 5 per hour per IP. Wait or use a different network.                                        |
 
 To detect a rate-limited trial signup in CI:
 

@@ -11,9 +11,16 @@ export const genericAdapter: Adapter = {
     for (const entry of catalog.filter(item => item.category === 'developer-tool')) {
       const paths = (await Promise.all(entry.executables.map(name => context.fs.findOnPath(name, context)))).flat();
       if (!paths.length) continue;
-      tools.push({ id: entry.id, name: entry.name, category: 'developer-tool', status: 'installed',
+      tools.push({
+        id: entry.id,
+        name: entry.name,
+        category: 'developer-tool',
+        status: 'installed',
         evidence: paths.map(path => ({ path, detector: 'path', scope: 'system', confidence: 'confirmed', kind: 'executable' })),
-        components: [], capabilities: [], installSources: [] });
+        components: [],
+        capabilities: [],
+        installSources: [],
+      });
     }
     // Shared skill roots read by several agents; reported unattributed so no single agent is credited.
     const shared = await agentAdapter('generic', 'Unattributed agent resources', () => ({

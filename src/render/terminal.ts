@@ -15,7 +15,11 @@ function list(indent: string, label: string, items: string[], width?: number): s
   let empty = true;
   items.forEach((item, i) => {
     const piece = item + (i < items.length - 1 ? ',' : '');
-    if (!empty && current.length + piece.length > width) { out.push(current.trimEnd()); current = pad; empty = true; }
+    if (!empty && current.length + piece.length > width) {
+      out.push(current.trimEnd());
+      current = pad;
+      empty = true;
+    }
     current += `${piece} `;
     empty = false;
   });
@@ -42,12 +46,17 @@ function footprintBasis(tool: Tool): string {
 
 function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
   const plugins = [...new Set(tool.components.filter(c => c.kind === 'plugin').map(c => c.name))].sort();
-  const counts = !expanded ? [] : (['skill', 'hook'] as const)
-    .map(kind => [kind, tool.components.filter(c => c.kind === kind).length] as const)
-    .filter(([, n]) => n).map(([kind, n]) => `${kind[0].toUpperCase()}${kind.slice(1)}s: ${n}`);
-  return [`- ${tool.name} (${tool.status}${footprintBasis(tool)})${via(tool, home)}`,
+  const counts = !expanded
+    ? []
+    : (['skill', 'hook'] as const)
+        .map(kind => [kind, tool.components.filter(c => c.kind === kind).length] as const)
+        .filter(([, n]) => n)
+        .map(([kind, n]) => `${kind[0].toUpperCase()}${kind.slice(1)}s: ${n}`);
+  return [
+    `- ${tool.name} (${tool.status}${footprintBasis(tool)})${via(tool, home)}`,
     ...(counts.length ? [`  ${counts.join(', ')}`] : []),
-    ...(plugins.length ? list('  ', 'Plugins', plugins, width) : [])];
+    ...(plugins.length ? list('  ', 'Plugins', plugins, width) : []),
+  ];
 }
 
 // Marker for symlinked skills; plain skills get none.
@@ -107,19 +116,34 @@ export function renderTerminal(report: Report, expanded = false, skills = false,
   const home = report.scope.home;
   const agents = report.tools.filter(tool => tool.category === 'agent');
   const developers = report.tools.filter(tool => tool.category === 'developer-tool');
-  const section = (title: string, tools: Tool[]): string[] => [`${title} (${tools.length})`,
-    ...(tools.length ? tools.flatMap(tool => entry(tool, expanded, home, width)) : ['- None detected']), ''];
+  const section = (title: string, tools: Tool[]): string[] => [
+    `${title} (${tools.length})`,
+    ...(tools.length ? tools.flatMap(tool => entry(tool, expanded, home, width)) : ['- None detected']),
+    '',
+  ];
   const lines = [
-    'Agent Inventory', `Scope: ${report.scope.home} + ${report.scope.cwd}`, '',
+    'Agent Inventory',
+    `Scope: ${report.scope.home} + ${report.scope.cwd}`,
+    '',
     // --skills is a focused view: the skills section replaces the agent and developer-tool lists.
     ...(skills ? [...skillSection(report, width), ''] : [...section('Agents', agents), ...section('Developer tools', developers)]),
     `Findings: ${report.findings.length}`,
   ];
-  if (expanded) lines.push(...report.findings.map(finding =>
-    `- ${finding.severity.toUpperCase()} ${finding.toolId || 'scan'}: ${finding.message}${finding.path ? ` (${tilde(finding.path, home)})` : ''}`));
+  if (expanded)
+    lines.push(
+      ...report.findings.map(
+        finding =>
+          `- ${finding.severity.toUpperCase()} ${finding.toolId || 'scan'}: ${finding.message}${finding.path ? ` (${tilde(finding.path, home)})` : ''}`,
+      ),
+    );
   const bySeverity = (['error', 'warning'] as const)
     .map(severity => [severity, report.findings.filter(f => f.severity === severity).length] as const)
-    .filter(([, n]) => n).map(([severity, n]) => plural(n, severity));
-  if (!skills) lines.push('', `Summary: ${plural(agents.length, 'agent')}, ${plural(developers.length, 'developer tool')}, ${plural(report.findings.length, 'finding')}${bySeverity.length ? ` (${bySeverity.join(', ')})` : ''}`);
+    .filter(([, n]) => n)
+    .map(([severity, n]) => plural(n, severity));
+  if (!skills)
+    lines.push(
+      '',
+      `Summary: ${plural(agents.length, 'agent')}, ${plural(developers.length, 'developer tool')}, ${plural(report.findings.length, 'finding')}${bySeverity.length ? ` (${bySeverity.join(', ')})` : ''}`,
+    );
   return `${lines.join('\n')}\n`;
 }

@@ -11,8 +11,8 @@ fallow explain fallow/code-duplication --format json --quiet
 
 ## Arguments
 
-| Argument | Description |
-|----------|-------------|
+| Argument       | Description                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<issue-type>` | Issue type token or rule id, for example `unused-export`, `unused-exports`, `fallow/unused-dependency`, `high-complexity`, or `code-duplication`. |
 
 ## JSON Output Structure

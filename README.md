@@ -19,7 +19,7 @@ node /path/to/agent-inventory/bin/agent-inventory.mjs
 
 The examples below use the short form for brevity. The scan covers your home directory and the current working directory; it does not walk all projects on your machine. If the package is published to npm later, `npx agent-inventory` will be the corresponding package invocation.
 
-An *illustrative* terminal report (not output from your machine):
+An _illustrative_ terminal report (not output from your machine):
 
 ```text
 Agent Inventory
@@ -59,13 +59,13 @@ node bin/agent-inventory.mjs --help
 node bin/agent-inventory.mjs --version
 ```
 
-| Option | Behavior |
-| --- | --- |
-| `--format terminal\|json\|md\|html` | Choose the output format; `terminal` is the default. |
-| `--output PATH` | Write the report to one file instead of stdout. |
-| `--audit` | Expand findings in terminal output and add per-tool `Skills: N, Hooks: N` counts (zero counts omitted; counted per scope, not deduplicated). JSON, Markdown, and HTML include findings and components without it. |
-| `--skills` | Replace the terminal agent and developer-tool lists with a "Skills" section listing each tool's skill names grouped by scope (`user`, `project`), with linked, broken-link and missing-`SKILL.md` skills flagged, per-tool linked counts, and a closing total of skill entries versus unique skill sources. The findings count is kept (add `--audit` to expand them); the closing `Summary:` line is omitted. Other formats already list every skill as a component, so they are unchanged. |
-| `--help` / `--version` | Print information without scanning. |
+| Option                              | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--format terminal\|json\|md\|html` | Choose the output format; `terminal` is the default.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `--output PATH`                     | Write the report to one file instead of stdout.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `--audit`                           | Expand findings in terminal output and add per-tool `Skills: N, Hooks: N` counts (zero counts omitted; counted per scope, not deduplicated). JSON, Markdown, and HTML include findings and components without it.                                                                                                                                                                                                                                                                            |
+| `--skills`                          | Replace the terminal agent and developer-tool lists with a "Skills" section listing each tool's skill names grouped by scope (`user`, `project`), with linked, broken-link and missing-`SKILL.md` skills flagged, per-tool linked counts, and a closing total of skill entries versus unique skill sources. The findings count is kept (add `--audit` to expand them); the closing `Summary:` line is omitted. Other formats already list every skill as a component, so they are unchanged. |
+| `--help` / `--version`              | Print information without scanning.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 The HTML report is self-contained and can be opened locally. Markdown and HTML include tool, component, comparison, and finding tables. JSON is the machine-readable format. Unknown or incomplete options exit with code `2`; a globally incomplete scan exits with code `1` while still producing a report when possible. Exit code `1` also results when the `--output` file cannot be written (for example, a missing parent directory): the CLI prints `Inventory could not complete.` and no report. `--output` overwrites an existing file without prompting. Individual detector warnings need not make the whole scan fail.
 
@@ -73,39 +73,39 @@ The HTML report is self-contained and can be opened locally. Markdown and HTML i
 
 Agent adapters inspect known user and project configuration locations and, where applicable, an executable on `PATH`. Package-source detection recognizes **only** the identifiers in this curated catalog:
 
-| Coding agent | Executable checked | Recognized installed package metadata |
-| --- | --- | --- |
-| Claude Code | `claude` | npm/pnpm `@anthropic-ai/claude-code` |
-| OpenCode | `opencode` | npm/pnpm `opencode-ai`; Homebrew formula `opencode` |
-| Codex | `codex` | npm/pnpm `@openai/codex`; Homebrew cask `codex` |
-| Cursor | `cursor` | Homebrew cask `cursor`; dpkg/rpm `cursor` |
-| Windsurf | `windsurf` | Homebrew cask `windsurf`; dpkg/rpm `windsurf` |
-| Devin | `devin` | — |
-| Grok Build | `grok` | — |
-| Cline | — | — |
-| fx | `fx` | Homebrew formula `fx-agent` |
-| Crush | `crush` | npm/pnpm `@charmland/crush`; Homebrew formula `crush` |
-| Gemini CLI | `gemini` | npm/pnpm `@google/gemini-cli`; Homebrew formula `gemini-cli` |
-| Antigravity | `agy` | Homebrew casks `antigravity`, `antigravity-cli`, `antigravity-ide`; dpkg/rpm `antigravity` |
-| GitHub Copilot CLI | — (see note) | npm/pnpm `@github/copilot`; Homebrew cask `copilot-cli` |
-| Goose | — (see note) | Homebrew formula `block-goose-cli` |
-| Amp | `amp` | npm/pnpm `@sourcegraph/amp`, `@ampcode/cli` |
-| Kiro | `kiro-cli` | — |
+| Coding agent       | Executable checked | Recognized installed package metadata                                                      |
+| ------------------ | ------------------ | ------------------------------------------------------------------------------------------ |
+| Claude Code        | `claude`           | npm/pnpm `@anthropic-ai/claude-code`                                                       |
+| OpenCode           | `opencode`         | npm/pnpm `opencode-ai`; Homebrew formula `opencode`                                        |
+| Codex              | `codex`            | npm/pnpm `@openai/codex`; Homebrew cask `codex`                                            |
+| Cursor             | `cursor`           | Homebrew cask `cursor`; dpkg/rpm `cursor`                                                  |
+| Windsurf           | `windsurf`         | Homebrew cask `windsurf`; dpkg/rpm `windsurf`                                              |
+| Devin              | `devin`            | —                                                                                          |
+| Grok Build         | `grok`             | —                                                                                          |
+| Cline              | —                  | —                                                                                          |
+| fx                 | `fx`               | Homebrew formula `fx-agent`                                                                |
+| Crush              | `crush`            | npm/pnpm `@charmland/crush`; Homebrew formula `crush`                                      |
+| Gemini CLI         | `gemini`           | npm/pnpm `@google/gemini-cli`; Homebrew formula `gemini-cli`                               |
+| Antigravity        | `agy`              | Homebrew casks `antigravity`, `antigravity-cli`, `antigravity-ide`; dpkg/rpm `antigravity` |
+| GitHub Copilot CLI | — (see note)       | npm/pnpm `@github/copilot`; Homebrew cask `copilot-cli`                                    |
+| Goose              | — (see note)       | Homebrew formula `block-goose-cli`                                                         |
+| Amp                | `amp`              | npm/pnpm `@sourcegraph/amp`, `@ampcode/cli`                                                |
+| Kiro               | `kiro-cli`         | —                                                                                          |
 
-| Developer tool | Executable checked | Recognized installed package metadata |
-| --- | --- | --- |
-| 9Router ([decolua/9router](https://github.com/decolua/9router)) | `9router` | npm/pnpm `9router` |
-| Agent Browser ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser)) | `agent-browser` | npm/pnpm `agent-browser`; Homebrew formula `agent-browser` |
-| Archon ([coleam00/Archon](https://github.com/coleam00/Archon)) | `archon` | Homebrew formula `archon` (tap `coleam00/archon`) |
-| Beads ([gastownhall/beads](https://github.com/gastownhall/beads)) | `bd` | npm/pnpm `@beads/bd`; Homebrew formula `beads` |
-| ECC ([affaan-m/ECC](https://github.com/affaan-m/ECC)) | `ecc-install`, `ecc-universal` | npm/pnpm `ecc-universal` |
-| GSD Core ([open-gsd/gsd-core](https://github.com/open-gsd/gsd-core)) | `gsd-core`, `gsd-tools` | npm/pnpm `@opengsd/gsd-core` |
-| Headroom ([headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom)) | `headroom` | — |
-| Headroom Desktop ([gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop)) | `headroom-desktop` | Homebrew cask `headroom`; dpkg `headroom` |
-| Herdr ([herdrdev/herdr](https://github.com/herdrdev/herdr)) | `herdr` | Homebrew formula `herdr` |
-| LM Studio | `lms` | Homebrew cask `lm-studio` |
-| Oh My OpenAgent ([code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)) | `oh-my-openagent`, `oh-my-opencode` | npm/pnpm `oh-my-openagent`, `oh-my-opencode` |
-| Ollama | `ollama` | Homebrew formula `ollama`; Homebrew cask `ollama-app` |
+| Developer tool                                                                                    | Executable checked                  | Recognized installed package metadata                      |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |
+| 9Router ([decolua/9router](https://github.com/decolua/9router))                                   | `9router`                           | npm/pnpm `9router`                                         |
+| Agent Browser ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser))         | `agent-browser`                     | npm/pnpm `agent-browser`; Homebrew formula `agent-browser` |
+| Archon ([coleam00/Archon](https://github.com/coleam00/Archon))                                    | `archon`                            | Homebrew formula `archon` (tap `coleam00/archon`)          |
+| Beads ([gastownhall/beads](https://github.com/gastownhall/beads))                                 | `bd`                                | npm/pnpm `@beads/bd`; Homebrew formula `beads`             |
+| ECC ([affaan-m/ECC](https://github.com/affaan-m/ECC))                                             | `ecc-install`, `ecc-universal`      | npm/pnpm `ecc-universal`                                   |
+| GSD Core ([open-gsd/gsd-core](https://github.com/open-gsd/gsd-core))                              | `gsd-core`, `gsd-tools`             | npm/pnpm `@opengsd/gsd-core`                               |
+| Headroom ([headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom))                | `headroom`                          | —                                                          |
+| Headroom Desktop ([gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop))      | `headroom-desktop`                  | Homebrew cask `headroom`; dpkg `headroom`                  |
+| Herdr ([herdrdev/herdr](https://github.com/herdrdev/herdr))                                       | `herdr`                             | Homebrew formula `herdr`                                   |
+| LM Studio                                                                                         | `lms`                               | Homebrew cask `lm-studio`                                  |
+| Oh My OpenAgent ([code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)) | `oh-my-openagent`, `oh-my-opencode` | npm/pnpm `oh-my-openagent`, `oh-my-opencode`               |
+| Ollama                                                                                            | `ollama`                            | Homebrew formula `ollama`; Homebrew cask `ollama-app`      |
 
 An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI, and the `fx` Homebrew/npm packages (the `antonmedv/fx` JSON viewer) are excluded. A bare `fx` executable on `PATH` or shared-convention files (`AGENTS.md`, `.mcp.json`, `~/.agents/skills`, `.agents/skills`) only corroborate `fx` when fx-specific configuration (`~/.fx/` or `$FX_HOME`, `.fx.json`, or `.fx/skills`) or the `fx-agent` Homebrew formula is present; otherwise a bare `fx` executable emits an `info` finding (`ambiguous-executable`) without claiming the coding agent. Configuration-only detection still applies where an agent adapter has known paths. Shared skill roots (`~/.agents/skills`, `~/.config/agents/skills`, and a project `.agents/skills`) appear separately as one **inferred** "Unattributed agent resources" entry, because several agents read them; it is not an identified agent installation. Skills there are scanned like any skills directory (containers and symlinks included), and a skill linked into an agent's own directory is counted once in the `--skills` unique total. Antigravity checks `~/.gemini/antigravity-cli/`, `~/.gemini/config/`, and `~/.gemini/antigravity/` (rather than claiming shared `.agents/` project directories) to avoid attributing shared workspace files solely to Antigravity.
 
@@ -129,7 +129,7 @@ Beads is also detected as a project footprint from `.beads/` in the working dire
 
 GSD Core is also detected as a footprint from the `gsd-file-manifest.json` its installer writes into a runtime config directory (`~/.claude`, `~/.codex`, `~/.config/opencode`, `~/.opencode`, `~/.config/kilo`, `~/.kilo`, `~/.copilot`, or project `.claude`/`.codex`/`.opencode`). A project `.planning/` directory is not used as evidence. Custom config dirs (`CLAUDE_CONFIG_DIR` and similar) are not followed.
 
-The scan checks supported files and directories for configuration, skills, hooks, plugins, and rules. It reads bounded configuration data to identify *presence and capability*, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding, unless it is a container: directories holding skills one to three levels down (for example `~/.claude/skills/synced/<uuid>/<skill>/` or `~/.codex/skills/.system/<skill>/`) are searched and the skills inside are counted. A dot-prefixed directory is reported only when it holds its own `SKILL.md`. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
+The scan checks supported files and directories for configuration, skills, hooks, plugins, and rules. It reads bounded configuration data to identify _presence and capability_, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding, unless it is a container: directories holding skills one to three levels down (for example `~/.claude/skills/synced/<uuid>/<skill>/` or `~/.codex/skills/.system/<skill>/`) are searched and the skills inside are counted. A dot-prefixed directory is reported only when it holds its own `SKILL.md`. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
 
 ## Reading a report
 
@@ -143,12 +143,12 @@ The scan checks supported files and directories for configuration, skills, hooks
 
 Package-manager probes are the only place the scanner runs another program, so it resolves each manager (`brew`, `npm`, `pnpm`, `dpkg-query`, `rpm`) from a short fixed list of system directories instead of trusting `PATH`:
 
-| Directory | Typical owner |
-| --- | --- |
-| `/usr/bin`, `/bin` | OS package manager |
-| `/usr/local/bin` | Manual or system-wide installs |
-| `/opt/homebrew/bin` | Homebrew on Apple Silicon |
-| `/home/linuxbrew/.linuxbrew/bin` | Homebrew on Linux |
+| Directory                        | Typical owner                  |
+| -------------------------------- | ------------------------------ |
+| `/usr/bin`, `/bin`               | OS package manager             |
+| `/usr/local/bin`                 | Manual or system-wide installs |
+| `/opt/homebrew/bin`              | Homebrew on Apple Silicon      |
+| `/home/linuxbrew/.linuxbrew/bin` | Homebrew on Linux              |
 
 A manager is used only if its binary in one of those directories is an executable regular file whose real path (after resolving symlinks) is still inside a trusted prefix. Corepack shims are rejected. A project-local `node_modules/.bin` or any directory in a repository can therefore never supply the executable. The probe also runs without a shell, from `/`, with a 5 second timeout, a 2 MiB output cap, offline package-manager settings (no update checks, no network, no user or global npm/pnpm config), and a `PATH` limited to the manager's own trusted directory plus the other trusted directories.
 

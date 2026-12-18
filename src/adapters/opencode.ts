@@ -7,13 +7,22 @@ export const opencodeAdapter = agentAdapter('opencode', 'OpenCode', context => {
   return {
     executable: 'opencode',
     config: [
-      ...[user, context.cwd, project].flatMap((root, i) => ['opencode.json', 'opencode.jsonc'].map(file => ({
-        path: join(root, file), scope: i === 0 ? 'user' as const : 'project' as const,
-      }))),
+      ...[user, context.cwd, project].flatMap((root, i) =>
+        ['opencode.json', 'opencode.jsonc'].map(file => ({
+          path: join(root, file),
+          scope: i === 0 ? ('user' as const) : ('project' as const),
+        })),
+      ),
     ],
-    skills: [{ path: join(user, 'skills'), scope: 'user' }, { path: join(project, 'skills'), scope: 'project' }],
-    plugins: [user, project].flatMap((root, i) => ['plugins', 'plugin'].map(dir => ({
-      path: join(root, dir), scope: i === 0 ? 'user' as const : 'project' as const })),
+    skills: [
+      { path: join(user, 'skills'), scope: 'user' },
+      { path: join(project, 'skills'), scope: 'project' },
+    ],
+    plugins: [user, project].flatMap((root, i) =>
+      ['plugins', 'plugin'].map(dir => ({
+        path: join(root, dir),
+        scope: i === 0 ? ('user' as const) : ('project' as const),
+      })),
     ),
   };
 });

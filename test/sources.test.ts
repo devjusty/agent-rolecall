@@ -11,18 +11,42 @@ import { scan } from '../src/scan.js';
 import type { ScanContext, Adapter } from '../src/model.js';
 
 const output: Record<string, string> = {
-  homebrew: JSON.stringify({ formulae: [{ name: 'herdr', installed: [{ version: '1.0.0' }] },
-    { name: 'agent-browser', installed: [{ version: '0.2.0' }] }, { name: 'unrelated', installed: [] }],
-    casks: [{ token: 'cursor', installed: '2.0' }] }),
-  npm: JSON.stringify({ dependencies: { 'agent-browser': { version: '0.2.0' },
-    '@anthropic-ai/claude-code': { version: '1.0' }, 'unrelated': { version: '9' } } }),
-  pnpm: JSON.stringify([{ dependencies: [{ name: 'agent-browser', version: '0.3.0' }, { name: 'herdr', version: '1.0' },
-    { name: 'unrelated', version: '9' }] }]),
+  homebrew: JSON.stringify({
+    formulae: [
+      { name: 'herdr', installed: [{ version: '1.0.0' }] },
+      { name: 'agent-browser', installed: [{ version: '0.2.0' }] },
+      { name: 'unrelated', installed: [] },
+    ],
+    casks: [{ token: 'cursor', installed: '2.0' }],
+  }),
+  npm: JSON.stringify({
+    dependencies: { 'agent-browser': { version: '0.2.0' }, '@anthropic-ai/claude-code': { version: '1.0' }, unrelated: { version: '9' } },
+  }),
+  pnpm: JSON.stringify([
+    {
+      dependencies: [
+        { name: 'agent-browser', version: '0.3.0' },
+        { name: 'herdr', version: '1.0' },
+        { name: 'unrelated', version: '9' },
+      ],
+    },
+  ]),
 };
 const context = (probeResult = output): ScanContext => ({
-  home: '/home/a', cwd: '/work', platform: 'linux', env: {},
-  fs: { async findOnPath() { return []; } } as unknown as ScanContext['fs'],
-  probe: { async run(source) { return { stdout: probeResult[source] }; } },
+  home: '/home/a',
+  cwd: '/work',
+  platform: 'linux',
+  env: {},
+  fs: {
+    async findOnPath() {
+      return [];
+    },
+  } as unknown as ScanContext['fs'],
+  probe: {
+    async run(source) {
+      return { stdout: probeResult[source] };
+    },
+  },
 });
 
 test('classifies only curated package IDs without cross-product aliasing', () => {
@@ -59,7 +83,10 @@ test('Crush package metadata maps only its formula and scoped npm package', asyn
     pnpm: JSON.stringify([{ dependencies: [{ name: '@charmland/crush', version: '1.0' }] }]),
   });
   const report = await scan(ctx, [homebrew, npm, pnpm]);
-  assert.deepEqual(report.tools.map(tool => tool.id), ['crush']);
+  assert.deepEqual(
+    report.tools.map(tool => tool.id),
+    ['crush'],
+  );
   assert.deepEqual(report.tools[0].installSources, ['homebrew', 'npm', 'pnpm']);
 });
 
@@ -83,7 +110,10 @@ test('Gemini CLI and Antigravity package metadata map only curated IDs', async (
     pnpm: JSON.stringify([{ dependencies: [{ name: '@google/gemini-cli', version: '0.2.0' }] }]),
   });
   const report = await scan(ctx, [homebrew, npm, pnpm]);
-  assert.deepEqual(report.tools.map(tool => tool.id), ['antigravity', 'gemini-cli']);
+  assert.deepEqual(
+    report.tools.map(tool => tool.id),
+    ['antigravity', 'gemini-cli'],
+  );
   assert.deepEqual(report.tools.find(tool => tool.id === 'antigravity')?.installSources, ['homebrew']);
   assert.deepEqual(report.tools.find(tool => tool.id === 'gemini-cli')?.installSources, ['homebrew', 'npm', 'pnpm']);
 });
@@ -95,23 +125,20 @@ test('dpkg and rpm detect installed Linux packages, skip removed dpkg states and
   assert.equal(classify('rpm', 'windsurf')?.id, 'windsurf');
   assert.equal(classify('dpkg', 'unrelated'), undefined);
   const ctx = context({
-    dpkg: [
-      'antigravity\t1.2.3-1\tii ',
-      'cursor\t0.9.0\trc ',
-      'g++\t4:13.2.0-7ubuntu1\tii ',
-      'unrelated\t2.0.0\tii ',
-    ].join('\n'),
-    rpm: [
-      'antigravity\t1.2.3-1',
-      'windsurf\t1.5.0-1',
-      'gpg-pubkey\tdeadbeef-1',
-    ].join('\n'),
+    dpkg: ['antigravity\t1.2.3-1\tii ', 'cursor\t0.9.0\trc ', 'g++\t4:13.2.0-7ubuntu1\tii ', 'unrelated\t2.0.0\tii '].join('\n'),
+    rpm: ['antigravity\t1.2.3-1', 'windsurf\t1.5.0-1', 'gpg-pubkey\tdeadbeef-1'].join('\n'),
   });
   const report = await scan(ctx, [dpkg, rpm]);
-  assert.deepEqual(report.tools.map(tool => tool.id), ['antigravity', 'windsurf']);
+  assert.deepEqual(
+    report.tools.map(tool => tool.id),
+    ['antigravity', 'windsurf'],
+  );
   assert.deepEqual(report.tools.find(tool => tool.id === 'antigravity')?.installSources, ['dpkg', 'rpm']);
   assert.equal(report.tools.find(tool => tool.id === 'antigravity')?.version, '1.2.3-1');
-  assert.equal(report.findings.some(finding => finding.code === 'malformed-package-metadata'), false);
+  assert.equal(
+    report.findings.some(finding => finding.code === 'malformed-package-metadata'),
+    false,
+  );
   const mac = await scan({ ...ctx, platform: 'darwin' }, [dpkg, rpm]);
   assert.deepEqual(mac.tools, []);
   assert.deepEqual(mac.findings, []);
@@ -125,12 +152,31 @@ test('dpkg and rpm report malformed output without crashing', async () => {
 });
 
 test('merges package sources, versions disagreement and agent config evidence', async () => {
-  const config: Adapter = { id: 'config', async scan() { return { tools: [{
-    id: 'claude-code', name: 'Claude Code', category: 'agent', status: 'footprint', evidence: [],
-    components: [], capabilities: ['skills'], installSources: [],
-  }], findings: [] }; } };
+  const config: Adapter = {
+    id: 'config',
+    async scan() {
+      return {
+        tools: [
+          {
+            id: 'claude-code',
+            name: 'Claude Code',
+            category: 'agent',
+            status: 'footprint',
+            evidence: [],
+            components: [],
+            capabilities: ['skills'],
+            installSources: [],
+          },
+        ],
+        findings: [],
+      };
+    },
+  };
   const report = await scan(context(), [config, homebrew, npm, pnpm]);
-  assert.deepEqual(report.tools.map(tool => tool.id), ['agent-browser', 'claude-code', 'cursor', 'herdr']);
+  assert.deepEqual(
+    report.tools.map(tool => tool.id),
+    ['agent-browser', 'claude-code', 'cursor', 'herdr'],
+  );
   assert.deepEqual(report.tools.find(tool => tool.id === 'agent-browser')?.installSources, ['homebrew', 'npm', 'pnpm']);
   assert.equal(report.tools.find(tool => tool.id === 'agent-browser')?.version, undefined);
   assert.equal(report.tools.find(tool => tool.id === 'claude-code')?.status, 'installed');
@@ -139,42 +185,57 @@ test('merges package sources, versions disagreement and agent config evidence', 
 
 test('malformed or missing package source preserves other adapters', async () => {
   const ctx = context({ ...output, homebrew: '{not-json' });
-  ctx.probe.run = async source => source === 'pnpm' ? { stdout: '', error: 'unavailable' } : { stdout: source === 'homebrew' ? '{bad' : output.npm };
+  ctx.probe.run = async source =>
+    source === 'pnpm' ? { stdout: '', error: 'unavailable' } : { stdout: source === 'homebrew' ? '{bad' : output.npm };
   const report = await scan(ctx, [homebrew, npm, pnpm]);
-  assert.deepEqual(report.tools.map(tool => tool.id), ['agent-browser', 'claude-code']);
+  assert.deepEqual(
+    report.tools.map(tool => tool.id),
+    ['agent-browser', 'claude-code'],
+  );
   assert.ok(report.findings.some(finding => finding.code === 'malformed-package-metadata'));
   assert.ok(report.findings.some(finding => finding.code === 'package-source-unavailable'));
 });
 
 test('probe uses only fixed read-only argv and no shell', async () => {
   const calls: string[] = [];
-  const probe = createMetadataProbe({}, async (file, args, options) => {
-    calls.push(`${file} ${args.join(' ')}`);
-    assert.equal(options.shell, false);
-    assert.ok(options.timeout <= 5000);
-    assert.ok(options.maxBuffer <= 2 * 1024 * 1024);
-    assert.equal(options.cwd, '/');
-    assert.equal(options.env.COREPACK_ENABLE_NETWORK, '0');
-    assert.equal(options.env.pnpm_config_offline, 'true');
-    assert.equal(options.env.npm_config_offline, 'true');
-    assert.notEqual(options.env.npm_config_userconfig, options.env.npm_config_globalconfig);
-    assert.notEqual(options.env.pnpm_config_userconfig, options.env.pnpm_config_globalconfig);
-    assert.equal(options.env.PATH?.includes('/work'), false);
-    return { stdout: '{}' };
-  }, async source => `/usr/bin/${source === 'homebrew' ? 'brew' : source === 'dpkg' ? 'dpkg-query' : source}`);
+  const probe = createMetadataProbe(
+    {},
+    async (file, args, options) => {
+      calls.push(`${file} ${args.join(' ')}`);
+      assert.equal(options.shell, false);
+      assert.ok(options.timeout <= 5000);
+      assert.ok(options.maxBuffer <= 2 * 1024 * 1024);
+      assert.equal(options.cwd, '/');
+      assert.equal(options.env.COREPACK_ENABLE_NETWORK, '0');
+      assert.equal(options.env.pnpm_config_offline, 'true');
+      assert.equal(options.env.npm_config_offline, 'true');
+      assert.notEqual(options.env.npm_config_userconfig, options.env.npm_config_globalconfig);
+      assert.notEqual(options.env.pnpm_config_userconfig, options.env.pnpm_config_globalconfig);
+      assert.equal(options.env.PATH?.includes('/work'), false);
+      return { stdout: '{}' };
+    },
+    async source => `/usr/bin/${source === 'homebrew' ? 'brew' : source === 'dpkg' ? 'dpkg-query' : source}`,
+  );
   for (const source of ['homebrew', 'npm', 'pnpm', 'dpkg', 'rpm'] as const) await probe.run(source);
-  assert.deepEqual(calls, ['/usr/bin/brew info --json=v2 --installed',
-    '/usr/bin/npm ls --global --depth=0 --json', '/usr/bin/pnpm list --global --depth=0 --json',
+  assert.deepEqual(calls, [
+    '/usr/bin/brew info --json=v2 --installed',
+    '/usr/bin/npm ls --global --depth=0 --json',
+    '/usr/bin/pnpm list --global --depth=0 --json',
     '/usr/bin/dpkg-query -W -f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n',
-    '/usr/bin/rpm -qa --qf %{NAME}\\t%{VERSION}-%{RELEASE}\\n']);
+    '/usr/bin/rpm -qa --qf %{NAME}\\t%{VERSION}-%{RELEASE}\\n',
+  ]);
 });
 
 test('probe puts the resolved manager directory first in PATH while keeping only trusted dirs', async () => {
   let probePath = '';
-  const probe = createMetadataProbe({ PATH: '/work/bin:/home/a/.local/bin' }, async (_file, _args, options) => {
-    probePath = options.env.PATH || '';
-    return { stdout: '{}' };
-  }, async () => '/home/linuxbrew/.linuxbrew/bin/npm');
+  const probe = createMetadataProbe(
+    { PATH: '/work/bin:/home/a/.local/bin' },
+    async (_file, _args, options) => {
+      probePath = options.env.PATH || '';
+      return { stdout: '{}' };
+    },
+    async () => '/home/linuxbrew/.linuxbrew/bin/npm',
+  );
   await probe.run('npm');
   const entries = probePath.split(':');
   assert.equal(entries[0], '/home/linuxbrew/.linuxbrew/bin');
@@ -194,24 +255,46 @@ test('probe does not execute a project-local manager from PATH', async () => {
 });
 
 test('not-found package probes report not probed and suppress npm/pnpm when managed covers them', async () => {
-  const probe = createMetadataProbe({}, async () => ({ stdout: '{}' }), async () => undefined);
+  const probe = createMetadataProbe(
+    {},
+    async () => ({ stdout: '{}' }),
+    async () => undefined,
+  );
   assert.equal((await probe.run('npm')).error, 'not-found');
   assert.equal((await probe.run('rpm')).error, 'not-found');
 
   // Managers exist on PATH but outside the trusted dirs.
   const notFoundCtx: ScanContext = {
     ...context(),
-    fs: { async findOnPath(name: string) { return [`/opt/untrusted/bin/${name}`]; } } as unknown as ScanContext['fs'],
-    probe: { async run() { return { stdout: '', error: 'not-found' }; } },
+    fs: {
+      async findOnPath(name: string) {
+        return [`/opt/untrusted/bin/${name}`];
+      },
+    } as unknown as ScanContext['fs'],
+    probe: {
+      async run() {
+        return { stdout: '', error: 'not-found' };
+      },
+    },
   };
-  const absentCtx: ScanContext = { ...notFoundCtx, fs: { async findOnPath() { return []; } } as unknown as ScanContext['fs'] };
+  const absentCtx: ScanContext = {
+    ...notFoundCtx,
+    fs: {
+      async findOnPath() {
+        return [];
+      },
+    } as unknown as ScanContext['fs'],
+  };
   assert.deepEqual((await scan(absentCtx, [npm, pnpm, rpm])).findings, []);
   const bare = await scan(notFoundCtx, [npm, pnpm, rpm]);
-  assert.deepEqual(bare.findings.map(finding => finding.message), [
-    'npm not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)',
-    'pnpm not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)',
-    'rpm not probed (not in trusted dirs)',
-  ]);
+  assert.deepEqual(
+    bare.findings.map(finding => finding.message),
+    [
+      'npm not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)',
+      'pnpm not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)',
+      'rpm not probed (not in trusted dirs)',
+    ],
+  );
 
   const managedAdapter: Adapter = {
     id: 'managed',
@@ -219,16 +302,40 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
       return {
         tools: [
           {
-            id: 'codex', name: 'Codex', category: 'agent', status: 'installed',
-            evidence: [{ path: '/home/a/.nvm/versions/node/v22/lib/node_modules/@openai/codex/package.json',
-              detector: 'managed', confidence: 'confirmed', scope: 'user', kind: 'package' }],
-            components: [], capabilities: [], installSources: ['npm'],
+            id: 'codex',
+            name: 'Codex',
+            category: 'agent',
+            status: 'installed',
+            evidence: [
+              {
+                path: '/home/a/.nvm/versions/node/v22/lib/node_modules/@openai/codex/package.json',
+                detector: 'managed',
+                confidence: 'confirmed',
+                scope: 'user',
+                kind: 'package',
+              },
+            ],
+            components: [],
+            capabilities: [],
+            installSources: ['npm'],
           },
           {
-            id: 'agent-browser', name: 'Agent Browser', category: 'developer-tool', status: 'installed',
-            evidence: [{ path: '/home/a/.local/share/pnpm/global/5/package.json',
-              detector: 'managed', confidence: 'confirmed', scope: 'user', kind: 'package' }],
-            components: [], capabilities: [], installSources: ['pnpm'],
+            id: 'agent-browser',
+            name: 'Agent Browser',
+            category: 'developer-tool',
+            status: 'installed',
+            evidence: [
+              {
+                path: '/home/a/.local/share/pnpm/global/5/package.json',
+                detector: 'managed',
+                confidence: 'confirmed',
+                scope: 'user',
+                kind: 'package',
+              },
+            ],
+            components: [],
+            capabilities: [],
+            installSources: ['pnpm'],
           },
         ],
         findings: [],
@@ -236,21 +343,29 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
     },
   };
   const covered = await scan(notFoundCtx, [managedAdapter, npm, pnpm, rpm]);
-  assert.deepEqual(covered.findings.map(finding => finding.message), ['rpm not probed (not in trusted dirs)']);
+  assert.deepEqual(
+    covered.findings.map(finding => finding.message),
+    ['rpm not probed (not in trusted dirs)'],
+  );
 
   const failedCtx: ScanContext = {
     ...context(),
-    probe: { async run() { return { stdout: '', error: 'unavailable' }; } },
+    probe: {
+      async run() {
+        return { stdout: '', error: 'unavailable' };
+      },
+    },
   };
   const failed = await scan(failedCtx, [managedAdapter, npm, pnpm]);
-  assert.deepEqual(failed.findings.map(finding => finding.message), [
-    'npm inventory unavailable',
-    'pnpm inventory unavailable',
-  ]);
+  assert.deepEqual(
+    failed.findings.map(finding => finding.message),
+    ['npm inventory unavailable', 'pnpm inventory unavailable'],
+  );
 });
 
 test('pnpm dependency maps are recognized and malformed package versions remain local warnings', async () => {
-  const ctx = context({ ...output,
+  const ctx = context({
+    ...output,
     pnpm: JSON.stringify([{ dependencies: { 'agent-browser': { version: '3' } } }]),
     npm: JSON.stringify({ dependencies: { 'agent-browser': { version: [[1]] }, '@anthropic-ai/claude-code': { version: '2' } } }),
   });

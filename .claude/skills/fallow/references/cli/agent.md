@@ -6,8 +6,8 @@ Fallow uses `.grok/` in the project or home directory only for detection. It nev
 
 Steps per harness:
 
-| Step | Claude Code | Codex | Grok Build |
-|---|---|---|---|
+| Step    | Claude Code                                                                                                             | Codex             | Grok Build                              |
+| ------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------- |
 | `guide` | `AGENTS.md` guide; `CLAUDE.md` gains an `@AGENTS.md` import (created when absent, appended as a marked block otherwise) | `AGENTS.md` guide | `AGENTS.md` guide (Grok Build reads it) |
 
 | `skill` | `.claude/skills/fallow/` and `.claude/skills/fallow-setup/` | `.agents/skills/fallow/` and `.agents/skills/fallow-setup/` | `.agents/skills/fallow/` and `.agents/skills/fallow-setup/` |
@@ -22,17 +22,17 @@ Every file or block carries a `<!-- fallow:agent-install v1 ... -->` marker. Re-
 
 ## Flags
 
-| Flag | Applies to | Description |
-|---|---|---|
-| `--harness <auto\|claude\|codex\|cursor\|grok>` | `install`, `uninstall` | Repeat or separate values with commas. `grok` is an alias for `cursor`. Install and uninstall default to `auto`. |
-| `--without <guide\|skill\|mcp\|hooks>` | `install` | Skip a step; repeatable |
-| `--dry-run` | `install`, `uninstall` | Print the plan without touching the filesystem |
-| `--force` | `install`, `uninstall` | Replace or remove skills, hook scripts, or config files fallow did not write |
-| `--approve` | `install` | Pre-approve the project MCP server for yourself in `.claude/settings.local.json`; refused when that file is tracked by git, and skipped when `.mcp.json` has no fallow-managed `fallow` entry |
-| `--user` | `install`, `uninstall` | Skill, MCP config, and gate under `$HOME` (`~/.claude/skills`, `~/.agents/skills`, `~/.codex/config.toml`, `~/.cursor/mcp.json`, `~/.claude/hooks`, `~/.codex/hooks.json`); the guide step and the `AGENTS.md` routing block are skipped, and Claude Code prints the `claude mcp add --scope user` command instead of editing `~/.claude.json` |
-| `--gitignore-claude` | `install` | Append `.claude/` to `.gitignore` |
-| `--strict` | `install` | Write strict mode into the gate script: the gate blocks a git commit or push when it cannot run the audit. Commit the script to turn on strict mode for each user of the repository. A reinstall without `--strict` or `--no-strict` keeps the value of the script. With `--user`, strict mode applies to each repository that the user gate audits. Refused with `--without hooks` |
-| `--no-strict` | `install` | Turn off the strict mode that `--strict` wrote into the gate script |
+| Flag                                            | Applies to             | Description                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--harness <auto\|claude\|codex\|cursor\|grok>` | `install`, `uninstall` | Repeat or separate values with commas. `grok` is an alias for `cursor`. Install and uninstall default to `auto`.                                                                                                                                                                                                                                                                    |
+| `--without <guide\|skill\|mcp\|hooks>`          | `install`              | Skip a step; repeatable                                                                                                                                                                                                                                                                                                                                                             |
+| `--dry-run`                                     | `install`, `uninstall` | Print the plan without touching the filesystem                                                                                                                                                                                                                                                                                                                                      |
+| `--force`                                       | `install`, `uninstall` | Replace or remove skills, hook scripts, or config files fallow did not write                                                                                                                                                                                                                                                                                                        |
+| `--approve`                                     | `install`              | Pre-approve the project MCP server for yourself in `.claude/settings.local.json`; refused when that file is tracked by git, and skipped when `.mcp.json` has no fallow-managed `fallow` entry                                                                                                                                                                                       |
+| `--user`                                        | `install`, `uninstall` | Skill, MCP config, and gate under `$HOME` (`~/.claude/skills`, `~/.agents/skills`, `~/.codex/config.toml`, `~/.cursor/mcp.json`, `~/.claude/hooks`, `~/.codex/hooks.json`); the guide step and the `AGENTS.md` routing block are skipped, and Claude Code prints the `claude mcp add --scope user` command instead of editing `~/.claude.json`                                      |
+| `--gitignore-claude`                            | `install`              | Append `.claude/` to `.gitignore`                                                                                                                                                                                                                                                                                                                                                   |
+| `--strict`                                      | `install`              | Write strict mode into the gate script: the gate blocks a git commit or push when it cannot run the audit. Commit the script to turn on strict mode for each user of the repository. A reinstall without `--strict` or `--no-strict` keeps the value of the script. With `--user`, strict mode applies to each repository that the user gate audits. Refused with `--without hooks` |
+| `--no-strict`                                   | `install`              | Turn off the strict mode that `--strict` wrote into the gate script                                                                                                                                                                                                                                                                                                                 |
 
 Root: the git toplevel of the current directory unless `--root` is passed explicitly, so a run from a monorepo package still writes where the harnesses read. The chosen root is the first line of output and `root` in JSON.
 
@@ -50,12 +50,21 @@ Human output groups paths under "Shared with your team (commit these)" and "Loca
   "dry_run": false,
   "harnesses": ["claude", "codex"],
   "detected": true,
-  "evidence": [{"harness": "claude", "evidence": [".claude", "$CLAUDECODE"]}],
+  "evidence": [{ "harness": "claude", "evidence": [".claude", "$CLAUDECODE"] }],
   "steps": [
-    {"harness": null, "step": "guide", "status": "written", "scope": "shared", "path": "AGENTS.md"},
-    {"harness": "claude", "step": "mcp", "status": "skipped", "scope": "local", "path": ".claude/settings.local.json", "reason": "approval_not_requested"}
+    { "harness": null, "step": "guide", "status": "written", "scope": "shared", "path": "AGENTS.md" },
+    {
+      "harness": "claude",
+      "step": "mcp",
+      "status": "skipped",
+      "scope": "local",
+      "path": ".claude/settings.local.json",
+      "reason": "approval_not_requested"
+    }
   ],
-  "next_actions": [{"id": "codex-mcp-add", "command": "codex mcp add fallow -- /usr/local/bin/fallow-mcp", "reason": "...", "mutating": true}]
+  "next_actions": [
+    { "id": "codex-mcp-add", "command": "codex mcp add fallow -- /usr/local/bin/fallow-mcp", "reason": "...", "mutating": true }
+  ]
 }
 ```
 

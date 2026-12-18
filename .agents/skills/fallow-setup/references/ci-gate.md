@@ -4,10 +4,10 @@ Add one gate to the CI provider that the project already uses. Exit code 0 means
 
 ## Select the gate
 
-| Gate | Command | Fails on | Baseline |
-|---|---|---|---|
-| Changed-code gate | `fallow audit` | Findings that the change introduces in the changed files | Not necessary |
-| Whole-project gate | `fallow` | Every error-severity finding in the project | Necessary when the first run has many findings |
+| Gate               | Command        | Fails on                                                 | Baseline                                       |
+| ------------------ | -------------- | -------------------------------------------------------- | ---------------------------------------------- |
+| Changed-code gate  | `fallow audit` | Findings that the change introduces in the changed files | Not necessary                                  |
+| Whole-project gate | `fallow`       | Every error-severity finding in the project              | Necessary when the first run has many findings |
 
 Start with the changed-code gate. `fallow audit` uses `--gate new-only` by default, so findings that existed before the change do not fail it. The audit needs the git history of the base ref. In CI, fetch the full history.
 
@@ -28,7 +28,7 @@ The Action installs the Fallow version that `package.json` names. To start in re
 
 ```yaml
 include:
-  - remote: 'https://raw.githubusercontent.com/fallow-rs/fallow/v<version>/ci/gitlab-ci.yml'
+  - remote: "https://raw.githubusercontent.com/fallow-rs/fallow/v<version>/ci/gitlab-ci.yml"
 
 fallow:
   extends: .fallow

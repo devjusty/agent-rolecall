@@ -18,11 +18,7 @@ export const antigravityAdapter = agentAdapter('antigravity', 'Antigravity', con
       { path: join(configDir, 'skills'), scope: 'user' },
       { path: join(cliDir, 'skills'), scope: 'user' },
     ],
-    plugins: [
-      { path: join(configDir, 'plugins'), scope: 'user' },
-    ],
-    rules: [
-      { path: join(configDir, 'rules'), scope: 'user' },
-    ],
+    plugins: [{ path: join(configDir, 'plugins'), scope: 'user' }],
+    rules: [{ path: join(configDir, 'rules'), scope: 'user' }],
   };
 });

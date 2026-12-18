@@ -10,6 +10,9 @@ export const gooseAdapter = agentAdapter('goose', 'Goose', context => {
     config: [],
     plain: [{ path: join(user, 'config.yaml'), scope: 'user' }],
     skills: [{ path: join(project, 'skills'), scope: 'project' }],
-    rules: [{ path: join(user, 'recipes'), scope: 'user' }, { path: join(project, 'recipes'), scope: 'project' }],
+    rules: [
+      { path: join(user, 'recipes'), scope: 'user' },
+      { path: join(project, 'recipes'), scope: 'project' },
+    ],
   };
 });

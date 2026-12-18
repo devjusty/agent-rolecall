@@ -35,725 +35,1068 @@ import type { ScanContext } from '../src/model.js';
 
 async function fixture(run: (ctx: ScanContext) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'inventory-agents-'));
-  const home = join(root, 'home'), cwd = join(root, 'work');
-  await mkdir(home); await mkdir(cwd);
+  const home = join(root, 'home'),
+    cwd = join(root, 'work');
+  await mkdir(home);
+  await mkdir(cwd);
   try {
-    await run({ home, cwd, platform: 'linux', env: { PATH: '' }, fs: createReadonlyFs(),
-      probe: { async run() { return { stdout: '', error: 'unavailable' }; } } });
-  } finally { await rm(root, { recursive: true, force: true }); }
+    await run({
+      home,
+      cwd,
+      platform: 'linux',
+      env: { PATH: '' },
+      fs: createReadonlyFs(),
+      probe: {
+        async run() {
+          return { stdout: '', error: 'unavailable' };
+        },
+      },
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
-test('Claude scopes settings, skills, hooks and plugins without leaking commands', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.claude', 'skills', 'review'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.claude'), { recursive: true });
-  await writeFile(join(ctx.home, '.claude', 'settings.json'), JSON.stringify({
-    hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'echo secret-token' }] }] },
-    enabledPlugins: { 'example@marketplace': true },
+test('Claude scopes settings, skills, hooks and plugins without leaking commands', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.claude', 'skills', 'review'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.claude'), { recursive: true });
+    await writeFile(
+      join(ctx.home, '.claude', 'settings.json'),
+      JSON.stringify({
+        hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'echo secret-token' }] }] },
+        enabledPlugins: { 'example@marketplace': true },
+      }),
+    );
+    await writeFile(join(ctx.cwd, '.claude', 'settings.local.json'), '{}');
+    const report = await scan(ctx, [claude]);
+    const tool = report.tools[0];
+    assert.equal(tool.status, 'footprint');
+    assert.ok(tool.components.some(c => c.kind === 'skill' && c.name === 'review'));
+    assert.ok(tool.components.some(c => c.kind === 'hook' && c.name === 'PreToolUse'));
+    assert.ok(tool.components.some(c => c.kind === 'plugin' && c.name === 'example@marketplace'));
+    assert.equal(JSON.stringify(report).includes('echo secret-token'), false);
+    assert.ok(tool.evidence.some(e => e.scope === 'project'));
   }));
-  await writeFile(join(ctx.cwd, '.claude', 'settings.local.json'), '{}');
-  const report = await scan(ctx, [claude]);
-  const tool = report.tools[0];
-  assert.equal(tool.status, 'footprint');
-  assert.ok(tool.components.some(c => c.kind === 'skill' && c.name === 'review'));
-  assert.ok(tool.components.some(c => c.kind === 'hook' && c.name === 'PreToolUse'));
-  assert.ok(tool.components.some(c => c.kind === 'plugin' && c.name === 'example@marketplace'));
-  assert.equal(JSON.stringify(report).includes('echo secret-token'), false);
-  assert.ok(tool.evidence.some(e => e.scope === 'project'));
-}));
 
-test('OpenCode accepts comments and trailing commas while preserving plugin/skill evidence', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.config', 'opencode', 'skills', 'audit'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.opencode', 'plugins'), { recursive: true });
-  await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.jsonc'), '{ // hi\n "plugin": ["example-plugin",], }');
-  await writeFile(join(ctx.cwd, '.opencode', 'plugins', 'local.ts'), 'export default {}');
-  const report = await scan(ctx, [opencode]);
-  assert.equal(report.findings.some(f => f.code === 'malformed-config'), false);
-  assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'audit'));
-  assert.ok(report.tools[0].components.some(c => c.kind === 'plugin' && c.name === 'local.ts'));
-}));
-
-test('Codex respects CODEX_HOME, reports malformed TOML and isolates other adapters', async () => fixture(async ctx => {
-  ctx.env.CODEX_HOME = join(ctx.home, 'custom-codex');
-  await mkdir(join(ctx.env.CODEX_HOME, 'skills', 'design'), { recursive: true });
-  await writeFile(join(ctx.env.CODEX_HOME, 'config.toml'), 'bad = [');
-  await mkdir(join(ctx.cwd, '.codex'));
-  await writeFile(join(ctx.cwd, '.codex', 'config.toml'), 'model = "some-model"');
-  const report = await scan(ctx, [codex, opencode]);
-  assert.equal(report.tools[0].id, 'codex');
-  assert.equal(report.tools[0].status, 'footprint');
-  assert.ok(report.findings.some(f => f.code === 'malformed-config' && f.toolId === 'codex'));
-  assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'design'));
-}));
-
-test('Cursor, Cline and Windsurf own distinct local evidence', async () => fixture(async ctx => {
-  await mkdir(join(ctx.cwd, '.cursor', 'skills', 'review'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.cursor-plugin'), { recursive: true });
-  await writeFile(join(ctx.cwd, '.cursor', 'hooks.json'), '{"hooks":{"beforeShellExecution":[]}}');
-  await writeFile(join(ctx.cwd, '.cursor-plugin', 'plugin.json'), '{"name":"test-plugin"}');
-  await mkdir(join(ctx.cwd, '.cline', 'skills', 'fix'), { recursive: true });
-  await writeFile(join(ctx.cwd, '.clinerules'), 'never disclose a secret');
-  await mkdir(join(ctx.cwd, '.windsurf', 'rules'), { recursive: true });
-  await writeFile(join(ctx.cwd, '.windsurf', 'rules', 'review.md'), 'rule');
-  const report = await scan(ctx, [cursor, cline, windsurf, devin, grok, generic]);
-  assert.deepEqual(report.tools.map(t => t.id), ['cline', 'cursor', 'windsurf']);
-  assert.ok(report.tools.find(t => t.id === 'cursor')?.components.some(c => c.kind === 'hook'));
-  assert.ok(report.tools.find(t => t.id === 'cursor')?.components.some(c => c.kind === 'plugin'));
-  assert.ok(report.tools.find(t => t.id === 'cline')?.components.some(c => c.name === '.clinerules'));
-  assert.equal(JSON.stringify(report).includes('never disclose'), false);
-}));
-
-test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () => fixture(async ctx => {
-  await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
-  await writeFile(join(ctx.cwd, '.devin', 'config.json'), '{}');
-  await mkdir(join(ctx.cwd, '.grok', 'plugins'), { recursive: true });
-  await writeFile(join(ctx.cwd, '.grok', 'config.toml'), '[models]\ndefault = "grok-build"');
-  await mkdir(join(ctx.cwd, '.agents', 'skills', 'unclaimed'), { recursive: true });
-  const report = await scan(ctx, [devin, grok, generic]);
-  assert.deepEqual(report.tools.map(t => t.id), ['devin', 'generic', 'grok']);
-  assert.equal(report.tools.find(t => t.id === 'devin')?.status, 'footprint');
-  assert.equal(report.tools.find(t => t.id === 'grok')?.status, 'footprint');
-  assert.equal(report.tools.find(t => t.id === 'generic')?.evidence[0].confidence, 'inferred');
-}));
-
-test('plugin specifications omit URL credentials and queries', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.cursor-plugin'), { recursive: true });
-  await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.json'),
-    JSON.stringify({ plugin: ['git+https://CANARY@example.invalid/repo', 'https://example.invalid/?access_token=CANARY'] }));
-  await writeFile(join(ctx.cwd, '.cursor-plugin', 'plugin.json'),
-    JSON.stringify({ name: 'https://example.invalid/?access_token=CANARY' }));
-  const report = await scan(ctx, [opencode, cursor]);
-  assert.equal(JSON.stringify(report).includes('CANARY'), false);
-  assert.ok(report.tools.some(tool => tool.id === 'opencode'));
-}));
-
-test('Cursor includes user hook config and skill directories without manifests trigger missing-reference', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.cursor'), { recursive: true });
-  await writeFile(join(ctx.home, '.cursor', 'hooks.json'), '{"hooks":{"beforeShellExecution":[]}}');
-  await mkdir(join(ctx.cwd, '.cursor', 'skills', 'unfinished'), { recursive: true });
-  const report = await scan(ctx, [cursor]);
-  const tool = report.tools[0];
-  assert.ok(tool.components.some(component => component.kind === 'hook' && component.source.scope === 'user'));
-  assert.ok(tool.components.some(component => component.kind === 'skill' && component.status === 'missing'));
-  assert.ok(report.findings.some(finding => finding.code === 'missing-reference' && finding.toolId === 'cursor'));
-}));
-
-test('disabled Claude plugins are not reported as configured capabilities', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.claude'));
-  await writeFile(join(ctx.home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'off@market': false } }));
-  const tool = (await scan(ctx, [claude])).tools[0];
-  assert.equal(tool.components.some(component => component.name === 'off@market'), false);
-  assert.equal(tool.capabilities.includes('plugins'), false);
-}));
-
-test('fx uses FX_HOME profile and discovers scoped configuration and skills without values', async () => fixture(async ctx => {
-  const profile = join(ctx.home, 'alternate-fx');
-  ctx.env.FX_HOME = profile;
-  await mkdir(join(profile, 'skills', 'review'), { recursive: true });
-  await mkdir(join(ctx.home, '.fx'), { recursive: true });
-  await mkdir(join(ctx.home, '.agents', 'skills', 'shared'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.fx', 'skills', 'design'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.agents', 'skills', 'local'), { recursive: true });
-  for (const skill of [join(profile, 'skills', 'review'), join(ctx.home, '.agents', 'skills', 'shared'),
-    join(ctx.cwd, '.fx', 'skills', 'design'), join(ctx.cwd, '.agents', 'skills', 'local')]) {
-    await writeFile(join(skill, 'SKILL.md'), '# Skill');
-  }
-  await writeFile(join(profile, 'settings.json'), '{}');
-  await writeFile(join(profile, 'mcp.json'), '{}');
-  await writeFile(join(profile, 'AGENTS.md'), 'do not reveal CANARY');
-  await writeFile(join(ctx.home, '.fx', 'settings.json'), '{}');
-  await writeFile(join(ctx.cwd, '.fx.json'), '{"token":"CANARY"}');
-  await writeFile(join(ctx.cwd, '.mcp.json'), '{}');
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const report = JSON.parse(output[0]);
-  const fx = report.tools.find((tool: { id: string }) => tool.id === 'fx');
-  assert.equal(fx?.status, 'footprint');
-  assert.ok(fx.evidence.some((source: { scope: string; path: string }) => source.scope === 'user' && source.path.includes('alternate-fx')));
-  assert.ok(fx.evidence.some((source: { scope: string }) => source.scope === 'project'));
-  assert.deepEqual(fx.components.filter((component: { kind: string }) => component.kind === 'skill').map((component: { name: string }) => component.name).sort(),
-    ['design', 'local', 'review', 'shared']);
-  assert.equal(output[0].includes('CANARY'), false);
-  assert.equal(fx.evidence.some((source: { path: string }) => source.path.includes('/.fx/settings.json')), false);
-}));
-
-test('Crush inventories executable, XDG/project config, skills, plugins and hook events without scripts', async () => fixture(async ctx => {
-  const xdg = join(ctx.home, 'custom-config');
-  const bin = join(ctx.home, 'bin');
-  ctx.env.XDG_CONFIG_HOME = xdg;
-  ctx.env.PATH = bin;
-  await mkdir(bin);
-  await writeFile(join(bin, 'crush'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
-  await chmod(join(bin, 'crush'), 0o755);
-  await mkdir(join(xdg, 'crush', 'skills', 'global'), { recursive: true });
-  await mkdir(join(xdg, 'crush', 'plugins'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.crush', 'skills', 'local'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.crush', 'plugins'), { recursive: true });
-  await writeFile(join(xdg, 'crush', 'skills', 'global', 'SKILL.md'), '# Skill');
-  await writeFile(join(ctx.cwd, '.crush', 'skills', 'local', 'SKILL.md'), '# Skill');
-  await writeFile(join(xdg, 'crush', 'plugins', 'private.sh'), 'echo PLUGIN_CANARY');
-  await writeFile(join(ctx.cwd, '.crush', 'plugins', 'private.sh'), 'echo PLUGIN_CANARY');
-  await writeFile(join(xdg, 'crush', 'crushrc'), 'echo RC_CANARY');
-  await writeFile(join(ctx.cwd, '.crushrc'), 'echo RC_CANARY');
-  await writeFile(join(xdg, 'crush', 'crush.json'), JSON.stringify({ hooks: { PreToolUse: [{ command: 'echo HOOK_CANARY' }] } }));
-  await writeFile(join(ctx.cwd, '.crush.json'), JSON.stringify({ hooks: { TurnEnd: [{ command: 'echo HOOK_CANARY' }] } }));
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const report = JSON.parse(output[0]);
-  const crush = report.tools.filter((tool: { id: string }) => tool.id === 'crush');
-  assert.equal(crush.length, 1);
-  assert.equal(crush[0].status, 'installed');
-  assert.ok(crush[0].evidence.some((source: { kind: string }) => source.kind === 'executable'));
-  assert.ok(crush[0].components.some((component: { name: string; source: { scope: string } }) =>
-    component.name === 'crushrc' && component.source.scope === 'user'));
-  assert.ok(crush[0].components.some((component: { name: string; source: { scope: string } }) =>
-    component.name === '.crushrc' && component.source.scope === 'project'));
-  assert.deepEqual(crush[0].components.filter((component: { kind: string }) => component.kind === 'hook')
-    .map((component: { name: string }) => component.name).sort(), ['PreToolUse', 'TurnEnd']);
-  assert.deepEqual(crush[0].components.filter((component: { kind: string }) => component.kind === 'skill')
-    .map((component: { name: string }) => component.name).sort(), ['global', 'local']);
-  assert.equal(crush[0].components.filter((component: { kind: string }) => component.kind === 'plugin').length, 2);
-  for (const secret of ['RC_CANARY', 'HOOK_CANARY', 'PLUGIN_CANARY']) assert.equal(output[0].includes(secret), false);
-}));
-
-test('malformed Crush JSON preserves executable, package and valid configuration evidence', async () => fixture(async ctx => {
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'crush'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
-  await chmod(join(bin, 'crush'), 0o755);
-  ctx.env.PATH = bin;
-  ctx.probe.run = async source => source === 'npm'
-    ? { stdout: JSON.stringify({ dependencies: { '@charmland/crush': { version: '1.0.0' } } }) }
-    : { stdout: '', error: 'unavailable' };
-  await writeFile(join(ctx.cwd, '.crush.json'), '{');
-  await writeFile(join(ctx.cwd, '.crushrc'), 'echo private');
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const report = JSON.parse(output[0]);
-  assert.ok(report.findings.some((finding: { code: string; toolId: string }) =>
-    finding.code === 'malformed-config' && finding.toolId === 'crush'));
-  const crush = report.tools.find((tool: { id: string }) => tool.id === 'crush');
-  assert.equal(crush?.status, 'installed');
-  assert.deepEqual(crush?.installSources, ['npm']);
-  assert.ok(crush?.evidence.some((source: { kind: string }) => source.kind === 'executable'));
-  assert.ok(crush?.evidence.some((source: { kind: string }) => source.kind === 'package'));
-  assert.ok(crush?.components.some(
-    (component: { name: string }) => component.name === '.crushrc'));
-}));
-
-test('FX_HOME excludes legacy profile skills when the project is the home directory', async () => fixture(async ctx => {
-  ctx.cwd = ctx.home;
-  ctx.env.FX_HOME = join(ctx.home, 'alternate-fx');
-  await mkdir(join(ctx.home, '.fx', 'skills', 'legacy'), { recursive: true });
-  await mkdir(join(ctx.env.FX_HOME, 'skills', 'active'), { recursive: true });
-  await writeFile(join(ctx.home, '.fx', 'skills', 'legacy', 'SKILL.md'), '# Legacy');
-  await writeFile(join(ctx.env.FX_HOME, 'skills', 'active', 'SKILL.md'), '# Active');
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const fx = JSON.parse(output[0]).tools.find((tool: { id: string }) => tool.id === 'fx');
-  assert.deepEqual(fx.components.filter((component: { kind: string }) => component.kind === 'skill')
-    .map((component: { name: string }) => component.name), ['active']);
-  assert.equal(fx.evidence.some((source: { path: string }) => source.path.includes('/.fx/skills')), false);
-}));
-
-test('Crush recognizes all documented JSON hook events and case-insensitive spellings safely', async () => fixture(async ctx => {
-  await writeFile(join(ctx.cwd, '.crush.json'), JSON.stringify({
-    hooks: { PostToolUseFailure: [{ command: 'echo CANARY' }], pre_tool_use: [{ command: 'echo CANARY' }],
-      SessionStart: [], PermissionResult: [], PostCompact: [], unknown_secret_CANARY: [] },
+test('OpenCode accepts comments and trailing commas while preserving plugin/skill evidence', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.config', 'opencode', 'skills', 'audit'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.opencode', 'plugins'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.jsonc'), '{ // hi\n "plugin": ["example-plugin",], }');
+    await writeFile(join(ctx.cwd, '.opencode', 'plugins', 'local.ts'), 'export default {}');
+    const report = await scan(ctx, [opencode]);
+    assert.equal(
+      report.findings.some(f => f.code === 'malformed-config'),
+      false,
+    );
+    assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'audit'));
+    assert.ok(report.tools[0].components.some(c => c.kind === 'plugin' && c.name === 'local.ts'));
   }));
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const crush = JSON.parse(output[0]).tools.find((tool: { id: string }) => tool.id === 'crush');
-  assert.deepEqual(crush.components.filter((component: { kind: string }) => component.kind === 'hook')
-    .map((component: { name: string }) => component.name).sort(),
-  ['PermissionResult', 'PostCompact', 'PostToolUseFailure', 'PreToolUse', 'SessionStart']);
-  assert.equal(output[0].includes('CANARY'), false);
-}));
 
-test('Gemini CLI inventories executable, GEMINI_CLI_HOME, GEMINI.md, skills, hooks and extensions without secrets', async () => fixture(async ctx => {
-  const customHome = join(ctx.home, 'custom-gemini-home');
-  const bin = join(ctx.home, 'bin');
-  ctx.env.GEMINI_CLI_HOME = customHome;
-  ctx.env.PATH = bin;
-  await mkdir(bin);
-  await writeFile(join(bin, 'gemini'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
-  await chmod(join(bin, 'gemini'), 0o755);
-  await mkdir(join(ctx.home, '.gemini'), { recursive: true });
-  await writeFile(join(ctx.home, '.gemini', 'settings.json'), '{}');
-  await mkdir(join(customHome, '.gemini', 'skills', 'global-skill'), { recursive: true });
-  await mkdir(join(customHome, '.gemini', 'hooks'), { recursive: true });
-  await mkdir(join(customHome, '.gemini', 'extensions', 'my-ext'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.gemini', 'skills', 'local-skill'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.gemini', 'hooks'), { recursive: true });
-  await writeFile(join(customHome, '.gemini', 'skills', 'global-skill', 'SKILL.md'), '# Skill');
-  await writeFile(join(ctx.cwd, '.gemini', 'skills', 'local-skill', 'SKILL.md'), '# Skill');
-  await writeFile(join(customHome, '.gemini', 'hooks', 'check.sh'), 'echo HOOK_CANARY');
-  await writeFile(join(ctx.cwd, '.gemini', 'hooks', 'local.sh'), 'echo HOOK_CANARY');
-  await writeFile(join(customHome, '.gemini', 'GEMINI.md'), 'secret GEMINI_CANARY');
-  await writeFile(join(ctx.cwd, 'GEMINI.md'), 'secret GEMINI_CANARY');
-  await writeFile(join(customHome, '.gemini', 'settings.json'), JSON.stringify({
-    hooks: {
-      SessionStart: [{ matcher: 'startup', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }],
-      BeforeTool: [{ matcher: 'write_file', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }],
-      unknown_secret_CANARY: [],
-    },
+test('Codex respects CODEX_HOME, reports malformed TOML and isolates other adapters', async () =>
+  fixture(async ctx => {
+    ctx.env.CODEX_HOME = join(ctx.home, 'custom-codex');
+    await mkdir(join(ctx.env.CODEX_HOME, 'skills', 'design'), { recursive: true });
+    await writeFile(join(ctx.env.CODEX_HOME, 'config.toml'), 'bad = [');
+    await mkdir(join(ctx.cwd, '.codex'));
+    await writeFile(join(ctx.cwd, '.codex', 'config.toml'), 'model = "some-model"');
+    const report = await scan(ctx, [codex, opencode]);
+    assert.equal(report.tools[0].id, 'codex');
+    assert.equal(report.tools[0].status, 'footprint');
+    assert.ok(report.findings.some(f => f.code === 'malformed-config' && f.toolId === 'codex'));
+    assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'design'));
   }));
-  await writeFile(join(ctx.cwd, '.gemini', 'settings.json'), JSON.stringify({
-    hooks: { AfterTool: [{ matcher: '*', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }] },
+
+test('Cursor, Cline and Windsurf own distinct local evidence', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.cursor', 'skills', 'review'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.cursor-plugin'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.cursor', 'hooks.json'), '{"hooks":{"beforeShellExecution":[]}}');
+    await writeFile(join(ctx.cwd, '.cursor-plugin', 'plugin.json'), '{"name":"test-plugin"}');
+    await mkdir(join(ctx.cwd, '.cline', 'skills', 'fix'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.clinerules'), 'never disclose a secret');
+    await mkdir(join(ctx.cwd, '.windsurf', 'rules'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.windsurf', 'rules', 'review.md'), 'rule');
+    const report = await scan(ctx, [cursor, cline, windsurf, devin, grok, generic]);
+    assert.deepEqual(
+      report.tools.map(t => t.id),
+      ['cline', 'cursor', 'windsurf'],
+    );
+    assert.ok(report.tools.find(t => t.id === 'cursor')?.components.some(c => c.kind === 'hook'));
+    assert.ok(report.tools.find(t => t.id === 'cursor')?.components.some(c => c.kind === 'plugin'));
+    assert.ok(report.tools.find(t => t.id === 'cline')?.components.some(c => c.name === '.clinerules'));
+    assert.equal(JSON.stringify(report).includes('never disclose'), false);
   }));
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const report = JSON.parse(output[0]);
-  const gemini = report.tools.find((tool: { id: string }) => tool.id === 'gemini-cli');
-  assert.equal(gemini?.status, 'installed');
-  assert.ok(gemini.evidence.some((source: { kind: string }) => source.kind === 'executable'));
-  assert.equal(gemini.evidence.some((source: { path: string }) => source.path === join(ctx.home, '.gemini', 'settings.json')), false);
-  assert.ok(gemini.evidence.some((source: { path: string }) => source.path.includes('custom-gemini-home')));
-  assert.deepEqual(gemini.components.filter((component: { kind: string }) => component.kind === 'skill')
-    .map((component: { name: string }) => component.name).sort(), ['global-skill', 'local-skill']);
-  assert.deepEqual(gemini.components.filter((component: { kind: string; status?: string }) => component.kind === 'hook' && component.status === 'unverified')
-    .map((component: { name: string }) => component.name).sort(), ['AfterTool', 'BeforeTool', 'SessionStart']);
-  assert.ok(gemini.components.some((component: { kind: string; name: string }) => component.kind === 'plugin' && component.name === 'my-ext'));
-  assert.ok(gemini.components.some((component: { kind: string; name: string; source: { scope: string } }) =>
-    component.kind === 'config' && component.name === 'GEMINI.md' && component.source.scope === 'project'));
-  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'antigravity'), false);
-  for (const secret of ['CANARY']) assert.equal(output[0].includes(secret), false);
-}));
 
-test('GEMINI_CLI_HOME excludes legacy ~/.gemini project paths when cwd is home', async () => fixture(async ctx => {
-  ctx.cwd = ctx.home;
-  ctx.env.GEMINI_CLI_HOME = join(ctx.home, 'custom-gemini-home');
-  await mkdir(join(ctx.home, '.gemini', 'skills', 'legacy'), { recursive: true });
-  await writeFile(join(ctx.home, '.gemini', 'skills', 'legacy', 'SKILL.md'), '# Legacy');
-  await writeFile(join(ctx.home, '.gemini', 'settings.json'), '{}');
-  await mkdir(join(ctx.env.GEMINI_CLI_HOME, '.gemini', 'skills', 'active'), { recursive: true });
-  await writeFile(join(ctx.env.GEMINI_CLI_HOME, '.gemini', 'skills', 'active', 'SKILL.md'), '# Active');
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const gemini = JSON.parse(output[0]).tools.find((tool: { id: string }) => tool.id === 'gemini-cli');
-  assert.deepEqual(gemini.components.filter((component: { kind: string }) => component.kind === 'skill')
-    .map((component: { name: string }) => component.name), ['active']);
-  assert.equal(gemini.evidence.some((source: { path: string }) => source.path === join(ctx.home, '.gemini', 'settings.json')), false);
-}));
-
-test('Antigravity inventories agy, user config, hooks, skills, plugins and rules without claiming .agents or Gemini CLI', async () => fixture(async ctx => {
-  const bin = join(ctx.home, 'bin');
-  ctx.env.PATH = bin;
-  await mkdir(bin);
-  await writeFile(join(bin, 'agy'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
-  await chmod(join(bin, 'agy'), 0o755);
-  await mkdir(join(ctx.home, '.gemini', 'antigravity-cli', 'skills', 'cli-skill'), { recursive: true });
-  await mkdir(join(ctx.home, '.gemini', 'config', 'skills', 'app-skill'), { recursive: true });
-  await mkdir(join(ctx.home, '.gemini', 'config', 'plugins', 'my-plugin'), { recursive: true });
-  await mkdir(join(ctx.home, '.gemini', 'config', 'rules'), { recursive: true });
-  await mkdir(join(ctx.home, '.gemini', 'antigravity'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.agents', 'skills', 'shared-skill'), { recursive: true });
-  await writeFile(join(ctx.home, '.gemini', 'antigravity-cli', 'skills', 'cli-skill', 'SKILL.md'), '# Skill');
-  await writeFile(join(ctx.home, '.gemini', 'config', 'skills', 'app-skill', 'SKILL.md'), '# Skill');
-  await writeFile(join(ctx.home, '.gemini', 'config', 'rules', 'style.md'), 'secret RULE_CANARY');
-  await writeFile(join(ctx.home, '.gemini', 'antigravity-cli', 'settings.json'), '{"apiKey":"KEY_CANARY"}');
-  await writeFile(join(ctx.home, '.gemini', 'config', 'config.json'), '{}');
-  await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), '{"mcpServers":{}}');
-  await writeFile(join(ctx.home, '.gemini', 'antigravity', 'mcp_config.json'), '{"mcpServers":{}}');
-  await writeFile(join(ctx.home, '.gemini', 'config', 'hooks.json'), JSON.stringify({
-    'guardrail_CANARY': {
-      SessionStart: [{ type: 'command', command: 'echo CMD_CANARY' }],
-      PreToolUse: [{ matcher: 'run_command', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }],
-      unknown_CANARY: [],
-    },
-    Stop: [{ type: 'command', command: 'echo CMD_CANARY' }],
+test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.devin', 'config.json'), '{}');
+    await mkdir(join(ctx.cwd, '.grok', 'plugins'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.grok', 'config.toml'), '[models]\ndefault = "grok-build"');
+    await mkdir(join(ctx.cwd, '.agents', 'skills', 'unclaimed'), { recursive: true });
+    const report = await scan(ctx, [devin, grok, generic]);
+    assert.deepEqual(
+      report.tools.map(t => t.id),
+      ['devin', 'generic', 'grok'],
+    );
+    assert.equal(report.tools.find(t => t.id === 'devin')?.status, 'footprint');
+    assert.equal(report.tools.find(t => t.id === 'grok')?.status, 'footprint');
+    assert.equal(report.tools.find(t => t.id === 'generic')?.evidence[0].confidence, 'inferred');
   }));
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const report = JSON.parse(output[0]);
-  const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
-  assert.equal(antigravity?.status, 'installed');
-  assert.ok(antigravity.evidence.some((source: { kind: string }) => source.kind === 'executable'));
-  assert.deepEqual(antigravity.components.filter((component: { kind: string }) => component.kind === 'skill')
-    .map((component: { name: string }) => component.name).sort(), ['app-skill', 'cli-skill']);
-  assert.deepEqual(antigravity.components.filter((component: { kind: string }) => component.kind === 'hook')
-    .map((component: { name: string }) => component.name).sort(), ['PreToolUse', 'SessionStart', 'Stop']);
-  assert.ok(antigravity.components.some((component: { kind: string; name: string }) => component.kind === 'plugin' && component.name === 'my-plugin'));
-  assert.ok(antigravity.components.some((component: { kind: string; name: string }) => component.kind === 'config' && component.name === 'style.md'));
-  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'gemini-cli'), false);
-  assert.ok(report.tools.some((tool: { id: string }) => tool.id === 'generic'));
-  assert.equal(output[0].includes('CANARY'), false);
-}));
 
-test('Antigravity does not claim shared .agents/skills directory as footprint', async () => fixture(async ctx => {
-  await mkdir(join(ctx.cwd, '.agents', 'skills', 'shared-skill'), { recursive: true });
-  await writeFile(join(ctx.cwd, '.agents', 'skills', 'shared-skill', 'SKILL.md'), '# Skill');
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const report = JSON.parse(output[0]);
-  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'antigravity'), false);
-  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'gemini-cli'), false);
-}));
+test('plugin specifications omit URL credentials and queries', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.cursor-plugin'), { recursive: true });
+    await writeFile(
+      join(ctx.home, '.config', 'opencode', 'opencode.json'),
+      JSON.stringify({ plugin: ['git+https://CANARY@example.invalid/repo', 'https://example.invalid/?access_token=CANARY'] }),
+    );
+    await writeFile(
+      join(ctx.cwd, '.cursor-plugin', 'plugin.json'),
+      JSON.stringify({ name: 'https://example.invalid/?access_token=CANARY' }),
+    );
+    const report = await scan(ctx, [opencode, cursor]);
+    assert.equal(JSON.stringify(report).includes('CANARY'), false);
+    assert.ok(report.tools.some(tool => tool.id === 'opencode'));
+  }));
 
-test('empty config emits info finding instead of malformed-config warning', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.gemini', 'antigravity'), { recursive: true });
-  await mkdir(join(ctx.home, '.gemini', 'config'), { recursive: true });
-  await writeFile(join(ctx.home, '.gemini', 'antigravity', 'mcp_config.json'), '');
-  await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), '   \n');
-  await writeFile(join(ctx.home, '.gemini', 'config', 'config.json'), '{');
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const report = JSON.parse(output[0]);
-  const emptyFindings = report.findings.filter((finding: { code: string; toolId: string }) =>
-    finding.code === 'empty-config' && finding.toolId === 'antigravity');
-  assert.equal(emptyFindings.length, 2);
-  assert.ok(emptyFindings.every((finding: { severity: string }) => finding.severity === 'info'));
-  const malformedFindings = report.findings.filter((finding: { code: string; toolId: string }) =>
-    finding.code === 'malformed-config' && finding.toolId === 'antigravity');
-  assert.equal(malformedFindings.length, 1);
-  assert.ok(malformedFindings[0].path.endsWith('config.json'));
-  const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
-  assert.ok(antigravity?.components.some((component: { name: string }) => component.name === 'mcp_config.json'));
-}));
+test('Cursor includes user hook config and skill directories without manifests trigger missing-reference', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.cursor'), { recursive: true });
+    await writeFile(join(ctx.home, '.cursor', 'hooks.json'), '{"hooks":{"beforeShellExecution":[]}}');
+    await mkdir(join(ctx.cwd, '.cursor', 'skills', 'unfinished'), { recursive: true });
+    const report = await scan(ctx, [cursor]);
+    const tool = report.tools[0];
+    assert.ok(tool.components.some(component => component.kind === 'hook' && component.source.scope === 'user'));
+    assert.ok(tool.components.some(component => component.kind === 'skill' && component.status === 'missing'));
+    assert.ok(report.findings.some(finding => finding.code === 'missing-reference' && finding.toolId === 'cursor'));
+  }));
 
-test('fx ignores bare executable and shared files without fx-specific evidence', async () => fixture(async ctx => {
-  const bin = join(ctx.home, 'bin');
-  ctx.env.PATH = bin;
-  await mkdir(bin);
-  await writeFile(join(bin, 'fx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  await chmod(join(bin, 'fx'), 0o755);
-  await writeFile(join(ctx.home, '.fxrc.js'), 'globalThis.id = x => x;');
-  await writeFile(join(ctx.cwd, 'AGENTS.md'), '# Agents');
-  await writeFile(join(ctx.cwd, '.mcp.json'), '{}');
-  await mkdir(join(ctx.home, '.agents', 'skills', 'shared'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.agents', 'skills', 'local'), { recursive: true });
-  await writeFile(join(ctx.home, '.agents', 'skills', 'shared', 'SKILL.md'), '# Skill');
-  await writeFile(join(ctx.cwd, '.agents', 'skills', 'local', 'SKILL.md'), '# Skill');
-  const output: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const report = JSON.parse(output[0]);
-  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'fx'), false);
-  const ambiguous = report.findings.find((finding: { code: string; toolId: string }) =>
-    finding.code === 'ambiguous-executable' && finding.toolId === 'fx');
-  assert.equal(ambiguous?.severity, 'info');
-  assert.equal(ambiguous?.path, join(bin, 'fx'));
-}));
+test('disabled Claude plugins are not reported as configured capabilities', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.claude'));
+    await writeFile(join(ctx.home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'off@market': false } }));
+    const tool = (await scan(ctx, [claude])).tools[0];
+    assert.equal(
+      tool.components.some(component => component.name === 'off@market'),
+      false,
+    );
+    assert.equal(tool.capabilities.includes('plugins'), false);
+  }));
 
-test('fx corroborates executable with fx-specific footprint and suppresses ambiguous finding for fx-agent formula', async () => fixture(async ctx => {
-  const bin = join(ctx.home, 'bin');
-  ctx.env.PATH = bin;
-  await mkdir(bin);
-  await writeFile(join(bin, 'fx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  await chmod(join(bin, 'fx'), 0o755);
-  ctx.probe.run = async source => source === 'homebrew'
-    ? { stdout: JSON.stringify({ formulae: [{ name: 'fx-agent', installed: [{ version: '0.5.0' }] }], casks: [] }) }
-    : { stdout: '', error: 'unavailable' };
-  const pkgOutput: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => pkgOutput.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const pkgReport = JSON.parse(pkgOutput[0]);
-  assert.equal(pkgReport.tools.find((tool: { id: string }) => tool.id === 'fx')?.status, 'installed');
-  assert.equal(pkgReport.findings.some((finding: { code: string; toolId: string }) =>
-    finding.code === 'ambiguous-executable' && finding.toolId === 'fx'), false);
+test('fx uses FX_HOME profile and discovers scoped configuration and skills without values', async () =>
+  fixture(async ctx => {
+    const profile = join(ctx.home, 'alternate-fx');
+    ctx.env.FX_HOME = profile;
+    await mkdir(join(profile, 'skills', 'review'), { recursive: true });
+    await mkdir(join(ctx.home, '.fx'), { recursive: true });
+    await mkdir(join(ctx.home, '.agents', 'skills', 'shared'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.fx', 'skills', 'design'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.agents', 'skills', 'local'), { recursive: true });
+    for (const skill of [
+      join(profile, 'skills', 'review'),
+      join(ctx.home, '.agents', 'skills', 'shared'),
+      join(ctx.cwd, '.fx', 'skills', 'design'),
+      join(ctx.cwd, '.agents', 'skills', 'local'),
+    ]) {
+      await writeFile(join(skill, 'SKILL.md'), '# Skill');
+    }
+    await writeFile(join(profile, 'settings.json'), '{}');
+    await writeFile(join(profile, 'mcp.json'), '{}');
+    await writeFile(join(profile, 'AGENTS.md'), 'do not reveal CANARY');
+    await writeFile(join(ctx.home, '.fx', 'settings.json'), '{}');
+    await writeFile(join(ctx.cwd, '.fx.json'), '{"token":"CANARY"}');
+    await writeFile(join(ctx.cwd, '.mcp.json'), '{}');
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const report = JSON.parse(output[0]);
+    const fx = report.tools.find((tool: { id: string }) => tool.id === 'fx');
+    assert.equal(fx?.status, 'footprint');
+    assert.ok(
+      fx.evidence.some((source: { scope: string; path: string }) => source.scope === 'user' && source.path.includes('alternate-fx')),
+    );
+    assert.ok(fx.evidence.some((source: { scope: string }) => source.scope === 'project'));
+    assert.deepEqual(
+      fx.components
+        .filter((component: { kind: string }) => component.kind === 'skill')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['design', 'local', 'review', 'shared'],
+    );
+    assert.equal(output[0].includes('CANARY'), false);
+    assert.equal(
+      fx.evidence.some((source: { path: string }) => source.path.includes('/.fx/settings.json')),
+      false,
+    );
+  }));
 
-  ctx.probe.run = async () => ({ stdout: '', error: 'unavailable' });
-  await writeFile(join(ctx.cwd, '.fx.json'), '{}');
-  const footOutput: string[] = [];
-  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => footOutput.push(text),
-    stderr() {}, async writeFile() {} }), 0);
-  const footReport = JSON.parse(footOutput[0]);
-  const fx = footReport.tools.find((tool: { id: string }) => tool.id === 'fx');
-  assert.equal(fx?.status, 'installed');
-  assert.ok(fx.evidence.some((source: { kind: string }) => source.kind === 'executable'));
-  assert.equal(footReport.findings.some((finding: { code: string; toolId: string }) =>
-    finding.code === 'ambiguous-executable' && finding.toolId === 'fx'), false);
-}));
+test('Crush inventories executable, XDG/project config, skills, plugins and hook events without scripts', async () =>
+  fixture(async ctx => {
+    const xdg = join(ctx.home, 'custom-config');
+    const bin = join(ctx.home, 'bin');
+    ctx.env.XDG_CONFIG_HOME = xdg;
+    ctx.env.PATH = bin;
+    await mkdir(bin);
+    await writeFile(join(bin, 'crush'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+    await chmod(join(bin, 'crush'), 0o755);
+    await mkdir(join(xdg, 'crush', 'skills', 'global'), { recursive: true });
+    await mkdir(join(xdg, 'crush', 'plugins'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.crush', 'skills', 'local'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.crush', 'plugins'), { recursive: true });
+    await writeFile(join(xdg, 'crush', 'skills', 'global', 'SKILL.md'), '# Skill');
+    await writeFile(join(ctx.cwd, '.crush', 'skills', 'local', 'SKILL.md'), '# Skill');
+    await writeFile(join(xdg, 'crush', 'plugins', 'private.sh'), 'echo PLUGIN_CANARY');
+    await writeFile(join(ctx.cwd, '.crush', 'plugins', 'private.sh'), 'echo PLUGIN_CANARY');
+    await writeFile(join(xdg, 'crush', 'crushrc'), 'echo RC_CANARY');
+    await writeFile(join(ctx.cwd, '.crushrc'), 'echo RC_CANARY');
+    await writeFile(join(xdg, 'crush', 'crush.json'), JSON.stringify({ hooks: { PreToolUse: [{ command: 'echo HOOK_CANARY' }] } }));
+    await writeFile(join(ctx.cwd, '.crush.json'), JSON.stringify({ hooks: { TurnEnd: [{ command: 'echo HOOK_CANARY' }] } }));
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const report = JSON.parse(output[0]);
+    const crush = report.tools.filter((tool: { id: string }) => tool.id === 'crush');
+    assert.equal(crush.length, 1);
+    assert.equal(crush[0].status, 'installed');
+    assert.ok(crush[0].evidence.some((source: { kind: string }) => source.kind === 'executable'));
+    assert.ok(
+      crush[0].components.some(
+        (component: { name: string; source: { scope: string } }) => component.name === 'crushrc' && component.source.scope === 'user',
+      ),
+    );
+    assert.ok(
+      crush[0].components.some(
+        (component: { name: string; source: { scope: string } }) => component.name === '.crushrc' && component.source.scope === 'project',
+      ),
+    );
+    assert.deepEqual(
+      crush[0].components
+        .filter((component: { kind: string }) => component.kind === 'hook')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['PreToolUse', 'TurnEnd'],
+    );
+    assert.deepEqual(
+      crush[0].components
+        .filter((component: { kind: string }) => component.kind === 'skill')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['global', 'local'],
+    );
+    assert.equal(crush[0].components.filter((component: { kind: string }) => component.kind === 'plugin').length, 2);
+    for (const secret of ['RC_CANARY', 'HOOK_CANARY', 'PLUGIN_CANARY']) assert.equal(output[0].includes(secret), false);
+  }));
 
-test('ECC detected from install state footprint and npm executable', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.claude', 'ecc'), { recursive: true });
-  await writeFile(join(ctx.home, '.claude', 'ecc', 'install-state.json'), '{}');
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'ecc-install'), '');
-  await chmod(join(bin, 'ecc-install'), 0o755);
-  const footprint = await scan(ctx, [ecc, generic]);
-  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['ecc', 'footprint']]);
-  const installed = await scan({ ...ctx, env: { PATH: bin } }, [ecc, generic]);
-  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['ecc', 'installed']]);
-}));
+test('malformed Crush JSON preserves executable, package and valid configuration evidence', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'crush'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+    await chmod(join(bin, 'crush'), 0o755);
+    ctx.env.PATH = bin;
+    ctx.probe.run = async source =>
+      source === 'npm'
+        ? { stdout: JSON.stringify({ dependencies: { '@charmland/crush': { version: '1.0.0' } } }) }
+        : { stdout: '', error: 'unavailable' };
+    await writeFile(join(ctx.cwd, '.crush.json'), '{');
+    await writeFile(join(ctx.cwd, '.crushrc'), 'echo private');
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const report = JSON.parse(output[0]);
+    assert.ok(
+      report.findings.some(
+        (finding: { code: string; toolId: string }) => finding.code === 'malformed-config' && finding.toolId === 'crush',
+      ),
+    );
+    const crush = report.tools.find((tool: { id: string }) => tool.id === 'crush');
+    assert.equal(crush?.status, 'installed');
+    assert.deepEqual(crush?.installSources, ['npm']);
+    assert.ok(crush?.evidence.some((source: { kind: string }) => source.kind === 'executable'));
+    assert.ok(crush?.evidence.some((source: { kind: string }) => source.kind === 'package'));
+    assert.ok(crush?.components.some((component: { name: string }) => component.name === '.crushrc'));
+  }));
 
-test('Oh My OpenAgent detected from omo config and npm executable', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
-  await writeFile(join(ctx.home, '.config', 'opencode', 'oh-my-opencode.jsonc'), '{}');
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'oh-my-openagent'), '');
-  await chmod(join(bin, 'oh-my-openagent'), 0o755);
-  const footprint = await scan(ctx, [omo, generic]);
-  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['oh-my-openagent', 'footprint']]);
-  const installed = await scan({ ...ctx, env: { PATH: bin } }, [omo, generic]);
-  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['oh-my-openagent', 'installed']]);
-}));
+test('FX_HOME excludes legacy profile skills when the project is the home directory', async () =>
+  fixture(async ctx => {
+    ctx.cwd = ctx.home;
+    ctx.env.FX_HOME = join(ctx.home, 'alternate-fx');
+    await mkdir(join(ctx.home, '.fx', 'skills', 'legacy'), { recursive: true });
+    await mkdir(join(ctx.env.FX_HOME, 'skills', 'active'), { recursive: true });
+    await writeFile(join(ctx.home, '.fx', 'skills', 'legacy', 'SKILL.md'), '# Legacy');
+    await writeFile(join(ctx.env.FX_HOME, 'skills', 'active', 'SKILL.md'), '# Active');
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const fx = JSON.parse(output[0]).tools.find((tool: { id: string }) => tool.id === 'fx');
+    assert.deepEqual(
+      fx.components
+        .filter((component: { kind: string }) => component.kind === 'skill')
+        .map((component: { name: string }) => component.name),
+      ['active'],
+    );
+    assert.equal(
+      fx.evidence.some((source: { path: string }) => source.path.includes('/.fx/skills')),
+      false,
+    );
+  }));
 
-test('OpenCode lists V1 tuple, V2 object plugins and both plugin directories', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.config', 'opencode', 'plugin'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.opencode', 'plugins'), { recursive: true });
-  await writeFile(join(ctx.home, '.config', 'opencode', 'plugin', 'old.ts'), '');
-  await writeFile(join(ctx.cwd, '.opencode', 'plugins', 'new.ts'), '');
-  await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), JSON.stringify({
-    plugin: ['a-plugin', ['b-plugin', { x: 1 }]], plugins: [{ package: '@c/plugin', options: { secret: 'CANARY' } }] }));
-  const report = await scan(ctx, [opencode]);
-  const names = report.tools[0].components.filter(c => c.kind === 'plugin').map(c => c.name).sort();
-  assert.deepEqual(names, ['@c/plugin', 'a-plugin', 'b-plugin', 'new.ts', 'old.ts']);
-  assert.equal(JSON.stringify(report).includes('CANARY'), false);
-  assert.match(renderTerminal(report), /Plugins: @c\/plugin, a-plugin, b-plugin, new\.ts, old\.ts/);
-}));
+test('Crush recognizes all documented JSON hook events and case-insensitive spellings safely', async () =>
+  fixture(async ctx => {
+    await writeFile(
+      join(ctx.cwd, '.crush.json'),
+      JSON.stringify({
+        hooks: {
+          PostToolUseFailure: [{ command: 'echo CANARY' }],
+          pre_tool_use: [{ command: 'echo CANARY' }],
+          SessionStart: [],
+          PermissionResult: [],
+          PostCompact: [],
+          unknown_secret_CANARY: [],
+        },
+      }),
+    );
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const crush = JSON.parse(output[0]).tools.find((tool: { id: string }) => tool.id === 'crush');
+    assert.deepEqual(
+      crush.components
+        .filter((component: { kind: string }) => component.kind === 'hook')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['PermissionResult', 'PostCompact', 'PostToolUseFailure', 'PreToolUse', 'SessionStart'],
+    );
+    assert.equal(output[0].includes('CANARY'), false);
+  }));
 
-test('review fixes: URL plugin names, Gemini extension files, dot skill dirs, bare .omo', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
-  await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), JSON.stringify({
-    plugin: ['superpowers@git+https://CANARY@example.invalid/x.git', 'git+https://CANARY@example.invalid/repo'] }));
-  await mkdir(join(ctx.home, '.gemini', 'extensions', 'real'), { recursive: true });
-  await writeFile(join(ctx.home, '.gemini', 'extensions', 'extension-enablement.json'), '{}');
-  await mkdir(join(ctx.home, '.codex', 'skills', '.system'), { recursive: true });
-  await mkdir(join(ctx.home, '.omo'), { recursive: true });
-  const report = await scan(ctx, [opencode, gemini, codex, omo]);
-  const plugins = (id: string) => report.tools.find(t => t.id === id)!.components.filter(c => c.kind === 'plugin').map(c => c.name).sort();
-  assert.deepEqual(plugins('opencode'), ['[unverified plugin]', 'superpowers']);
-  assert.deepEqual(plugins('gemini-cli'), ['real']);
-  assert.equal(JSON.stringify(report).includes('CANARY'), false);
-  assert.equal(report.findings.some(f => f.path?.includes('.system')), false);
-  assert.equal(report.tools.some(t => t.id === 'oh-my-openagent'), false);
-}));
+test('Gemini CLI inventories executable, GEMINI_CLI_HOME, GEMINI.md, skills, hooks and extensions without secrets', async () =>
+  fixture(async ctx => {
+    const customHome = join(ctx.home, 'custom-gemini-home');
+    const bin = join(ctx.home, 'bin');
+    ctx.env.GEMINI_CLI_HOME = customHome;
+    ctx.env.PATH = bin;
+    await mkdir(bin);
+    await writeFile(join(bin, 'gemini'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+    await chmod(join(bin, 'gemini'), 0o755);
+    await mkdir(join(ctx.home, '.gemini'), { recursive: true });
+    await writeFile(join(ctx.home, '.gemini', 'settings.json'), '{}');
+    await mkdir(join(customHome, '.gemini', 'skills', 'global-skill'), { recursive: true });
+    await mkdir(join(customHome, '.gemini', 'hooks'), { recursive: true });
+    await mkdir(join(customHome, '.gemini', 'extensions', 'my-ext'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.gemini', 'skills', 'local-skill'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.gemini', 'hooks'), { recursive: true });
+    await writeFile(join(customHome, '.gemini', 'skills', 'global-skill', 'SKILL.md'), '# Skill');
+    await writeFile(join(ctx.cwd, '.gemini', 'skills', 'local-skill', 'SKILL.md'), '# Skill');
+    await writeFile(join(customHome, '.gemini', 'hooks', 'check.sh'), 'echo HOOK_CANARY');
+    await writeFile(join(ctx.cwd, '.gemini', 'hooks', 'local.sh'), 'echo HOOK_CANARY');
+    await writeFile(join(customHome, '.gemini', 'GEMINI.md'), 'secret GEMINI_CANARY');
+    await writeFile(join(ctx.cwd, 'GEMINI.md'), 'secret GEMINI_CANARY');
+    await writeFile(
+      join(customHome, '.gemini', 'settings.json'),
+      JSON.stringify({
+        hooks: {
+          SessionStart: [{ matcher: 'startup', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }],
+          BeforeTool: [{ matcher: 'write_file', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }],
+          unknown_secret_CANARY: [],
+        },
+      }),
+    );
+    await writeFile(
+      join(ctx.cwd, '.gemini', 'settings.json'),
+      JSON.stringify({
+        hooks: { AfterTool: [{ matcher: '*', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }] },
+      }),
+    );
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const report = JSON.parse(output[0]);
+    const gemini = report.tools.find((tool: { id: string }) => tool.id === 'gemini-cli');
+    assert.equal(gemini?.status, 'installed');
+    assert.ok(gemini.evidence.some((source: { kind: string }) => source.kind === 'executable'));
+    assert.equal(
+      gemini.evidence.some((source: { path: string }) => source.path === join(ctx.home, '.gemini', 'settings.json')),
+      false,
+    );
+    assert.ok(gemini.evidence.some((source: { path: string }) => source.path.includes('custom-gemini-home')));
+    assert.deepEqual(
+      gemini.components
+        .filter((component: { kind: string }) => component.kind === 'skill')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['global-skill', 'local-skill'],
+    );
+    assert.deepEqual(
+      gemini.components
+        .filter((component: { kind: string; status?: string }) => component.kind === 'hook' && component.status === 'unverified')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['AfterTool', 'BeforeTool', 'SessionStart'],
+    );
+    assert.ok(
+      gemini.components.some((component: { kind: string; name: string }) => component.kind === 'plugin' && component.name === 'my-ext'),
+    );
+    assert.ok(
+      gemini.components.some(
+        (component: { kind: string; name: string; source: { scope: string } }) =>
+          component.kind === 'config' && component.name === 'GEMINI.md' && component.source.scope === 'project',
+      ),
+    );
+    assert.equal(
+      report.tools.some((tool: { id: string }) => tool.id === 'antigravity'),
+      false,
+    );
+    for (const secret of ['CANARY']) assert.equal(output[0].includes(secret), false);
+  }));
 
-test('9Router detected from ~/.9router and npm executable', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.9router'), { recursive: true });
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, '9router'), '');
-  await chmod(join(bin, '9router'), 0o755);
-  const footprint = await scan(ctx, [router9, generic]);
-  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['9router', 'footprint']]);
-  const installed = await scan({ ...ctx, env: { PATH: bin } }, [router9, generic]);
-  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['9router', 'installed']]);
-}));
+test('GEMINI_CLI_HOME excludes legacy ~/.gemini project paths when cwd is home', async () =>
+  fixture(async ctx => {
+    ctx.cwd = ctx.home;
+    ctx.env.GEMINI_CLI_HOME = join(ctx.home, 'custom-gemini-home');
+    await mkdir(join(ctx.home, '.gemini', 'skills', 'legacy'), { recursive: true });
+    await writeFile(join(ctx.home, '.gemini', 'skills', 'legacy', 'SKILL.md'), '# Legacy');
+    await writeFile(join(ctx.home, '.gemini', 'settings.json'), '{}');
+    await mkdir(join(ctx.env.GEMINI_CLI_HOME, '.gemini', 'skills', 'active'), { recursive: true });
+    await writeFile(join(ctx.env.GEMINI_CLI_HOME, '.gemini', 'skills', 'active', 'SKILL.md'), '# Active');
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const gemini = JSON.parse(output[0]).tools.find((tool: { id: string }) => tool.id === 'gemini-cli');
+    assert.deepEqual(
+      gemini.components
+        .filter((component: { kind: string }) => component.kind === 'skill')
+        .map((component: { name: string }) => component.name),
+      ['active'],
+    );
+    assert.equal(
+      gemini.evidence.some((source: { path: string }) => source.path === join(ctx.home, '.gemini', 'settings.json')),
+      false,
+    );
+  }));
 
-test('Headroom detected from ~/.headroom and headroom executable', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.headroom'), { recursive: true });
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'headroom'), '');
-  await chmod(join(bin, 'headroom'), 0o755);
-  const footprint = await scan(ctx, [headroom, generic]);
-  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['headroom', 'footprint']]);
-  const installed = await scan({ ...ctx, env: { PATH: bin } }, [headroom, generic]);
-  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['headroom', 'installed']]);
-}));
+test('Antigravity inventories agy, user config, hooks, skills, plugins and rules without claiming .agents or Gemini CLI', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    ctx.env.PATH = bin;
+    await mkdir(bin);
+    await writeFile(join(bin, 'agy'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+    await chmod(join(bin, 'agy'), 0o755);
+    await mkdir(join(ctx.home, '.gemini', 'antigravity-cli', 'skills', 'cli-skill'), { recursive: true });
+    await mkdir(join(ctx.home, '.gemini', 'config', 'skills', 'app-skill'), { recursive: true });
+    await mkdir(join(ctx.home, '.gemini', 'config', 'plugins', 'my-plugin'), { recursive: true });
+    await mkdir(join(ctx.home, '.gemini', 'config', 'rules'), { recursive: true });
+    await mkdir(join(ctx.home, '.gemini', 'antigravity'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.agents', 'skills', 'shared-skill'), { recursive: true });
+    await writeFile(join(ctx.home, '.gemini', 'antigravity-cli', 'skills', 'cli-skill', 'SKILL.md'), '# Skill');
+    await writeFile(join(ctx.home, '.gemini', 'config', 'skills', 'app-skill', 'SKILL.md'), '# Skill');
+    await writeFile(join(ctx.home, '.gemini', 'config', 'rules', 'style.md'), 'secret RULE_CANARY');
+    await writeFile(join(ctx.home, '.gemini', 'antigravity-cli', 'settings.json'), '{"apiKey":"KEY_CANARY"}');
+    await writeFile(join(ctx.home, '.gemini', 'config', 'config.json'), '{}');
+    await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), '{"mcpServers":{}}');
+    await writeFile(join(ctx.home, '.gemini', 'antigravity', 'mcp_config.json'), '{"mcpServers":{}}');
+    await writeFile(
+      join(ctx.home, '.gemini', 'config', 'hooks.json'),
+      JSON.stringify({
+        guardrail_CANARY: {
+          SessionStart: [{ type: 'command', command: 'echo CMD_CANARY' }],
+          PreToolUse: [{ matcher: 'run_command', hooks: [{ type: 'command', command: 'echo CMD_CANARY' }] }],
+          unknown_CANARY: [],
+        },
+        Stop: [{ type: 'command', command: 'echo CMD_CANARY' }],
+      }),
+    );
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const report = JSON.parse(output[0]);
+    const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
+    assert.equal(antigravity?.status, 'installed');
+    assert.ok(antigravity.evidence.some((source: { kind: string }) => source.kind === 'executable'));
+    assert.deepEqual(
+      antigravity.components
+        .filter((component: { kind: string }) => component.kind === 'skill')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['app-skill', 'cli-skill'],
+    );
+    assert.deepEqual(
+      antigravity.components
+        .filter((component: { kind: string }) => component.kind === 'hook')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['PreToolUse', 'SessionStart', 'Stop'],
+    );
+    assert.ok(
+      antigravity.components.some(
+        (component: { kind: string; name: string }) => component.kind === 'plugin' && component.name === 'my-plugin',
+      ),
+    );
+    assert.ok(
+      antigravity.components.some(
+        (component: { kind: string; name: string }) => component.kind === 'config' && component.name === 'style.md',
+      ),
+    );
+    assert.equal(
+      report.tools.some((tool: { id: string }) => tool.id === 'gemini-cli'),
+      false,
+    );
+    assert.ok(report.tools.some((tool: { id: string }) => tool.id === 'generic'));
+    assert.equal(output[0].includes('CANARY'), false);
+  }));
 
-test('Headroom Desktop detected from app data dir, XDG override, and its executable', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.local', 'share', 'Headroom'), { recursive: true });
-  const footprint = await scan(ctx, [headroomDesktop, generic]);
-  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['headroom-desktop', 'footprint']]);
-  const xdg = join(ctx.home, 'xdg');
-  await mkdir(join(xdg, 'Headroom'), { recursive: true });
-  const custom = await scan({ ...ctx, env: { PATH: '', XDG_DATA_HOME: xdg } }, [headroomDesktop]);
-  assert.deepEqual(custom.tools[0].evidence.map(e => e.path), [join(xdg, 'Headroom')]);
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'headroom-desktop'), '');
-  await chmod(join(bin, 'headroom-desktop'), 0o755);
-  const installed = await scan({ ...ctx, env: { PATH: bin } }, [headroomDesktop, generic]);
-  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['headroom-desktop', 'installed']]);
-}));
+test('Antigravity does not claim shared .agents/skills directory as footprint', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.agents', 'skills', 'shared-skill'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.agents', 'skills', 'shared-skill', 'SKILL.md'), '# Skill');
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const report = JSON.parse(output[0]);
+    assert.equal(
+      report.tools.some((tool: { id: string }) => tool.id === 'antigravity'),
+      false,
+    );
+    assert.equal(
+      report.tools.some((tool: { id: string }) => tool.id === 'gemini-cli'),
+      false,
+    );
+  }));
 
-test('Archon detected from ARCHON_HOME, project .archon and executable', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.archon'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.archon', 'workflows'), { recursive: true });
-  const footprint = await scan(ctx, [archon, generic]);
-  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['archon', 'footprint']]);
-  assert.equal(footprint.tools[0].evidence.length, 2);
-  const custom = join(ctx.home, 'custom');
-  await mkdir(custom);
-  const home = await scan({ ...ctx, env: { PATH: '', ARCHON_HOME: custom } }, [archon]);
-  assert.ok(home.tools[0].evidence.some(e => e.path === custom));
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'archon'), '');
-  await chmod(join(bin, 'archon'), 0o755);
-  const installed = await scan({ ...ctx, env: { PATH: bin } }, [archon, generic]);
-  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['archon', 'installed']]);
-}));
+test('empty config emits info finding instead of malformed-config warning', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.gemini', 'antigravity'), { recursive: true });
+    await mkdir(join(ctx.home, '.gemini', 'config'), { recursive: true });
+    await writeFile(join(ctx.home, '.gemini', 'antigravity', 'mcp_config.json'), '');
+    await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), '   \n');
+    await writeFile(join(ctx.home, '.gemini', 'config', 'config.json'), '{');
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const report = JSON.parse(output[0]);
+    const emptyFindings = report.findings.filter(
+      (finding: { code: string; toolId: string }) => finding.code === 'empty-config' && finding.toolId === 'antigravity',
+    );
+    assert.equal(emptyFindings.length, 2);
+    assert.ok(emptyFindings.every((finding: { severity: string }) => finding.severity === 'info'));
+    const malformedFindings = report.findings.filter(
+      (finding: { code: string; toolId: string }) => finding.code === 'malformed-config' && finding.toolId === 'antigravity',
+    );
+    assert.equal(malformedFindings.length, 1);
+    assert.ok(malformedFindings[0].path.endsWith('config.json'));
+    const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
+    assert.ok(antigravity?.components.some((component: { name: string }) => component.name === 'mcp_config.json'));
+  }));
 
-test('Beads detected from project .beads, BEADS_DIR and bd executable', async () => fixture(async ctx => {
-  await mkdir(join(ctx.cwd, '.beads'), { recursive: true });
-  const footprint = await scan(ctx, [beads, generic]);
-  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['beads', 'footprint']]);
-  const custom = join(ctx.home, 'custom-beads');
-  await mkdir(custom);
-  const dir = await scan({ ...ctx, env: { PATH: '', BEADS_DIR: custom } }, [beads]);
-  assert.deepEqual(dir.tools[0].evidence.map(e => e.path), [custom]);
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'bd'), '');
-  await chmod(join(bin, 'bd'), 0o755);
-  const installed = await scan({ ...ctx, env: { PATH: bin } }, [beads, generic]);
-  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['beads', 'installed']]);
-}));
+test('fx ignores bare executable and shared files without fx-specific evidence', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    ctx.env.PATH = bin;
+    await mkdir(bin);
+    await writeFile(join(bin, 'fx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    await chmod(join(bin, 'fx'), 0o755);
+    await writeFile(join(ctx.home, '.fxrc.js'), 'globalThis.id = x => x;');
+    await writeFile(join(ctx.cwd, 'AGENTS.md'), '# Agents');
+    await writeFile(join(ctx.cwd, '.mcp.json'), '{}');
+    await mkdir(join(ctx.home, '.agents', 'skills', 'shared'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.agents', 'skills', 'local'), { recursive: true });
+    await writeFile(join(ctx.home, '.agents', 'skills', 'shared', 'SKILL.md'), '# Skill');
+    await writeFile(join(ctx.cwd, '.agents', 'skills', 'local', 'SKILL.md'), '# Skill');
+    const output: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const report = JSON.parse(output[0]);
+    assert.equal(
+      report.tools.some((tool: { id: string }) => tool.id === 'fx'),
+      false,
+    );
+    const ambiguous = report.findings.find(
+      (finding: { code: string; toolId: string }) => finding.code === 'ambiguous-executable' && finding.toolId === 'fx',
+    );
+    assert.equal(ambiguous?.severity, 'info');
+    assert.equal(ambiguous?.path, join(bin, 'fx'));
+  }));
 
-test('GSD Core detected from install manifest and executable, not bare .planning', async () => fixture(async ctx => {
-  await mkdir(join(ctx.cwd, '.planning'), { recursive: true });
-  assert.deepEqual((await scan(ctx, [gsd])).tools, []);
-  await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
-  await writeFile(join(ctx.home, '.config', 'opencode', 'gsd-file-manifest.json'), '{}');
-  const footprint = await scan(ctx, [gsd, generic]);
-  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['gsd-core', 'footprint']]);
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'gsd-tools'), '');
-  await chmod(join(bin, 'gsd-tools'), 0o755);
-  const installed = await scan({ ...ctx, env: { PATH: bin } }, [gsd, generic]);
-  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['gsd-core', 'installed']]);
-}));
+test('fx corroborates executable with fx-specific footprint and suppresses ambiguous finding for fx-agent formula', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    ctx.env.PATH = bin;
+    await mkdir(bin);
+    await writeFile(join(bin, 'fx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    await chmod(join(bin, 'fx'), 0o755);
+    ctx.probe.run = async source =>
+      source === 'homebrew'
+        ? { stdout: JSON.stringify({ formulae: [{ name: 'fx-agent', installed: [{ version: '0.5.0' }] }], casks: [] }) }
+        : { stdout: '', error: 'unavailable' };
+    const pkgOutput: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => pkgOutput.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const pkgReport = JSON.parse(pkgOutput[0]);
+    assert.equal(pkgReport.tools.find((tool: { id: string }) => tool.id === 'fx')?.status, 'installed');
+    assert.equal(
+      pkgReport.findings.some(
+        (finding: { code: string; toolId: string }) => finding.code === 'ambiguous-executable' && finding.toolId === 'fx',
+      ),
+      false,
+    );
 
-test('Copilot CLI, Goose, Amp and Kiro inventory config footprints without claiming shared paths', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.copilot', 'skills', 'review'), { recursive: true });
-  await writeFile(join(ctx.home, '.copilot', 'skills', 'review', 'SKILL.md'), '');
-  await writeFile(join(ctx.home, '.copilot', 'mcp-config.json'), '{}');
-  await mkdir(join(ctx.home, '.config', 'goose', 'recipes'), { recursive: true });
-  await writeFile(join(ctx.home, '.config', 'goose', 'config.yaml'), 'GOOSE_PROVIDER: x');
-  await writeFile(join(ctx.home, '.config', 'goose', 'recipes', 'r.yaml'), '');
-  await mkdir(join(ctx.home, '.config', 'amp', 'plugins'), { recursive: true });
-  await writeFile(join(ctx.home, '.config', 'amp', 'settings.json'), '{}');
-  await writeFile(join(ctx.home, '.config', 'amp', 'plugins', 'p.ts'), '');
-  await mkdir(join(ctx.home, '.config', 'agents', 'skills', 'shared'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.kiro', 'steering'), { recursive: true });
-  await mkdir(join(ctx.cwd, '.kiro', 'settings'), { recursive: true });
-  await writeFile(join(ctx.cwd, '.kiro', 'steering', 'product.md'), '');
-  await writeFile(join(ctx.cwd, '.kiro', 'settings', 'mcp.json'), '{}');
-  const report = await scan(ctx, [copilot, goose, amp, kiro]);
-  assert.deepEqual(report.tools.map(t => [t.id, t.status]),
-    [['amp', 'footprint'], ['copilot-cli', 'footprint'], ['goose', 'footprint'], ['kiro', 'footprint']]);
-  const comps = (id: string) => report.tools.find(t => t.id === id)!.components.map(c => `${c.kind}:${c.name}`);
-  assert.ok(comps('copilot-cli').includes('skill:review'));
-  assert.ok(comps('goose').includes('config:config.yaml') && comps('goose').includes('config:r.yaml'));
-  assert.ok(comps('amp').includes('plugin:p.ts'));
-  assert.equal(comps('amp').some(c => c.includes('shared')), false);
-  assert.ok(comps('kiro').includes('config:product.md'));
-  assert.equal(report.findings.some(f => f.code === 'malformed-config'), false);
-}));
+    ctx.probe.run = async () => ({ stdout: '', error: 'unavailable' });
+    await writeFile(join(ctx.cwd, '.fx.json'), '{}');
+    const footOutput: string[] = [];
+    assert.equal(
+      await run(['--format', 'json'], { context: ctx, stdout: text => footOutput.push(text), stderr() {}, async writeFile() {} }),
+      0,
+    );
+    const footReport = JSON.parse(footOutput[0]);
+    const fx = footReport.tools.find((tool: { id: string }) => tool.id === 'fx');
+    assert.equal(fx?.status, 'installed');
+    assert.ok(fx.evidence.some((source: { kind: string }) => source.kind === 'executable'));
+    assert.equal(
+      footReport.findings.some(
+        (finding: { code: string; toolId: string }) => finding.code === 'ambiguous-executable' && finding.toolId === 'fx',
+      ),
+      false,
+    );
+  }));
 
-test('Ollama and LM Studio detected from data dirs and executables', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.ollama'), { recursive: true });
-  await mkdir(join(ctx.home, '.lmstudio'), { recursive: true });
-  const models = join(ctx.home, 'big-disk');
-  await mkdir(models);
-  const footprint = await scan({ ...ctx, env: { PATH: '', OLLAMA_MODELS: models } }, [ollama, lmstudio, generic]);
-  assert.deepEqual(footprint.tools.map(t => [t.id, t.status]), [['lm-studio', 'footprint'], ['ollama', 'footprint']]);
-  assert.ok(footprint.tools.find(t => t.id === 'ollama')!.evidence.some(e => e.path === models));
-  const bin = join(ctx.home, 'bin');
-  await mkdir(bin);
-  for (const name of ['ollama', 'lms']) { await writeFile(join(bin, name), ''); await chmod(join(bin, name), 0o755); }
-  const installed = await scan({ ...ctx, env: { PATH: bin } }, [ollama, lmstudio, generic]);
-  assert.deepEqual(installed.tools.map(t => [t.id, t.status]), [['lm-studio', 'installed'], ['ollama', 'installed']]);
-}));
+test('ECC detected from install state footprint and npm executable', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.claude', 'ecc'), { recursive: true });
+    await writeFile(join(ctx.home, '.claude', 'ecc', 'install-state.json'), '{}');
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'ecc-install'), '');
+    await chmod(join(bin, 'ecc-install'), 0o755);
+    const footprint = await scan(ctx, [ecc, generic]);
+    assert.deepEqual(
+      footprint.tools.map(t => [t.id, t.status]),
+      [['ecc', 'footprint']],
+    );
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [ecc, generic]);
+    assert.deepEqual(
+      installed.tools.map(t => [t.id, t.status]),
+      [['ecc', 'installed']],
+    );
+  }));
 
-test('skill container directories are descended; empty dot dirs and truly missing manifests behave', async () => fixture(async ctx => {
-  const skills = join(ctx.home, '.claude', 'skills');
-  await mkdir(join(skills, 'synced', 'uuid-1', 'pptx'), { recursive: true });
-  await writeFile(join(skills, 'synced', 'uuid-1', 'pptx', 'SKILL.md'), '');
-  await writeFile(join(skills, 'synced', '.bucket-x'), '');
-  await mkdir(join(skills, '.system', 'imagegen'), { recursive: true });
-  await writeFile(join(skills, '.system', 'imagegen', 'SKILL.md'), '');
-  await mkdir(join(skills, '.empty'), { recursive: true });
-  await mkdir(join(skills, 'broken'), { recursive: true });
-  await mkdir(join(skills, 'plain'), { recursive: true });
-  await writeFile(join(skills, 'plain', 'SKILL.md'), '');
-  const report = await scan(ctx, [claude]);
-  const comps = report.tools[0].components.filter(c => c.kind === 'skill').map(c => `${c.name}:${c.status}`).sort();
-  assert.deepEqual(comps, ['broken:missing', 'imagegen:present', 'plain:present', 'pptx:present']);
-  assert.equal(report.findings.filter(f => f.code === 'missing-reference').length, 1);
-}));
+test('Oh My OpenAgent detected from omo config and npm executable', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'opencode', 'oh-my-opencode.jsonc'), '{}');
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'oh-my-openagent'), '');
+    await chmod(join(bin, 'oh-my-openagent'), 0o755);
+    const footprint = await scan(ctx, [omo, generic]);
+    assert.deepEqual(
+      footprint.tools.map(t => [t.id, t.status]),
+      [['oh-my-openagent', 'footprint']],
+    );
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [omo, generic]);
+    assert.deepEqual(
+      installed.tools.map(t => [t.id, t.status]),
+      [['oh-my-openagent', 'installed']],
+    );
+  }));
 
-test('symlinked skills are surfaced without being followed: linked, broken, outside roots, chained', async () => fixture(async ctx => {
-  const shared = join(ctx.home, '.agents', 'skills');
-  await mkdir(join(shared, 'real'), { recursive: true });
-  await writeFile(join(shared, 'real', 'SKILL.md'), '');
-  await mkdir(join(shared, 'nomanifest'), { recursive: true });
-  const outside = join(ctx.home, 'elsewhere', 'secret-skill');
-  await mkdir(outside, { recursive: true });
-  await writeFile(join(outside, 'SKILL.md'), '');
-  const skills = join(ctx.home, '.claude', 'skills');
-  await mkdir(skills, { recursive: true });
-  await mkdir(join(skills, 'own'));
-  await writeFile(join(skills, 'own', 'SKILL.md'), '');
-  await symlink('../../.agents/skills/real', join(skills, 'real'));            // relative, valid
-  await symlink(join(shared, 'real'), join(skills, 'abs-real'));              // absolute, valid
-  await symlink('../../.agents/skills/nope', join(skills, 'broken'));         // dangling
-  await symlink('../../.agents/skills/nomanifest', join(skills, 'nomani'));   // dir without SKILL.md
-  await symlink(outside, join(skills, 'escape'));                             // outside known roots
-  await symlink(join(skills, 'real'), join(shared, 'chain'));                 // target is itself a link
-  await symlink('../../.agents/skills/chain', join(skills, 'chained'));
-  await symlink('../../.agents/skills/real', join(skills, '.hidden'));        // dot-named: ignored
-  const report = await scan(ctx, [claude]);
-  const skill = (name: string) => report.tools[0].components.find(c => c.kind === 'skill' && c.name === name);
-  assert.equal(skill('own')?.linkTarget, undefined);
-  assert.deepEqual([skill('real')?.status, skill('real')?.linkTarget], ['present', join(shared, 'real')]);
-  assert.equal(skill('abs-real')?.status, 'present');
-  assert.equal(skill('broken')?.status, 'missing');
-  assert.equal(skill('nomani')?.status, 'missing');
-  assert.equal(skill('escape')?.status, 'unverified');
-  assert.equal(skill('chained')?.status, 'unverified');
-  assert.equal(skill('.hidden'), undefined);
-  assert.ok(report.findings.some(f => f.code === 'skill-link-outside-roots' && f.path === join(skills, 'escape')));
-  assert.equal(report.findings.filter(f => f.code === 'missing-reference').length, 2);
-  const text = renderTerminal(report, false, true);
-  assert.match(text, /- Claude Code \(7, 6 linked\)/);
-  assert.match(text, /abs-real \(linked\), broken \(broken link\), chained \(unverified link\), escape \(unverified link\), nomani \(broken link\), own, real \(linked\)/);
-  assert.match(text, /Total: 7 skill entries, 6 unique/);
-}));
+test('OpenCode lists V1 tuple, V2 object plugins and both plugin directories', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.config', 'opencode', 'plugin'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.opencode', 'plugins'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'opencode', 'plugin', 'old.ts'), '');
+    await writeFile(join(ctx.cwd, '.opencode', 'plugins', 'new.ts'), '');
+    await writeFile(
+      join(ctx.home, '.config', 'opencode', 'opencode.json'),
+      JSON.stringify({
+        plugin: ['a-plugin', ['b-plugin', { x: 1 }]],
+        plugins: [{ package: '@c/plugin', options: { secret: 'CANARY' } }],
+      }),
+    );
+    const report = await scan(ctx, [opencode]);
+    const names = report.tools[0].components
+      .filter(c => c.kind === 'plugin')
+      .map(c => c.name)
+      .sort();
+    assert.deepEqual(names, ['@c/plugin', 'a-plugin', 'b-plugin', 'new.ts', 'old.ts']);
+    assert.equal(JSON.stringify(report).includes('CANARY'), false);
+    assert.match(renderTerminal(report), /Plugins: @c\/plugin, a-plugin, b-plugin, new\.ts, old\.ts/);
+  }));
 
-test('ReadonlyFs.links lists symlink names and raw targets only, never through a symlinked directory', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, 'dir'));
-  await writeFile(join(ctx.home, 'dir', 'file'), '');
-  await symlink('file', join(ctx.home, 'dir', 'link'));
-  await symlink('dir', join(ctx.home, 'dirlink'));
-  assert.deepEqual((await ctx.fs.links(join(ctx.home, 'dir'))).value, [{ name: 'link', target: 'file' }]);
-  assert.deepEqual(await ctx.fs.links(join(ctx.home, 'dirlink')), {});
-  assert.deepEqual(await ctx.fs.links(join(ctx.home, 'missing')), {});
-}));
+test('review fixes: URL plugin names, Gemini extension files, dot skill dirs, bare .omo', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+    await writeFile(
+      join(ctx.home, '.config', 'opencode', 'opencode.json'),
+      JSON.stringify({
+        plugin: ['superpowers@git+https://CANARY@example.invalid/x.git', 'git+https://CANARY@example.invalid/repo'],
+      }),
+    );
+    await mkdir(join(ctx.home, '.gemini', 'extensions', 'real'), { recursive: true });
+    await writeFile(join(ctx.home, '.gemini', 'extensions', 'extension-enablement.json'), '{}');
+    await mkdir(join(ctx.home, '.codex', 'skills', '.system'), { recursive: true });
+    await mkdir(join(ctx.home, '.omo'), { recursive: true });
+    const report = await scan(ctx, [opencode, gemini, codex, omo]);
+    const plugins = (id: string) =>
+      report.tools
+        .find(t => t.id === id)!
+        .components.filter(c => c.kind === 'plugin')
+        .map(c => c.name)
+        .sort();
+    assert.deepEqual(plugins('opencode'), ['[unverified plugin]', 'superpowers']);
+    assert.deepEqual(plugins('gemini-cli'), ['real']);
+    assert.equal(JSON.stringify(report).includes('CANARY'), false);
+    assert.equal(
+      report.findings.some(f => f.path?.includes('.system')),
+      false,
+    );
+    assert.equal(
+      report.tools.some(t => t.id === 'oh-my-openagent'),
+      false,
+    );
+  }));
 
-test('shared skill roots (~/.agents, ~/.config/agents, project .agents) are reported as inferred unattributed resources', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.agents', 'skills', 'afk'), { recursive: true });
-  await writeFile(join(ctx.home, '.agents', 'skills', 'afk', 'SKILL.md'), '');
-  await mkdir(join(ctx.home, '.config', 'agents', 'skills', 'cfg'), { recursive: true });
-  await writeFile(join(ctx.home, '.config', 'agents', 'skills', 'cfg', 'SKILL.md'), '');
-  await mkdir(join(ctx.cwd, '.agents', 'skills', 'proj'), { recursive: true });
-  await writeFile(join(ctx.cwd, '.agents', 'skills', 'proj', 'SKILL.md'), '');
-  await mkdir(join(ctx.home, '.claude', 'skills'), { recursive: true });
-  await symlink('../../.agents/skills/afk', join(ctx.home, '.claude', 'skills', 'afk'));
-  const report = await scan(ctx, [claude, generic]);
-  const shared = report.tools.find(t => t.id === 'generic')!;
-  assert.equal(shared.status, 'footprint');
-  assert.ok(shared.evidence.every(e => e.confidence === 'inferred'));
-  assert.deepEqual(shared.components.map(c => `${c.source.scope}:${c.name}:${c.status}`).sort(),
-    ['project:proj:present', 'user:afk:present', 'user:cfg:present']);
-  const text = renderTerminal(report, false, true);
-  assert.match(text, /Total: 4 skill entries, 3 unique/); // claude link + 3 shared; the linked skill counts once
-  assert.equal(report.findings.length, 0);
-}));
+test('9Router detected from ~/.9router and npm executable', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.9router'), { recursive: true });
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, '9router'), '');
+    await chmod(join(bin, '9router'), 0o755);
+    const footprint = await scan(ctx, [router9, generic]);
+    assert.deepEqual(
+      footprint.tools.map(t => [t.id, t.status]),
+      [['9router', 'footprint']],
+    );
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [router9, generic]);
+    assert.deepEqual(
+      installed.tools.map(t => [t.id, t.status]),
+      [['9router', 'installed']],
+    );
+  }));
 
-test('footprint basis says what the footprint rests on', async () => fixture(async ctx => {
-  await mkdir(join(ctx.home, '.claude', 'ecc'), { recursive: true });
-  await writeFile(join(ctx.home, '.claude', 'ecc', 'install-state.json'), '{}');
-  await mkdir(join(ctx.home, '.codeium', 'windsurf', 'memories'), { recursive: true });
-  await writeFile(join(ctx.home, '.codeium', 'windsurf', 'memories', 'global_rules.md'), 'x');
-  const report = await scan(ctx, [ecc, windsurf, generic]);
-  assert.deepEqual(report.tools.find(t => t.id === 'ecc')?.basis, ['config']);
-  assert.deepEqual(report.tools.find(t => t.id === 'windsurf')?.basis, ['instructions']);
-}));
+test('Headroom detected from ~/.headroom and headroom executable', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.headroom'), { recursive: true });
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'headroom'), '');
+    await chmod(join(bin, 'headroom'), 0o755);
+    const footprint = await scan(ctx, [headroom, generic]);
+    assert.deepEqual(
+      footprint.tools.map(t => [t.id, t.status]),
+      [['headroom', 'footprint']],
+    );
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [headroom, generic]);
+    assert.deepEqual(
+      installed.tools.map(t => [t.id, t.status]),
+      [['headroom', 'installed']],
+    );
+  }));
+
+test('Headroom Desktop detected from app data dir, XDG override, and its executable', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.local', 'share', 'Headroom'), { recursive: true });
+    const footprint = await scan(ctx, [headroomDesktop, generic]);
+    assert.deepEqual(
+      footprint.tools.map(t => [t.id, t.status]),
+      [['headroom-desktop', 'footprint']],
+    );
+    const xdg = join(ctx.home, 'xdg');
+    await mkdir(join(xdg, 'Headroom'), { recursive: true });
+    const custom = await scan({ ...ctx, env: { PATH: '', XDG_DATA_HOME: xdg } }, [headroomDesktop]);
+    assert.deepEqual(
+      custom.tools[0].evidence.map(e => e.path),
+      [join(xdg, 'Headroom')],
+    );
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'headroom-desktop'), '');
+    await chmod(join(bin, 'headroom-desktop'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [headroomDesktop, generic]);
+    assert.deepEqual(
+      installed.tools.map(t => [t.id, t.status]),
+      [['headroom-desktop', 'installed']],
+    );
+  }));
+
+test('Archon detected from ARCHON_HOME, project .archon and executable', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.archon'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.archon', 'workflows'), { recursive: true });
+    const footprint = await scan(ctx, [archon, generic]);
+    assert.deepEqual(
+      footprint.tools.map(t => [t.id, t.status]),
+      [['archon', 'footprint']],
+    );
+    assert.equal(footprint.tools[0].evidence.length, 2);
+    const custom = join(ctx.home, 'custom');
+    await mkdir(custom);
+    const home = await scan({ ...ctx, env: { PATH: '', ARCHON_HOME: custom } }, [archon]);
+    assert.ok(home.tools[0].evidence.some(e => e.path === custom));
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'archon'), '');
+    await chmod(join(bin, 'archon'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [archon, generic]);
+    assert.deepEqual(
+      installed.tools.map(t => [t.id, t.status]),
+      [['archon', 'installed']],
+    );
+  }));
+
+test('Beads detected from project .beads, BEADS_DIR and bd executable', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.beads'), { recursive: true });
+    const footprint = await scan(ctx, [beads, generic]);
+    assert.deepEqual(
+      footprint.tools.map(t => [t.id, t.status]),
+      [['beads', 'footprint']],
+    );
+    const custom = join(ctx.home, 'custom-beads');
+    await mkdir(custom);
+    const dir = await scan({ ...ctx, env: { PATH: '', BEADS_DIR: custom } }, [beads]);
+    assert.deepEqual(
+      dir.tools[0].evidence.map(e => e.path),
+      [custom],
+    );
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'bd'), '');
+    await chmod(join(bin, 'bd'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [beads, generic]);
+    assert.deepEqual(
+      installed.tools.map(t => [t.id, t.status]),
+      [['beads', 'installed']],
+    );
+  }));
+
+test('GSD Core detected from install manifest and executable, not bare .planning', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.planning'), { recursive: true });
+    assert.deepEqual((await scan(ctx, [gsd])).tools, []);
+    await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'opencode', 'gsd-file-manifest.json'), '{}');
+    const footprint = await scan(ctx, [gsd, generic]);
+    assert.deepEqual(
+      footprint.tools.map(t => [t.id, t.status]),
+      [['gsd-core', 'footprint']],
+    );
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'gsd-tools'), '');
+    await chmod(join(bin, 'gsd-tools'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [gsd, generic]);
+    assert.deepEqual(
+      installed.tools.map(t => [t.id, t.status]),
+      [['gsd-core', 'installed']],
+    );
+  }));
+
+test('Copilot CLI, Goose, Amp and Kiro inventory config footprints without claiming shared paths', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.copilot', 'skills', 'review'), { recursive: true });
+    await writeFile(join(ctx.home, '.copilot', 'skills', 'review', 'SKILL.md'), '');
+    await writeFile(join(ctx.home, '.copilot', 'mcp-config.json'), '{}');
+    await mkdir(join(ctx.home, '.config', 'goose', 'recipes'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'goose', 'config.yaml'), 'GOOSE_PROVIDER: x');
+    await writeFile(join(ctx.home, '.config', 'goose', 'recipes', 'r.yaml'), '');
+    await mkdir(join(ctx.home, '.config', 'amp', 'plugins'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'amp', 'settings.json'), '{}');
+    await writeFile(join(ctx.home, '.config', 'amp', 'plugins', 'p.ts'), '');
+    await mkdir(join(ctx.home, '.config', 'agents', 'skills', 'shared'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.kiro', 'steering'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.kiro', 'settings'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.kiro', 'steering', 'product.md'), '');
+    await writeFile(join(ctx.cwd, '.kiro', 'settings', 'mcp.json'), '{}');
+    const report = await scan(ctx, [copilot, goose, amp, kiro]);
+    assert.deepEqual(
+      report.tools.map(t => [t.id, t.status]),
+      [
+        ['amp', 'footprint'],
+        ['copilot-cli', 'footprint'],
+        ['goose', 'footprint'],
+        ['kiro', 'footprint'],
+      ],
+    );
+    const comps = (id: string) => report.tools.find(t => t.id === id)!.components.map(c => `${c.kind}:${c.name}`);
+    assert.ok(comps('copilot-cli').includes('skill:review'));
+    assert.ok(comps('goose').includes('config:config.yaml') && comps('goose').includes('config:r.yaml'));
+    assert.ok(comps('amp').includes('plugin:p.ts'));
+    assert.equal(
+      comps('amp').some(c => c.includes('shared')),
+      false,
+    );
+    assert.ok(comps('kiro').includes('config:product.md'));
+    assert.equal(
+      report.findings.some(f => f.code === 'malformed-config'),
+      false,
+    );
+  }));
+
+test('Ollama and LM Studio detected from data dirs and executables', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.ollama'), { recursive: true });
+    await mkdir(join(ctx.home, '.lmstudio'), { recursive: true });
+    const models = join(ctx.home, 'big-disk');
+    await mkdir(models);
+    const footprint = await scan({ ...ctx, env: { PATH: '', OLLAMA_MODELS: models } }, [ollama, lmstudio, generic]);
+    assert.deepEqual(
+      footprint.tools.map(t => [t.id, t.status]),
+      [
+        ['lm-studio', 'footprint'],
+        ['ollama', 'footprint'],
+      ],
+    );
+    assert.ok(footprint.tools.find(t => t.id === 'ollama')!.evidence.some(e => e.path === models));
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    for (const name of ['ollama', 'lms']) {
+      await writeFile(join(bin, name), '');
+      await chmod(join(bin, name), 0o755);
+    }
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [ollama, lmstudio, generic]);
+    assert.deepEqual(
+      installed.tools.map(t => [t.id, t.status]),
+      [
+        ['lm-studio', 'installed'],
+        ['ollama', 'installed'],
+      ],
+    );
+  }));
+
+test('skill container directories are descended; empty dot dirs and truly missing manifests behave', async () =>
+  fixture(async ctx => {
+    const skills = join(ctx.home, '.claude', 'skills');
+    await mkdir(join(skills, 'synced', 'uuid-1', 'pptx'), { recursive: true });
+    await writeFile(join(skills, 'synced', 'uuid-1', 'pptx', 'SKILL.md'), '');
+    await writeFile(join(skills, 'synced', '.bucket-x'), '');
+    await mkdir(join(skills, '.system', 'imagegen'), { recursive: true });
+    await writeFile(join(skills, '.system', 'imagegen', 'SKILL.md'), '');
+    await mkdir(join(skills, '.empty'), { recursive: true });
+    await mkdir(join(skills, 'broken'), { recursive: true });
+    await mkdir(join(skills, 'plain'), { recursive: true });
+    await writeFile(join(skills, 'plain', 'SKILL.md'), '');
+    const report = await scan(ctx, [claude]);
+    const comps = report.tools[0].components
+      .filter(c => c.kind === 'skill')
+      .map(c => `${c.name}:${c.status}`)
+      .sort();
+    assert.deepEqual(comps, ['broken:missing', 'imagegen:present', 'plain:present', 'pptx:present']);
+    assert.equal(report.findings.filter(f => f.code === 'missing-reference').length, 1);
+  }));
+
+test('symlinked skills are surfaced without being followed: linked, broken, outside roots, chained', async () =>
+  fixture(async ctx => {
+    const shared = join(ctx.home, '.agents', 'skills');
+    await mkdir(join(shared, 'real'), { recursive: true });
+    await writeFile(join(shared, 'real', 'SKILL.md'), '');
+    await mkdir(join(shared, 'nomanifest'), { recursive: true });
+    const outside = join(ctx.home, 'elsewhere', 'secret-skill');
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(outside, 'SKILL.md'), '');
+    const skills = join(ctx.home, '.claude', 'skills');
+    await mkdir(skills, { recursive: true });
+    await mkdir(join(skills, 'own'));
+    await writeFile(join(skills, 'own', 'SKILL.md'), '');
+    await symlink('../../.agents/skills/real', join(skills, 'real')); // relative, valid
+    await symlink(join(shared, 'real'), join(skills, 'abs-real')); // absolute, valid
+    await symlink('../../.agents/skills/nope', join(skills, 'broken')); // dangling
+    await symlink('../../.agents/skills/nomanifest', join(skills, 'nomani')); // dir without SKILL.md
+    await symlink(outside, join(skills, 'escape')); // outside known roots
+    await symlink(join(skills, 'real'), join(shared, 'chain')); // target is itself a link
+    await symlink('../../.agents/skills/chain', join(skills, 'chained'));
+    await symlink('../../.agents/skills/real', join(skills, '.hidden')); // dot-named: ignored
+    const report = await scan(ctx, [claude]);
+    const skill = (name: string) => report.tools[0].components.find(c => c.kind === 'skill' && c.name === name);
+    assert.equal(skill('own')?.linkTarget, undefined);
+    assert.deepEqual([skill('real')?.status, skill('real')?.linkTarget], ['present', join(shared, 'real')]);
+    assert.equal(skill('abs-real')?.status, 'present');
+    assert.equal(skill('broken')?.status, 'missing');
+    assert.equal(skill('nomani')?.status, 'missing');
+    assert.equal(skill('escape')?.status, 'unverified');
+    assert.equal(skill('chained')?.status, 'unverified');
+    assert.equal(skill('.hidden'), undefined);
+    assert.ok(report.findings.some(f => f.code === 'skill-link-outside-roots' && f.path === join(skills, 'escape')));
+    assert.equal(report.findings.filter(f => f.code === 'missing-reference').length, 2);
+    const text = renderTerminal(report, false, true);
+    assert.match(text, /- Claude Code \(7, 6 linked\)/);
+    assert.match(
+      text,
+      /abs-real \(linked\), broken \(broken link\), chained \(unverified link\), escape \(unverified link\), nomani \(broken link\), own, real \(linked\)/,
+    );
+    assert.match(text, /Total: 7 skill entries, 6 unique/);
+  }));
+
+test('ReadonlyFs.links lists symlink names and raw targets only, never through a symlinked directory', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, 'dir'));
+    await writeFile(join(ctx.home, 'dir', 'file'), '');
+    await symlink('file', join(ctx.home, 'dir', 'link'));
+    await symlink('dir', join(ctx.home, 'dirlink'));
+    assert.deepEqual((await ctx.fs.links(join(ctx.home, 'dir'))).value, [{ name: 'link', target: 'file' }]);
+    assert.deepEqual(await ctx.fs.links(join(ctx.home, 'dirlink')), {});
+    assert.deepEqual(await ctx.fs.links(join(ctx.home, 'missing')), {});
+  }));
+
+test('shared skill roots (~/.agents, ~/.config/agents, project .agents) are reported as inferred unattributed resources', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.agents', 'skills', 'afk'), { recursive: true });
+    await writeFile(join(ctx.home, '.agents', 'skills', 'afk', 'SKILL.md'), '');
+    await mkdir(join(ctx.home, '.config', 'agents', 'skills', 'cfg'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'agents', 'skills', 'cfg', 'SKILL.md'), '');
+    await mkdir(join(ctx.cwd, '.agents', 'skills', 'proj'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.agents', 'skills', 'proj', 'SKILL.md'), '');
+    await mkdir(join(ctx.home, '.claude', 'skills'), { recursive: true });
+    await symlink('../../.agents/skills/afk', join(ctx.home, '.claude', 'skills', 'afk'));
+    const report = await scan(ctx, [claude, generic]);
+    const shared = report.tools.find(t => t.id === 'generic')!;
+    assert.equal(shared.status, 'footprint');
+    assert.ok(shared.evidence.every(e => e.confidence === 'inferred'));
+    assert.deepEqual(shared.components.map(c => `${c.source.scope}:${c.name}:${c.status}`).sort(), [
+      'project:proj:present',
+      'user:afk:present',
+      'user:cfg:present',
+    ]);
+    const text = renderTerminal(report, false, true);
+    assert.match(text, /Total: 4 skill entries, 3 unique/); // claude link + 3 shared; the linked skill counts once
+    assert.equal(report.findings.length, 0);
+  }));
+
+test('footprint basis says what the footprint rests on', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.claude', 'ecc'), { recursive: true });
+    await writeFile(join(ctx.home, '.claude', 'ecc', 'install-state.json'), '{}');
+    await mkdir(join(ctx.home, '.codeium', 'windsurf', 'memories'), { recursive: true });
+    await writeFile(join(ctx.home, '.codeium', 'windsurf', 'memories', 'global_rules.md'), 'x');
+    const report = await scan(ctx, [ecc, windsurf, generic]);
+    assert.deepEqual(report.tools.find(t => t.id === 'ecc')?.basis, ['config']);
+    assert.deepEqual(report.tools.find(t => t.id === 'windsurf')?.basis, ['instructions']);
+  }));

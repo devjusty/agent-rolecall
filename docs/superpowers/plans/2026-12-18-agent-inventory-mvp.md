@@ -58,6 +58,7 @@
 **Files:** Create package/build files, `src/model.ts`, `src/scan.ts`, `test/core.test.ts`, initial README.
 
 **Interfaces:**
+
 - `ScanContext = { home: string; cwd: string; platform: NodeJS.Platform; env: NodeJS.ProcessEnv; fs: ReadonlyFs; probe: MetadataProbe }`
 - `Evidence = { path: string; detector: string; confidence: 'confirmed' | 'inferred'; scope: 'user' | 'project' | 'system'; kind: 'executable' | 'extension' | 'config' | 'directory' | 'package' }`
 - `Component = { kind: 'skill' | 'hook' | 'plugin' | 'cli' | 'config'; name: string; source: Evidence; referencedPath?: string; status?: 'present' | 'missing' | 'unverified' }`

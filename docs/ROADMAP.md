@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Planned
+
 - [ ] Add Volta and mise as managed Node package sources (`src/sources/managed.ts`), and decide how to handle corepack.
 - [ ] Add language server detection (e.g. typescript-language-server, gopls, rust-analyzer, pyright): decide the tool category and how they appear in the report, add catalog entries and detection (filesystem and trusted-dir only, no exec of home-directory binaries), tests, and a README row.
 - [ ] Make CLI usage more interactive (needs design first): keep the default non-interactive path unchanged for scripts and pipes, and add an opt-in layer (TTY or `--interactive`), e.g. a guided menu for format/output/audit, a browse view for per-tool evidence and findings, and scan progress on stderr. Decide scope and whether to add a dependency (`readline` + ANSI vs a prompt/TUI library).
@@ -62,10 +63,13 @@
 - [ ] Remaining fallow health deductions (score 98): coupling (-0.9) and unit size (-0.8). Deferred on purpose: fallow rates splitting `src/adapters/shared.ts` (27 dependents) as high effort, and `src/cli.ts` plus `src/catalog.ts` change together (79% of commits) because every new tool registers in both; consider a single registry module that derives both lists. Remaining complexity targets: `scanChildren` (`src/adapters/skills.ts`), `addSkill` (`src/render/terminal.ts`), `packages` (`src/sources/shared.ts`), `findOnPath` (`src/fs.ts`), `scan` (`src/scan.ts`), `audit` (`src/audit.ts`).
 
 ## Potential (not planned)
+
 - [ ] Agent health checks: run `opencode doctor`, `claude doctor`, `codex doctor` and similar commands and report the results alongside each tool's inventory entry. Open concerns: this conflicts with the current safety model (no execution of discovered or home-directory binaries, probe limited to trusted dirs with offline flags and a 5s timeout), so it would need an explicit opt-in flag and its own hardened exec path; doctor output may contain URLs, tokens, or paths and must pass `sanitizeReport`; some doctors make network calls or can modify state; not every agent has a doctor command.
 
 ## Not covered (recent detection additions)
+
 Known gaps in the ECC, Oh My OpenAgent, 9Router, Headroom, Headroom Desktop, Archon, Beads and OpenCode-plugin work. Each is detected by catalog package/executable plus a footprint directory only; none was verified against a real install except where noted.
+
 - **All footprint-only tools** (`footprintAdapter()` in `src/adapters/shared.ts`): evidence is path existence only. No version, no components, no capabilities, no config parsing. Custom data roots (`DATA_DIR`, `HEADROOM_WORKSPACE_DIR`) are not followed.
 - **No pip/pipx, curl-installer or Windows detection:** Python- and script-installed tools (Headroom, Archon curl install, Beads install script) are found only via `PATH` or footprint. Windows paths are not checked for any of them.
 - **ECC:** Claude-only footprint; other harness install-state files (Grok, Qwen, Codex, Antigravity) not checked; bare `ecc` executable skipped on purpose; plugin-only (`ecc@ecc`) installs appear only as a Claude plugin component.
@@ -81,6 +85,7 @@ Known gaps in the ECC, Oh My OpenAgent, 9Router, Headroom, Headroom Desktop, Arc
 - **Ollama / LM Studio:** reported only as developer tools with path/package evidence; no version, no list of installed models or running server (`127.0.0.1:11434` / `1234` are deliberately not probed); Windows paths, Linux AppImage/dpkg installs and the Ollama systemd service are not checked; Ollama's `~/.ollama` can exist from the desktop app alone; `OLLAMA_MODELS` pointing at a non-absolute path is ignored. Whether local runtimes belong in this inventory at all (vs. a separate category) is undecided.
 
 ## Deferred minors (from the managed Node sources review)
+
 - [ ] `MAX_VERSIONS` (64) is applied to a lexicographically sorted list, so `v9.x` sorts after `v22.x` and newer Node versions can be cut for users with more than 64 installed versions. Add a test for the cap and sort numerically.
 - [ ] Each Node version is probed once per catalog package name; list `lib/node_modules` once per version instead.
 - [ ] Missing tests: darwin roots, multiple fnm roots, symlinked roots/entries being skipped, and `MAX_VERSIONS`.
@@ -88,6 +93,7 @@ Known gaps in the ECC, Oh My OpenAgent, 9Router, Headroom, Headroom Desktop, Arc
 - [ ] When the same package is installed at different versions across Node versions, the merged tool reports no version. Consider surfacing a "multiple versions" note instead.
 
 ## Done
+
 - [x] Health score 96 to 98: split the 203-line `agentAdapter().scan` into `scanConfig`/`scanDirectory` plus `config-parsers.ts`, `skills.ts` and `sink.ts` (JSON report byte-identical before and after on the dev machine). Remaining health targets (fallow health): `scanDirectory`, `agentAdapter().scan`, `findSkills`, `run` in `src/cli.ts`, `packages` in `src/sources/shared.ts`, `findOnPath`, `skillSection`, `scan` in `src/scan.ts`, `audit`.
 - [x] Shared user-level skill roots: `~/.agents/skills` and `~/.config/agents/skills` (plus project `.agents/skills`) are reported by `src/adapters/generic.ts` as an inferred "Unattributed agent resources" entry using the shared skill scan (containers and links), so their skills show in `--skills`/JSON/Markdown/HTML and in the unique total.
 - [x] Symlink-aware skill surfacing: `ReadonlyFs.links()` (`src/fs.ts`) reads symlink names and raw targets without following them; `src/adapters/shared.ts` lists linked skills with a `linkTarget`, resolving targets textually inside known skill roots and reporting dangling links (missing), out-of-root links (`skill-link-outside-roots`) and chained links (unverified); `--skills` marks linked/broken skills, shows per-tool linked counts and a unique total. On the dev machine Claude Code went from 22 to 85 skills (63 linked).

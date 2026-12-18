@@ -5,12 +5,12 @@ import { agentAdapter } from './shared.js';
 export const fxAdapter: Adapter = {
   id: 'fx',
   async scan(context) {
-    const profile = context.env.FX_HOME && isAbsolute(context.env.FX_HOME)
-      ? context.env.FX_HOME : join(context.home, '.fx');
+    const profile = context.env.FX_HOME && isAbsolute(context.env.FX_HOME) ? context.env.FX_HOME : join(context.home, '.fx');
     const projectSkills = join(context.cwd, '.fx', 'skills');
     const defaultProfileSkills = join(context.home, '.fx', 'skills');
-    const includeProjectSkills = !(resolve(profile) !== resolve(join(context.home, '.fx')) &&
-      resolve(projectSkills) === resolve(defaultProfileSkills));
+    const includeProjectSkills = !(
+      resolve(profile) !== resolve(join(context.home, '.fx')) && resolve(projectSkills) === resolve(defaultProfileSkills)
+    );
 
     // Only fx-specific artifacts establish fx presence; shared conventions and the
     // bare `fx` binary (which collides with antonmedv/fx JSON viewer) only corroborate it.
@@ -20,9 +20,7 @@ export const fxAdapter: Adapter = {
         { path: join(profile, 'mcp.json'), scope: 'user' },
         { path: join(context.cwd, '.fx.json'), scope: 'project' },
       ],
-      plain: [
-        { path: join(profile, 'AGENTS.md'), scope: 'user' },
-      ],
+      plain: [{ path: join(profile, 'AGENTS.md'), scope: 'user' }],
       skills: [
         { path: join(profile, 'skills'), scope: 'user' },
         ...(includeProjectSkills ? [{ path: projectSkills, scope: 'project' as const }] : []),
@@ -31,13 +29,16 @@ export const fxAdapter: Adapter = {
 
     if (!primary.tools.length) {
       const fxBins = await context.fs.findOnPath('fx', context);
-      const findings: Finding[] = [...primary.findings, ...fxBins.map(path => ({
-        code: 'ambiguous-executable',
-        severity: 'info' as const,
-        message: 'Executable fx found without fx agent configuration; could be antonmedv/fx JSON viewer',
-        toolId: 'fx',
-        path,
-      }))];
+      const findings: Finding[] = [
+        ...primary.findings,
+        ...fxBins.map(path => ({
+          code: 'ambiguous-executable',
+          severity: 'info' as const,
+          message: 'Executable fx found without fx agent configuration; could be antonmedv/fx JSON viewer',
+          toolId: 'fx',
+          path,
+        })),
+      ];
       return { tools: [], findings };
     }
 

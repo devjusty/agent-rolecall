@@ -6,20 +6,20 @@
 
 ## GitLab CI Variables
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `FALLOW_COMMAND` | `dead-code` | Command to run (`dead-code`, `dupes`, `health`, or default combined) |
-| `FALLOW_FAIL_ON_ISSUES` | `true` | Exit 1 if issues found. Dead-code findings count only when their rule is `error`. An audit with no changed file prints a warning. |
-| `FALLOW_CHANGED_SINCE` | auto | Git ref for incremental analysis. Auto-detected in MR pipelines (`origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME`) |
-| `FALLOW_COMMENT` | `false` | Post a summary comment on the MR with findings |
-| `FALLOW_REVIEW` | `false` | Post inline code review comments on MR diff lines where issues were found |
-| `FALLOW_REVIEW_GUIDANCE` | `false` | Add collapsed "What to do" guidance blocks to inline review comments |
-| `FALLOW_SUMMARY_SCOPE` | `all` | Sticky summary scope: `all` keeps project-level findings outside the diff; `diff` applies the diff filter to those findings too |
-| `FALLOW_PR_COMMENT_LAYOUT` | `default` | Sticky summary layout: `default`, `compact`, `gate-only`, or `details` |
-| `FALLOW_SCORE` | `false` | Compute health score (0-100 with letter grade) in combined mode. Enables the health delta header in MR comments |
-| `FALLOW_TREND` | `false` | Compare current health metrics against saved snapshot. Implies `FALLOW_SCORE`. Shows per-metric deltas |
-| `FALLOW_EXTRA_ARGS` | - | Additional CLI flags passed through to fallow |
-| `GITLAB_TOKEN` | - | Project access token with `api` scope (required for `FALLOW_COMMENT` and `FALLOW_REVIEW`). Alternatively, enable job token API access |
+| Variable                   | Default     | Description                                                                                                                           |
+| -------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `FALLOW_COMMAND`           | `dead-code` | Command to run (`dead-code`, `dupes`, `health`, or default combined)                                                                  |
+| `FALLOW_FAIL_ON_ISSUES`    | `true`      | Exit 1 if issues found. Dead-code findings count only when their rule is `error`. An audit with no changed file prints a warning.     |
+| `FALLOW_CHANGED_SINCE`     | auto        | Git ref for incremental analysis. Auto-detected in MR pipelines (`origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME`)                       |
+| `FALLOW_COMMENT`           | `false`     | Post a summary comment on the MR with findings                                                                                        |
+| `FALLOW_REVIEW`            | `false`     | Post inline code review comments on MR diff lines where issues were found                                                             |
+| `FALLOW_REVIEW_GUIDANCE`   | `false`     | Add collapsed "What to do" guidance blocks to inline review comments                                                                  |
+| `FALLOW_SUMMARY_SCOPE`     | `all`       | Sticky summary scope: `all` keeps project-level findings outside the diff; `diff` applies the diff filter to those findings too       |
+| `FALLOW_PR_COMMENT_LAYOUT` | `default`   | Sticky summary layout: `default`, `compact`, `gate-only`, or `details`                                                                |
+| `FALLOW_SCORE`             | `false`     | Compute health score (0-100 with letter grade) in combined mode. Enables the health delta header in MR comments                       |
+| `FALLOW_TREND`             | `false`     | Compare current health metrics against saved snapshot. Implies `FALLOW_SCORE`. Shows per-metric deltas                                |
+| `FALLOW_EXTRA_ARGS`        | -           | Additional CLI flags passed through to fallow                                                                                         |
+| `GITLAB_TOKEN`             | -           | Project access token with `api` scope (required for `FALLOW_COMMENT` and `FALLOW_REVIEW`). Alternatively, enable job token API access |
 
 **Package manager detection**: The GitLab template auto-detects the project's package manager (npm, pnpm, or yarn) from lockfiles. MR comments and review comments show the correct install/run commands for the detected manager (e.g., `pnpm add -D` vs `npm install --save-dev`).
 
