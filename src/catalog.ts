@@ -12,6 +12,7 @@ export type CatalogEntry = {
 export const catalog: CatalogEntry[] = [
   { id: 'herdr', name: 'Herdr', category: 'developer-tool', packages: { 'homebrew-formula': ['herdr'] }, executables: ['herdr'] },
   { id: 'agent-browser', name: 'Agent Browser', category: 'developer-tool', packages: { 'homebrew-formula': ['agent-browser'], npm: ['agent-browser'], pnpm: ['agent-browser'] }, executables: ['agent-browser'] },
+  { id: 'oh-my-openagent', name: 'Oh My OpenAgent', category: 'developer-tool', packages: { npm: ['oh-my-openagent', 'oh-my-opencode'], pnpm: ['oh-my-openagent', 'oh-my-opencode'] }, executables: ['oh-my-openagent', 'oh-my-opencode'] },
   { id: 'ecc', name: 'ECC', category: 'developer-tool', packages: { npm: ['ecc-universal'], pnpm: ['ecc-universal'] }, executables: ['ecc-install', 'ecc-universal'] },
   { id: 'claude-code', name: 'Claude Code', category: 'agent', packages: { npm: ['@anthropic-ai/claude-code'], pnpm: ['@anthropic-ai/claude-code'] }, executables: ['claude'] },
   { id: 'opencode', name: 'OpenCode', category: 'agent', packages: { npm: ['opencode-ai'], pnpm: ['opencode-ai'], 'homebrew-formula': ['opencode'] }, executables: ['opencode'] },
