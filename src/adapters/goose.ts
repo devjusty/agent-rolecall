@@ -1,0 +1,15 @@
+import { join } from 'node:path';
+import { agentAdapter } from './shared.js';
+
+// Goose (config.yaml is YAML, so it is existence-only via `plain`). No `executable`: bare `goose` is
+// also the pressly/goose database-migration tool; the Homebrew formula `block-goose-cli` is unambiguous.
+export const adapter = agentAdapter('goose', 'Goose', context => {
+  const user = join(context.home, '.config', 'goose');
+  const project = join(context.cwd, '.goose');
+  return {
+    config: [],
+    plain: [{ path: join(user, 'config.yaml'), scope: 'user' }],
+    skills: [{ path: join(project, 'skills'), scope: 'project' }],
+    rules: [{ path: join(user, 'recipes'), scope: 'user' }, { path: join(project, 'recipes'), scope: 'project' }],
+  };
+});
