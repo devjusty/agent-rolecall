@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { access, lstat, stat as followStat, readFile, readdir, readlink } from 'node:fs/promises';
 import { delimiter, join, dirname, resolve } from 'node:path';
-import type { Basis, Evidence, ReadResult, ReadonlyFs, Tool } from './model.js';
+import type { Basis, Evidence, ReadResult, ReadonlyFs, ScanContext, Tool } from './model.js';
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 256;
@@ -20,6 +20,26 @@ export function evidenceBasis(evidence: Evidence[]): Basis[] {
 
 export function installationStatus(evidence: Evidence[]): Tool['status'] {
   return evidence.some(item => ['executable', 'extension', 'package'].includes(item.kind)) ? 'installed' : 'footprint';
+}
+
+function pathDirectories(context: Pick<ScanContext, 'env' | 'platform'>, windows: boolean): string[] {
+  return (context.env.PATH || context.env.Path || '').split(windows ? ';' : delimiter)
+    .map(path => windows ? path.replace(/^"(.*)"$/, '$1') : path).filter(Boolean).slice(0, 256);
+}
+
+// Candidate file-name suffixes: none on POSIX; PATHEXT in every case on Windows.
+function pathSuffixes(context: Pick<ScanContext, 'env' | 'platform'>, windows: boolean): string[] {
+  if (!windows) return [''];
+  const extensions = (context.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  return extensions.flatMap(extension => [...new Set([extension, extension.toUpperCase(), extension.toLowerCase()])]);
+}
+
+async function isRunnableFile(candidate: string, windows: boolean): Promise<boolean> {
+  try {
+    if (!(await followStat(candidate)).isFile()) return false;
+    if (!windows) await access(candidate, constants.X_OK);
+    return true;
+  } catch { return false; }
 }
 
 export function createReadonlyFs(): ReadonlyFs {
@@ -87,21 +107,11 @@ export function createReadonlyFs(): ReadonlyFs {
     },
     async findOnPath(name, context) {
       const windows = context.platform === 'win32';
-      const paths = (context.env.PATH || context.env.Path || '').split(windows ? ';' : delimiter)
-        .map(path => windows ? path.replace(/^"(.*)"$/, '$1') : path).filter(Boolean).slice(0, 256);
-      const extensions = windows ? (context.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
       const found: string[] = [];
-      for (const directory of paths) {
-        for (const extension of extensions) {
-          for (const suffix of windows ? [...new Set([extension, extension.toUpperCase(), extension.toLowerCase()])] : [extension]) {
+      for (const directory of pathDirectories(context, windows)) {
+        for (const suffix of pathSuffixes(context, windows)) {
           const candidate = join(directory, `${name}${suffix}`);
-          try { if (!(await followStat(candidate)).isFile()) continue; }
-          catch { continue; }
-          if (!windows) {
-            try { await access(candidate, constants.X_OK); } catch { continue; }
-          }
-          if (!found.includes(candidate)) found.push(candidate);
-          }
+          if (await isRunnableFile(candidate, windows) && !found.includes(candidate)) found.push(candidate);
         }
       }
       return found;

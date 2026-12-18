@@ -76,16 +76,23 @@ function lockfileVersion(lock: string, name: string): string | undefined {
   return match && validVersion(match[1]) ? match[1] : undefined;
 }
 
+// Dependency map of a package.json: undefined when absent, null when the file or field is malformed.
+function parseDependencies(text: string): object | undefined | null {
+  try {
+    const dependencies = (JSON.parse(text) as { dependencies?: unknown })?.dependencies;
+    if (dependencies === undefined) return undefined;
+    return dependencies && typeof dependencies === 'object' && !Array.isArray(dependencies) ? dependencies : null;
+  } catch { return null; }
+}
+
 async function scanPnpmInstall(context: ScanContext, dir: string, result: Result): Promise<boolean> {
   const path = join(dir, 'package.json');
   const file = await context.fs.readText(path);
   if (file.error) { unreadable(result); return true; }
   if (file.value === undefined) return false;
-  let dependencies: unknown;
-  try { dependencies = (JSON.parse(file.value) as { dependencies?: unknown })?.dependencies; }
-  catch { malformed(result); return true; }
+  const dependencies = parseDependencies(file.value);
   if (dependencies === undefined) return true;
-  if (!dependencies || typeof dependencies !== 'object' || Array.isArray(dependencies)) { malformed(result); return true; }
+  if (dependencies === null) { malformed(result); return true; }
   const lock = (await context.fs.readText(join(dir, 'pnpm-lock.yaml'))).value;
   for (const name of Object.keys(dependencies)) {
     if (!NAME.test(name) || !classify('pnpm', name)) continue;

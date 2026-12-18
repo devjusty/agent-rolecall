@@ -3,14 +3,22 @@ import { audit, compare } from './audit.js';
 import { evidenceBasis } from './fs.js';
 import { sanitizeReport } from './redact.js';
 
+function copyTool(tool: Tool): Tool {
+  return { ...tool, evidence: [...tool.evidence], components: [...tool.components], capabilities: [...tool.capabilities], installSources: [...tool.installSources] };
+}
+
+function trackVersion(versions: Map<string, Set<string>>, tool: Tool): Set<string> {
+  const seen = versions.get(tool.id) ?? new Set<string>();
+  if (tool.version) seen.add(tool.version);
+  versions.set(tool.id, seen);
+  return seen;
+}
+
 function merge(tools: Map<string, Tool>, versions: Map<string, Set<string>>, incoming: Tool): void {
-  if (incoming.version) {
-    if (!versions.has(incoming.id)) versions.set(incoming.id, new Set());
-    versions.get(incoming.id)!.add(incoming.version);
-  }
+  const seen = trackVersion(versions, incoming);
   const existing = tools.get(incoming.id);
   if (!existing) {
-    tools.set(incoming.id, { ...incoming, evidence: [...incoming.evidence], components: [...incoming.components], capabilities: [...incoming.capabilities], installSources: [...incoming.installSources] });
+    tools.set(incoming.id, copyTool(incoming));
     return;
   }
   existing.status = existing.status === 'installed' || incoming.status === 'installed' ? 'installed' : 'footprint';
@@ -18,7 +26,7 @@ function merge(tools: Map<string, Tool>, versions: Map<string, Set<string>>, inc
   existing.components.push(...incoming.components);
   existing.capabilities = [...new Set([...existing.capabilities, ...incoming.capabilities])].sort();
   existing.installSources = [...new Set([...existing.installSources, ...incoming.installSources])].sort();
-  existing.version = versions.get(incoming.id)?.size === 1 ? [...versions.get(incoming.id)!][0] : undefined;
+  existing.version = seen.size === 1 ? [...seen][0] : undefined;
 }
 
 export async function scan(context: ScanContext, adapters: Adapter[]): Promise<Report> {

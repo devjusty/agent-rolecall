@@ -90,15 +90,9 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
         for (const path of await context.fs.findOnPath(found.executable, context)) addEvidence(sink, id, path, 'system', 'executable');
       }
       for (const location of found.config) await scanConfig(id, context, sink, location);
-      for (const location of found.plain || []) {
-        if ((await context.fs.stat(location.path)).value !== 'file') continue;
-        const source = addEvidence(sink, id, location.path, location.scope, 'config', 'instructions');
-        sink.components.push({ kind: 'config', name: basename(location.path), source });
-      }
-      const skillRoots = [join(context.home, '.agents', 'skills'), join(context.home, '.config', 'agents', 'skills'),
-        join(context.cwd, '.agents', 'skills'), ...(found.skills || []).map(item => item.path)];
-      for (const [kind, directories] of [['skill', found.skills], ['plugin', found.plugins], ['hook', found.hooks], ['config', found.rules]] as const) {
-        for (const directory of directories || []) await scanDirectory(id, context, sink, kind, directory, skillRoots);
+      for (const location of found.plain || []) await scanPlain(id, context, sink, location);
+      for (const [kind, directories] of directoryGroups(found)) {
+        for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, skillRoots(context, found));
       }
       const tools: Tool[] = sink.evidence.length ? [{
         id, name, category: 'agent', status: installationStatus(sink.evidence), evidence: sink.evidence, components: sink.components,
@@ -108,6 +102,24 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
     },
   };
 }
+
+function skillRoots(context: ScanContext, found: Locations): string[] {
+  return [join(context.home, '.agents', 'skills'), join(context.home, '.config', 'agents', 'skills'),
+    join(context.cwd, '.agents', 'skills'), ...(found.skills || []).map(item => item.path)];
+}
+
+function directoryGroups(found: Locations) {
+  return ([['skill', found.skills], ['plugin', found.plugins], ['hook', found.hooks], ['config', found.rules]] as const)
+    .map(([kind, directories]) => [kind, directories || []] as const);
+}
+
+async function scanPlain(id: string, context: ScanContext, sink: Sink, location: Located): Promise<void> {
+  if ((await context.fs.stat(location.path)).value !== 'file') return;
+  const source = addEvidence(sink, id, location.path, location.scope, 'config', 'instructions');
+  sink.components.push({ kind: 'config', name: basename(location.path), source });
+}
+
+const probeEvidence = { file: { kind: 'config', role: 'config' }, directory: { kind: 'directory', role: 'data' } } as const;
 
 export type Probe = [path: string, scope: Evidence['scope'], type: 'file' | 'directory'];
 
@@ -119,7 +131,7 @@ export function footprintAdapter(id: string, name: string, probes: (context: Sca
       const evidence: Evidence[] = [];
       for (const [path, scope, type] of probes(context)) {
         if ((await context.fs.stat(path)).value !== type) continue;
-        evidence.push({ path, scope, kind: type === 'file' ? 'config' : 'directory', role: type === 'file' ? 'config' : 'data', detector: id, confidence: 'confirmed' });
+        evidence.push({ path, scope, ...probeEvidence[type], detector: id, confidence: 'confirmed' });
       }
       if (!evidence.length) return { tools: [], findings: [] };
       return { tools: [{ id, name, category: 'developer-tool', status: installationStatus(evidence),

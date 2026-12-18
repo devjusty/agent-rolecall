@@ -32,9 +32,8 @@ function via(tool: Tool, home: string): string {
 
 // What a footprint-only tool rests on, e.g. ": config, skills" or ": skills only".
 function footprintBasis(tool: Tool): string {
-  const basis = tool.basis ?? [];
-  if (tool.status !== 'footprint' || !basis.length) return '';
-  return `: ${basis.length === 1 ? `${basis[0]} only` : basis.join(', ')}`;
+  const basis = tool.status === 'footprint' ? tool.basis ?? [] : [];
+  return basis.length ? `: ${basis.join(', ')}${basis.length === 1 ? ' only' : ''}` : '';
 }
 
 function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
