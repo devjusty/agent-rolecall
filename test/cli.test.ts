@@ -67,6 +67,13 @@ test('unknown flags fail usage, help and version do not scan', async () => {
   const fixture = io();
   assert.equal(await run(['--bogus'], fixture.io), 2);
   assert.ok(fixture.errors[0].includes('Usage'));
+  assert.ok(fixture.errors[0].includes('Unknown option: --bogus'));
+  const missing = io();
+  assert.equal(await run(['--output'], missing.io), 2);
+  assert.ok(missing.errors[0].includes('--output requires a PATH'));
+  const badFormat = io();
+  assert.equal(await run(['--format', 'pdf'], badFormat.io), 2);
+  assert.ok(badFormat.errors[0].includes('--format requires one of terminal, json, md, html'));
   const help = io();
   help.io.context = undefined;
   assert.equal(await run(['--help'], help.io), 0);

@@ -66,6 +66,11 @@ const valueFlags: Record<string, (value: string | undefined) => Partial<Options>
   '--output': value => (value ? { output: value } : undefined),
 };
 
+const valueHints: Record<string, string> = { '--format': 'one of terminal, json, md, html', '--output': 'a PATH' };
+
+const usageError = (arg: string): string =>
+  Object.hasOwn(valueHints, arg) ? `${arg} requires ${valueHints[arg]}` : `Unknown option: ${arg}`;
+
 function parseArgs(argv: string[]): Options | Exit {
   const options: Options = { format: 'terminal', expanded: false, skills: false };
   for (let i = 0; i < argv.length; i++) {
@@ -76,7 +81,7 @@ function parseArgs(argv: string[]): Options | Exit {
       continue;
     }
     const parsed = Object.hasOwn(valueFlags, arg) ? valueFlags[arg](argv[i + 1]) : undefined;
-    if (!parsed) return { code: 2, stderr: `${usage}\nUnknown or incomplete option: ${arg}\n` };
+    if (!parsed) return { code: 2, stderr: `${usage}\n${usageError(arg)}\n` };
     Object.assign(options, parsed);
     i++;
   }
