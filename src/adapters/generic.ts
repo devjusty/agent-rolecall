@@ -1,11 +1,13 @@
 import { join } from 'node:path';
 import { catalog } from '../catalog.js';
-import type { Adapter, Evidence, Tool, Component } from '../model.js';
+import type { Adapter, Finding, Tool } from '../model.js';
+import { agentAdapter } from './shared.js';
 
 export const adapter: Adapter = {
   id: 'generic',
   async scan(context) {
     const tools: Tool[] = [];
+    const findings: Finding[] = [];
     for (const entry of catalog.filter(item => item.category === 'developer-tool')) {
       const paths = (await Promise.all(entry.executables.map(name => context.fs.findOnPath(name, context)))).flat();
       if (!paths.length) continue;
@@ -13,15 +15,20 @@ export const adapter: Adapter = {
         evidence: paths.map(path => ({ path, detector: 'path', scope: 'system', confidence: 'confirmed', kind: 'executable' })),
         components: [], capabilities: [], installSources: [] });
     }
-    const directory = join(context.cwd, '.agents', 'skills');
-    const listed = await context.fs.list(directory);
-    if (listed.value?.length) {
-      const source: Evidence = { path: directory, detector: 'generic', confidence: 'inferred', scope: 'project', kind: 'directory' };
-      const components: Component[] = listed.value.map(name => ({ kind: 'skill', name, source,
-        referencedPath: join(directory, name), status: 'unverified' }));
-      tools.push({ id: 'generic', name: 'Unattributed agent resources', category: 'agent', status: 'footprint',
-        evidence: [source], components, capabilities: [], installSources: [] });
+    // Shared skill roots read by several agents; reported unattributed so no single agent is credited.
+    const shared = await agentAdapter('generic', 'Unattributed agent resources', () => ({
+      config: [],
+      skills: [
+        { path: join(context.home, '.agents', 'skills'), scope: 'user' },
+        { path: join(context.home, '.config', 'agents', 'skills'), scope: 'user' },
+        { path: join(context.cwd, '.agents', 'skills'), scope: 'project' },
+      ],
+    })).scan(context);
+    for (const tool of shared.tools) {
+      for (const item of tool.evidence) item.confidence = 'inferred';
+      tools.push(tool);
     }
-    return { tools, findings: [] };
+    findings.push(...shared.findings);
+    return { tools, findings };
   },
 };

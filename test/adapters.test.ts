@@ -727,3 +727,23 @@ test('ReadonlyFs.links lists symlink names and raw targets only, never through a
   assert.deepEqual(await ctx.fs.links(join(ctx.home, 'dirlink')), {});
   assert.deepEqual(await ctx.fs.links(join(ctx.home, 'missing')), {});
 }));
+
+test('shared skill roots (~/.agents, ~/.config/agents, project .agents) are reported as inferred unattributed resources', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.agents', 'skills', 'afk'), { recursive: true });
+  await writeFile(join(ctx.home, '.agents', 'skills', 'afk', 'SKILL.md'), '');
+  await mkdir(join(ctx.home, '.config', 'agents', 'skills', 'cfg'), { recursive: true });
+  await writeFile(join(ctx.home, '.config', 'agents', 'skills', 'cfg', 'SKILL.md'), '');
+  await mkdir(join(ctx.cwd, '.agents', 'skills', 'proj'), { recursive: true });
+  await writeFile(join(ctx.cwd, '.agents', 'skills', 'proj', 'SKILL.md'), '');
+  await mkdir(join(ctx.home, '.claude', 'skills'), { recursive: true });
+  await symlink('../../.agents/skills/afk', join(ctx.home, '.claude', 'skills', 'afk'));
+  const report = await scan(ctx, [claude, generic]);
+  const shared = report.tools.find(t => t.id === 'generic')!;
+  assert.equal(shared.status, 'footprint');
+  assert.ok(shared.evidence.every(e => e.confidence === 'inferred'));
+  assert.deepEqual(shared.components.map(c => `${c.source.scope}:${c.name}:${c.status}`).sort(),
+    ['project:proj:present', 'user:afk:present', 'user:cfg:present']);
+  const text = renderTerminal(report, false, true);
+  assert.match(text, /Total: 4 skill entries, 3 unique/); // claude link + 3 shared; the linked skill counts once
+  assert.equal(report.findings.length, 0);
+}));
