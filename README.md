@@ -10,7 +10,14 @@ npm run build
 node bin/agent-inventory.mjs
 ```
 
-Run the command **from the project you want to inspect**. It scans your home directory and the current working directory; it does not walk all projects on your machine. If the package is published to npm later, `npx agent-inventory` will be the corresponding package invocation.
+Run the CLI **from the project you want to inspect**, using the absolute path to your clone's entry point (the relative `node bin/...` form only works inside the clone):
+
+```sh
+cd /path/to/your/project
+node /path/to/agent-inventory/bin/agent-inventory.mjs
+```
+
+The examples below use the short form for brevity. The scan covers your home directory and the current working directory; it does not walk all projects on your machine. If the package is published to npm later, `npx agent-inventory` will be the corresponding package invocation.
 
 An *illustrative* terminal report (not output from your machine):
 
@@ -76,7 +83,7 @@ Agent adapters inspect known user and project configuration locations and, where
 | Herdr | `herdr` | Homebrew formula `herdr` |
 | Agent Browser | `agent-browser` | npm/pnpm `agent-browser`; Homebrew formula `agent-browser` |
 
-An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI. Configuration-only detection still applies where an agent adapter has known paths. An unattributed `.agents/skills` project directory can appear separately as an **inferred** generic resource; it is not an identified agent installation.
+An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI. Configuration-only detection still applies where an agent adapter has known paths. An unattributed `.agents/skills` project directory can appear separately as an **inferred** generic resource; it is not an identified agent installation. Note that the fx detector also counts shared-convention files — a project `AGENTS.md`, `.mcp.json`, and `.agents/skills` (and `~/.agents/skills`) — so an `fx (footprint)` entry can come from files that other agents use too. Treat it as weak evidence of fx, not proof.
 
 The scan checks supported files and directories for configuration, skills, hooks, plugins, and rules. It reads bounded configuration data to identify *presence and capability*, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
 
@@ -90,7 +97,7 @@ The scan checks supported files and directories for configuration, skills, hooks
 
 ## Safety and limitations
 
-- The scan does not execute agent binaries, discovered hooks, plugin scripts, or configuration scripts (including Crush `crushrc`). File inspection is bounded; symlinked configuration paths are not followed.
+- The scan does not execute agent binaries, discovered hooks, plugin scripts, or configuration scripts (including Crush `crushrc`). File inspection is bounded. Any path reached through a symlink — including a symlinked home or project directory, or a dotfile manager's symlinked `~/.claude`-style directory — is skipped **silently, without a finding**, so such setups can appear empty.
 - The only subprocesses used during a scan are fixed, read-only installed-package metadata queries for Homebrew, npm, and pnpm. They run without a shell, with time and output limits and offline settings, using trusted system installation paths rather than project-local package-manager shims.
 - If a package manager cannot be resolved safely, its package-source results are unavailable; other detectors can still report PATH and configuration evidence. On Windows, package-manager probes are skipped because common manager shims require a shell; filesystem and PATH inspection remain available.
 - Reports omit parsed configuration values and apply redaction to sensitive-looking names and paths. **Redaction is best-effort, not a guarantee**: paths, filenames, and tool names may still reveal local information. Review reports before sharing or uploading them.
