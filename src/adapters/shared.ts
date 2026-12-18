@@ -2,7 +2,7 @@ import { join, basename } from 'node:path';
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 import { installationStatus } from '../fs.js';
-import type { Adapter, Evidence, ScanContext, Tool } from '../model.js';
+import type { Adapter, Basis, Evidence, ScanContext, Tool } from '../model.js';
 import { parseConfig } from './config-parsers.js';
 import { addLinkedSkills, addSkillEntry } from './skills.js';
 import type { Located, Sink } from './sink.js';
@@ -17,9 +17,10 @@ type Locations = {
   executable?: string;
 };
 type DirectoryKind = 'skill' | 'plugin' | 'hook' | 'config';
+const directoryRole: Record<DirectoryKind, Basis> = { skill: 'skills', plugin: 'plugins', hook: 'hooks', config: 'rules' };
 
-function addEvidence(sink: Sink, id: string, path: string, scope: Evidence['scope'], kind: Evidence['kind']): Evidence {
-  const source: Evidence = { path, scope, kind, detector: id, confidence: 'confirmed' };
+function addEvidence(sink: Sink, id: string, path: string, scope: Evidence['scope'], kind: Evidence['kind'], role?: Basis): Evidence {
+  const source: Evidence = { path, scope, kind, detector: id, confidence: 'confirmed', ...(role && { role }) };
   sink.evidence.push(source);
   return source;
 }
@@ -43,7 +44,7 @@ async function scanConfig(id: string, context: ScanContext, sink: Sink, location
     sink.findings.push({ code, severity, message, path: location.path, toolId: id });
   if (text.error) return void finding('unreadable-config', 'warning', 'Configuration cannot be read');
   if (text.value === undefined) return;
-  const source = addEvidence(sink, id, location.path, location.scope, 'config');
+  const source = addEvidence(sink, id, location.path, location.scope, 'config', 'config');
   sink.components.push({ kind: 'config', name: basename(location.path), source });
   if (!text.value.trim()) return void finding('empty-config', 'info', 'Configuration is empty');
   try { parseConfig(id, location.path, parseObject(location.path, text.value), source, sink); }
@@ -74,7 +75,7 @@ async function scanDirectory(id: string, context: ScanContext, sink: Sink, kind:
     return;
   }
   if (!listed.value) return;
-  const source = addEvidence(sink, id, directory.path, directory.scope, 'directory');
+  const source = addEvidence(sink, id, directory.path, directory.scope, 'directory', directoryRole[kind]);
   for (const entry of listed.value) await addEntry(id, context, sink, kind, join(directory.path, entry), entry, source);
   if (kind === 'skill') await addLinkedSkills(context, sink, id, directory, source, skillRoots);
 }
@@ -91,7 +92,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
       for (const location of found.config) await scanConfig(id, context, sink, location);
       for (const location of found.plain || []) {
         if ((await context.fs.stat(location.path)).value !== 'file') continue;
-        const source = addEvidence(sink, id, location.path, location.scope, 'config');
+        const source = addEvidence(sink, id, location.path, location.scope, 'config', 'instructions');
         sink.components.push({ kind: 'config', name: basename(location.path), source });
       }
       const skillRoots = [join(context.home, '.agents', 'skills'), join(context.home, '.config', 'agents', 'skills'),
@@ -118,7 +119,7 @@ export function footprintAdapter(id: string, name: string, probes: (context: Sca
       const evidence: Evidence[] = [];
       for (const [path, scope, type] of probes(context)) {
         if ((await context.fs.stat(path)).value !== type) continue;
-        evidence.push({ path, scope, kind: type === 'file' ? 'config' : 'directory', detector: id, confidence: 'confirmed' });
+        evidence.push({ path, scope, kind: type === 'file' ? 'config' : 'directory', role: type === 'file' ? 'config' : 'data', detector: id, confidence: 'confirmed' });
       }
       if (!evidence.length) return { tools: [], findings: [] };
       return { tools: [{ id, name, category: 'developer-tool', status: installationStatus(evidence),

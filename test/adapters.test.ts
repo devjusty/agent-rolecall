@@ -747,3 +747,13 @@ test('shared skill roots (~/.agents, ~/.config/agents, project .agents) are repo
   assert.match(text, /Total: 4 skill entries, 3 unique/); // claude link + 3 shared; the linked skill counts once
   assert.equal(report.findings.length, 0);
 }));
+
+test('footprint basis says what the footprint rests on', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.claude', 'ecc'), { recursive: true });
+  await writeFile(join(ctx.home, '.claude', 'ecc', 'install-state.json'), '{}');
+  await mkdir(join(ctx.home, '.codeium', 'windsurf', 'memories'), { recursive: true });
+  await writeFile(join(ctx.home, '.codeium', 'windsurf', 'memories', 'global_rules.md'), 'x');
+  const report = await scan(ctx, [ecc, windsurf, generic]);
+  assert.deepEqual(report.tools.find(t => t.id === 'ecc')?.basis, ['config']);
+  assert.deepEqual(report.tools.find(t => t.id === 'windsurf')?.basis, ['instructions']);
+}));

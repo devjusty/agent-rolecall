@@ -42,7 +42,7 @@ Terminal output shortens your home directory to `~` (the `Scope:` line keeps the
 
 Plugins found in configuration or plugin directories are listed under their tool (names only; local-path entries show as `[unverified plugin]`).
 
-`installed` means an executable on `PATH` or a recognized installed package was detected. Cline has no executable or package mapping, so it can only appear as `footprint`. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. A product missing from the report is not proof that it is absent from the computer.
+`installed` means an executable on `PATH` or a recognized installed package was detected. Cline has no executable or package mapping, so it can only appear as `footprint`. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. A footprint entry says what it rests on, e.g. `footprint: config only` or `footprint: skills only` (JSON: `basis`, a list drawn from `executable`, `package`, `extension`, `config`, `instructions`, `skills`, `plugins`, `hooks`, `rules`, `data`; additive, `schemaVersion` stays 1). A product missing from the report is not proof that it is absent from the computer.
 
 ## Usage
 

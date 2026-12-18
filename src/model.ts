@@ -1,9 +1,13 @@
+// What a piece of evidence or a tool footprint rests on.
+export type Basis = 'executable' | 'package' | 'extension' | 'config' | 'instructions' | 'skills' | 'plugins' | 'hooks' | 'rules' | 'data';
+
 export type Evidence = {
   path: string;
   detector: string;
   confidence: 'confirmed' | 'inferred';
   scope: 'user' | 'project' | 'system';
   kind: 'executable' | 'extension' | 'config' | 'directory' | 'package';
+  role?: Basis;
 };
 
 export type Component = {
@@ -25,6 +29,7 @@ export type Tool = {
   capabilities: string[];
   version?: string;
   installSources: string[];
+  basis?: Basis[];
 };
 
 export type Finding = {

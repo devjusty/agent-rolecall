@@ -30,12 +30,19 @@ function via(tool: Tool, home: string): string {
   return ` via ${tilde(executables[0], home)}${executables.length > 1 ? ` (+${executables.length - 1} more)` : ''}`;
 }
 
+// What a footprint-only tool rests on, e.g. ": config, skills" or ": skills only".
+function footprintBasis(tool: Tool): string {
+  const basis = tool.basis ?? [];
+  if (tool.status !== 'footprint' || !basis.length) return '';
+  return `: ${basis.length === 1 ? `${basis[0]} only` : basis.join(', ')}`;
+}
+
 function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
   const plugins = [...new Set(tool.components.filter(c => c.kind === 'plugin').map(c => c.name))].sort();
   const counts = !expanded ? [] : (['skill', 'hook'] as const)
     .map(kind => [kind, tool.components.filter(c => c.kind === kind).length] as const)
     .filter(([, n]) => n).map(([kind, n]) => `${kind[0].toUpperCase()}${kind.slice(1)}s: ${n}`);
-  return [`- ${tool.name} (${tool.status})${via(tool, home)}`,
+  return [`- ${tool.name} (${tool.status}${footprintBasis(tool)})${via(tool, home)}`,
     ...(counts.length ? [`  ${counts.join(', ')}`] : []),
     ...(plugins.length ? list('  ', 'Plugins', plugins, width) : [])];
 }

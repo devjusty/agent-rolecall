@@ -1,13 +1,21 @@
 import { constants } from 'node:fs';
 import { access, lstat, stat as followStat, readFile, readdir, readlink } from 'node:fs/promises';
 import { delimiter, join, dirname, resolve } from 'node:path';
-import type { Evidence, ReadResult, ReadonlyFs, Tool } from './model.js';
+import type { Basis, Evidence, ReadResult, ReadonlyFs, Tool } from './model.js';
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 256;
 
 function missing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR';
+}
+
+const basisOrder: Basis[] = ['executable', 'package', 'extension', 'config', 'instructions', 'skills', 'plugins', 'hooks', 'rules', 'data'];
+
+// Distinct kinds of evidence a tool rests on, in a fixed order. Evidence without a role falls back to its kind.
+export function evidenceBasis(evidence: Evidence[]): Basis[] {
+  const found = new Set(evidence.map(item => item.role ?? (item.kind === 'directory' ? 'data' : item.kind)));
+  return basisOrder.filter(item => found.has(item));
 }
 
 export function installationStatus(evidence: Evidence[]): Tool['status'] {
