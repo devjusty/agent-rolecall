@@ -23,6 +23,7 @@ export const catalog: CatalogEntry[] = [
   { id: 'archon', name: 'Archon', category: 'developer-tool', packages: { 'homebrew-formula': ['archon'] }, executables: ['archon'] },
   { id: 'beads', name: 'Beads', category: 'developer-tool', packages: { 'homebrew-formula': ['beads'], npm: ['@beads/bd'], pnpm: ['@beads/bd'] }, executables: ['bd'] },
   { id: 'gsd-core', name: 'GSD Core', category: 'developer-tool', packages: { npm: ['@opengsd/gsd-core'], pnpm: ['@opengsd/gsd-core'] }, executables: ['gsd-core', 'gsd-tools'] },
+  { id: 'ollama', name: 'Ollama', category: 'developer-tool', packages: { 'homebrew-formula': ['ollama'], 'homebrew-cask': ['ollama-app'] }, executables: ['ollama'] },
   { id: 'ecc', name: 'ECC', category: 'developer-tool', packages: { npm: ['ecc-universal'], pnpm: ['ecc-universal'] }, executables: ['ecc-install', 'ecc-universal'] },
   { id: 'claude-code', name: 'Claude Code', category: 'agent', packages: { npm: ['@anthropic-ai/claude-code'], pnpm: ['@anthropic-ai/claude-code'] }, executables: ['claude'] },
   { id: 'opencode', name: 'OpenCode', category: 'agent', packages: { npm: ['opencode-ai'], pnpm: ['opencode-ai'], 'homebrew-formula': ['opencode'] }, executables: ['opencode'] },
