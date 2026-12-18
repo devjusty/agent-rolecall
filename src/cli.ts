@@ -41,7 +41,7 @@ import { adapter as kiro } from './adapters/kiro.js';
 import { adapter as generic } from './adapters/generic.js';
 import type { ScanContext } from './model.js';
 
-const usage = 'Usage: agent-inventory [--format terminal|json|md|html] [--output PATH] [--audit] [--help] [--version]';
+const usage = 'Usage: agent-inventory [--format terminal|json|md|html] [--output PATH] [--audit] [--skills] [--help] [--version]';
 export type CliIo = {
   stdout(text: string): void;
   stderr(text: string): void;
@@ -53,11 +53,13 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
   let format: 'terminal' | 'json' | 'md' | 'html' = 'terminal';
   let output: string | undefined;
   let expanded = false;
+  let skills = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help') { io.stdout(`${usage}\n`); return 0; }
     if (arg === '--version') { io.stdout('0.1.0\n'); return 0; }
     if (arg === '--audit') { expanded = true; continue; }
+    if (arg === '--skills') { skills = true; continue; }
     if (arg === '--format' && ['terminal','json','md','html'].includes(argv[i + 1])) {
       format = argv[++i] as 'terminal' | 'json' | 'md' | 'html'; continue;
     }
@@ -70,7 +72,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     const report = await scan(context, [homebrew, npm, pnpm, dpkg, rpm, managed, claude, opencode, codex,
       cursor, windsurf, devin, grok, cline, fx, crush, gemini, antigravity, copilot, goose, amp, kiro, ecc, omo, router9, headroom, headroomDesktop, archon, beads, gsd, ollama, lmstudio, generic]);
     const text = format === 'json' ? renderJson(report) : format === 'md' ? renderMarkdown(report)
-      : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded);
+      : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded, skills);
     if (output) await io.writeFile(output, text);
     else io.stdout(text);
     return report.findings.some(finding => finding.code === 'scan-incomplete') ? 1 : 0;

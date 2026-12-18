@@ -87,3 +87,19 @@ test('--audit terminal output shows skill and hook counts; default does not', ()
   assert.match(renderTerminal(report, true), /Claude Code \(installed\)\n  Skills: 2, Hooks: 1/);
   assert.doesNotMatch(renderTerminal(report), /Skills:/);
 });
+
+test('--skills terminal section groups skill names by scope and flags missing manifests', () => {
+  const at = (scope: 'user' | 'project') => ({ path: `/${scope}`, detector: 'x', confidence: 'confirmed' as const, scope, kind: 'directory' as const });
+  const tool = { id: 'claude-code', name: 'Claude Code', category: 'agent' as const, status: 'installed' as const, evidence: [at('user')],
+    components: [
+      { kind: 'skill' as const, name: 'b', source: at('user') }, { kind: 'skill' as const, name: 'a', source: at('user') },
+      { kind: 'skill' as const, name: 'p', source: at('project') },
+      { kind: 'skill' as const, name: 'bad', source: at('project'), status: 'missing' as const },
+      { kind: 'hook' as const, name: 'PreToolUse', source: at('user') }],
+    capabilities: [], installSources: [] };
+  const report: Report = { schemaVersion: 1, generatedAt: '2026-01-01T00:00:00.000Z', scope: { home: '/h', cwd: '/w', platform: 'linux' },
+    tools: [tool], findings: [], comparison: { tools: [] } };
+  const out = renderTerminal(report, false, true);
+  assert.match(out, /\nSkills\n- Claude Code \(4\)\n  user \(2\): a, b\n  project \(2\): bad \(missing SKILL\.md\), p\n\nFindings: 0/);
+  assert.doesNotMatch(renderTerminal(report), /\nSkills\n/);
+});

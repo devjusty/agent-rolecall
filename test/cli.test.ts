@@ -107,3 +107,13 @@ test('CLI reports fx project configuration as a distinct agent', async () => {
     assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'crush'), false);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('--skills is accepted and adds a Skills section', async () => {
+  const out: string[] = [];
+  const code = await run(['--skills'], { stdout: t => out.push(t), stderr() {}, async writeFile() {}, context: {
+    home: '/h', cwd: '/w', platform: 'linux', env: {},
+    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async findOnPath() { return []; } },
+    probe: { async run() { return { stdout: '', error: 'unavailable' }; } } } });
+  assert.equal(code, 0);
+  assert.match(out.join(''), /\nSkills\n- None detected\n/);
+});

@@ -60,6 +60,7 @@ node bin/agent-inventory.mjs --version
 | `--format terminal\|json\|md\|html` | Choose the output format; `terminal` is the default. |
 | `--output PATH` | Write the report to one file instead of stdout. |
 | `--audit` | Expand findings in terminal output and add per-tool `Skills: N, Hooks: N` counts (zero counts omitted; counted per scope, not deduplicated). JSON, Markdown, and HTML include findings and components without it. |
+| `--skills` | Add a terminal "Skills" section listing each tool's skill names grouped by scope (`user`, `project`), with skills whose `SKILL.md` is missing flagged. Combine with `--audit` for findings. Other formats already list every skill as a component, so they are unchanged. |
 | `--help` / `--version` | Print information without scanning. |
 
 The HTML report is self-contained and can be opened locally. Markdown and HTML include tool, component, comparison, and finding tables. JSON is the machine-readable format. Unknown or incomplete options exit with code `2`; a globally incomplete scan exits with code `1` while still producing a report when possible. Exit code `1` also results when the `--output` file cannot be written (for example, a missing parent directory): the CLI prints `Inventory could not complete.` and no report. `--output` overwrites an existing file without prompting. Individual detector warnings need not make the whole scan fail.
