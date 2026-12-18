@@ -102,6 +102,7 @@ test('--skills terminal section groups skill names by scope and flags missing ma
   const out = renderTerminal(report, false, true);
   assert.match(out, /\nSkills\n- Claude Code \(4\)\n  user \(2\): a, b\n  project \(2\): bad \(missing SKILL\.md\), p\nTotal: 4 skill entries, 4 unique\n\nFindings: 0/);
   assert.doesNotMatch(renderTerminal(report), /\nSkills\n/);
+  assert.doesNotMatch(out, /Agents|Developer tools|Summary:/);
 });
 
 test('terminal shortens home paths, collapses extra executables, counts sections and wraps long lists', () => {

@@ -116,6 +116,7 @@ test('--skills is accepted and adds a Skills section', async () => {
     probe: { async run() { return { stdout: '', error: 'unavailable' }; } } } });
   assert.equal(code, 0);
   assert.match(out.join(''), /\nSkills\n- None detected\n/);
+  assert.doesNotMatch(out.join(''), /Agents|Developer tools/);
 });
 
 test('terminal output ends with a summary and accepts io.columns', async () => {

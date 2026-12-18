@@ -83,8 +83,8 @@ export function renderTerminal(report: Report, expanded = false, skills = false,
     ...(tools.length ? tools.flatMap(tool => entry(tool, expanded, home, width)) : ['- None detected']), ''];
   const lines = [
     'Agent Inventory', `Scope: ${report.scope.home} + ${report.scope.cwd}`, '',
-    ...section('Agents', agents), ...section('Developer tools', developers),
-    ...(skills ? [...skillSection(report, width), ''] : []),
+    // --skills is a focused view: the skills section replaces the agent and developer-tool lists.
+    ...(skills ? [...skillSection(report, width), ''] : [...section('Agents', agents), ...section('Developer tools', developers)]),
     `Findings: ${report.findings.length}`,
   ];
   if (expanded) lines.push(...report.findings.map(finding =>
@@ -92,6 +92,6 @@ export function renderTerminal(report: Report, expanded = false, skills = false,
   const bySeverity = (['error', 'warning'] as const)
     .map(severity => [severity, report.findings.filter(f => f.severity === severity).length] as const)
     .filter(([, n]) => n).map(([severity, n]) => plural(n, severity));
-  lines.push('', `Summary: ${plural(agents.length, 'agent')}, ${plural(developers.length, 'developer tool')}, ${plural(report.findings.length, 'finding')}${bySeverity.length ? ` (${bySeverity.join(', ')})` : ''}`);
+  if (!skills) lines.push('', `Summary: ${plural(agents.length, 'agent')}, ${plural(developers.length, 'developer tool')}, ${plural(report.findings.length, 'finding')}${bySeverity.length ? ` (${bySeverity.join(', ')})` : ''}`);
   return `${lines.join('\n')}\n`;
 }
