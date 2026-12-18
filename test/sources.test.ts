@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalog, classify } from '../src/catalog.js';
 import { createMetadataProbe } from '../src/probe.js';
-import { adapter as homebrew } from '../src/sources/homebrew.js';
-import { adapter as npm } from '../src/sources/npm.js';
-import { adapter as pnpm } from '../src/sources/pnpm.js';
-import { adapter as dpkg } from '../src/sources/dpkg.js';
-import { adapter as rpm } from '../src/sources/rpm.js';
+import { homebrewAdapter as homebrew } from '../src/sources/homebrew.js';
+import { npmAdapter as npm } from '../src/sources/npm.js';
+import { pnpmAdapter as pnpm } from '../src/sources/pnpm.js';
+import { dpkgAdapter as dpkg } from '../src/sources/dpkg.js';
+import { rpmAdapter as rpm } from '../src/sources/rpm.js';
 import { scan } from '../src/scan.js';
 import type { ScanContext, Adapter } from '../src/model.js';
 

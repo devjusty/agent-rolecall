@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
-export const adapter = agentAdapter('opencode', 'OpenCode', context => {
+export const opencodeAdapter = agentAdapter('opencode', 'OpenCode', context => {
   const user = join(context.home, '.config', 'opencode');
   const project = join(context.cwd, '.opencode');
   return {

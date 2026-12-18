@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
 // Amp. Shared skill roots (~/.config/agents, ~/.agents, .agents, ~/.claude) are not claimed.
-export const adapter = agentAdapter('amp', 'Amp', context => {
+export const ampAdapter = agentAdapter('amp', 'Amp', context => {
   const user = join(context.home, '.config', 'amp');
   const project = join(context.cwd, '.amp');
   return {

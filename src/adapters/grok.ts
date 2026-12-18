@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
-export const adapter = agentAdapter('grok', 'Grok Build', context => {
+export const grokAdapter = agentAdapter('grok', 'Grok Build', context => {
   const user = context.env.GROK_HOME || join(context.home, '.grok');
   const project = join(context.cwd, '.grok');
   return {

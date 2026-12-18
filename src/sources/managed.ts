@@ -107,7 +107,7 @@ async function scanPnpm(context: ScanContext, root: string, result: Result): Pro
   }
 }
 
-export const adapter: Adapter = {
+export const managedAdapter: Adapter = {
   id: 'managed',
   async scan(context) {
     const result: Result = { tools: [], findings: [] };

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
-export const adapter = agentAdapter('antigravity', 'Antigravity', context => {
+export const antigravityAdapter = agentAdapter('antigravity', 'Antigravity', context => {
   const configDir = join(context.home, '.gemini', 'config');
   const cliDir = join(context.home, '.gemini', 'antigravity-cli');
   const legacyDir = join(context.home, '.gemini', 'antigravity');

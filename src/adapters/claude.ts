@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
-export const adapter = agentAdapter('claude-code', 'Claude Code', context => ({
+export const claudeAdapter = agentAdapter('claude-code', 'Claude Code', context => ({
   executable: 'claude',
   config: [
     { path: join(context.home, '.claude', 'settings.json'), scope: 'user' },

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
-export const adapter = agentAdapter('cursor', 'Cursor', context => ({
+export const cursorAdapter = agentAdapter('cursor', 'Cursor', context => ({
   executable: 'cursor',
   config: [
     { path: join(context.home, '.cursor', 'hooks.json'), scope: 'user' },

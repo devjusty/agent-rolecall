@@ -1,7 +1,7 @@
 import type { Adapter } from '../model.js';
 import { packages } from './shared.js';
 
-export const adapter: Adapter = {
+export const rpmAdapter: Adapter = {
   id: 'rpm',
   scan: context => context.platform !== 'linux'
     ? Promise.resolve({ tools: [], findings: [] })

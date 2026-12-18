@@ -2,7 +2,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import type { Adapter, Finding } from '../model.js';
 import { agentAdapter } from './shared.js';
 
-export const adapter: Adapter = {
+export const fxAdapter: Adapter = {
   id: 'fx',
   async scan(context) {
     const profile = context.env.FX_HOME && isAbsolute(context.env.FX_HOME)

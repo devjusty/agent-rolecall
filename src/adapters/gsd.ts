@@ -6,7 +6,7 @@ import { footprintAdapter, type Probe } from './shared.js';
 const userRoots = [['.claude'], ['.codex'], ['.config', 'opencode'], ['.opencode'], ['.config', 'kilo'], ['.kilo'], ['.copilot']];
 const projectRoots = ['.claude', '.codex', '.opencode'];
 
-export const adapter = footprintAdapter('gsd-core', 'GSD Core', context => {
+export const gsdAdapter = footprintAdapter('gsd-core', 'GSD Core', context => {
   const probes: Probe[] = userRoots.map(parts => [join(context.home, ...parts, 'gsd-file-manifest.json'), 'user', 'file']);
   for (const root of projectRoots) probes.push([join(context.cwd, root, 'gsd-file-manifest.json'), 'project', 'file']);
   return probes;

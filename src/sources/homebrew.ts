@@ -1,7 +1,7 @@
 import type { Adapter } from '../model.js';
 import { packages } from './shared.js';
 
-export const adapter: Adapter = {
+export const homebrewAdapter: Adapter = {
   id: 'homebrew',
   scan: context => packages(context, 'homebrew', value => {
     if (!value || typeof value !== 'object') throw new Error('invalid');

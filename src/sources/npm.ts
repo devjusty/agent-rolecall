@@ -1,7 +1,7 @@
 import type { Adapter } from '../model.js';
 import { packages } from './shared.js';
 
-export const adapter: Adapter = {
+export const npmAdapter: Adapter = {
   id: 'npm',
   scan: context => packages(context, 'npm', value => {
     if (!value || typeof value !== 'object' || !('dependencies' in value)) throw new Error('invalid');

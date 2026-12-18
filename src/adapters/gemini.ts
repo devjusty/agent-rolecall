@@ -1,7 +1,7 @@
 import { isAbsolute, join, resolve } from 'node:path';
 import { agentAdapter } from './shared.js';
 
-export const adapter = agentAdapter('gemini-cli', 'Gemini CLI', context => {
+export const geminiAdapter = agentAdapter('gemini-cli', 'Gemini CLI', context => {
   const userHome = context.env.GEMINI_CLI_HOME && isAbsolute(context.env.GEMINI_CLI_HOME)
     ? context.env.GEMINI_CLI_HOME : context.home;
   const user = join(userHome, '.gemini');

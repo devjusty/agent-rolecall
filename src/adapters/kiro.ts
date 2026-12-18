@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
 // Kiro CLI/IDE. Checks `kiro-cli` only; the IDE launcher `kiro` is not probed.
-export const adapter = agentAdapter('kiro', 'Kiro', context => {
+export const kiroAdapter = agentAdapter('kiro', 'Kiro', context => {
   const roots = [[join(context.home, '.kiro'), 'user'], [join(context.cwd, '.kiro'), 'project']] as const;
   return {
     executable: 'kiro-cli',

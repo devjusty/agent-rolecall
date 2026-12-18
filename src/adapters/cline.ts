@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
-export const adapter = agentAdapter('cline', 'Cline', context => ({
+export const clineAdapter = agentAdapter('cline', 'Cline', context => ({
   config: [
     { path: join(context.home, '.cline', 'settings.json'), scope: 'user' },
     { path: join(context.cwd, '.cline', 'settings.json'), scope: 'project' },

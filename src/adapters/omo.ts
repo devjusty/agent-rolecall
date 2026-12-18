@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { footprintAdapter, type Probe } from './shared.js';
 
 // code-yeongyu/oh-my-openagent: unified omo.json[c] (a bare .omo/ dir is too weak a signal) plus legacy oh-my-openagent/oh-my-opencode config files.
-export const adapter = footprintAdapter('oh-my-openagent', 'Oh My OpenAgent', context => {
+export const omoAdapter = footprintAdapter('oh-my-openagent', 'Oh My OpenAgent', context => {
   const user = join(context.home, '.config', 'opencode');
   const project = join(context.cwd, '.opencode');
   const probes: Probe[] = [];

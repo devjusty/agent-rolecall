@@ -3,7 +3,7 @@ import { catalog } from '../catalog.js';
 import type { Adapter, Finding, Tool } from '../model.js';
 import { agentAdapter } from './shared.js';
 
-export const adapter: Adapter = {
+export const genericAdapter: Adapter = {
   id: 'generic',
   async scan(context) {
     const tools: Tool[] = [];
