@@ -60,7 +60,7 @@ test('published binary invokes the CLI help without a scan', () => {
   assert.match(result.stdout, /Usage: agent-inventory/);
 });
 
-test('synthetic home and project render JSON, Markdown and offline HTML without config secrets', async () => {
+test('synthetic home and project render all formats without Claude, OpenCode or fx config secrets', async () => {
   const root = await mkdtemp(join(tmpdir(), 'inventory-e2e-'));
   try {
     const home = join(root, 'home'), cwd = join(root, 'project');
@@ -71,18 +71,21 @@ test('synthetic home and project render JSON, Markdown and offline HTML without 
       JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: 'echo seeded-secret-123' }] }] } }));
     await writeFile(join(home, '.config', 'opencode', 'opencode.json'),
       JSON.stringify({ plugin: ['git+https://CANARY@example.invalid/repo', 'https://example.invalid/?access_token=CANARY'] }));
+    await writeFile(join(cwd, '.fx.json'), JSON.stringify({ token: 'fx-secret-456' }));
     const bin = resolve('bin/agent-inventory.mjs');
-    for (const format of ['json', 'md', 'html']) {
+    for (const format of ['terminal', 'json', 'md', 'html']) {
       const result = spawnSync(process.execPath, [bin, '--format', format],
         { cwd, env: { HOME: home, PATH: '' }, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout.includes('seeded-secret-123'), false);
       assert.equal(result.stdout.includes('CANARY'), false);
+      assert.equal(result.stdout.includes('fx-secret-456'), false, `fx secret leaked in ${format}`);
       if (format === 'json') {
         const report = JSON.parse(result.stdout);
         assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'claude-code')?.status, 'footprint');
+        assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'fx')?.status, 'footprint');
       } else if (format === 'md') assert.match(result.stdout, /## Components/);
-      else {
+      else if (format === 'html') {
         assert.match(result.stdout, /<!doctype html>/);
         assert.equal(result.stdout.includes('<script src='), false);
       }

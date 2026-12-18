@@ -202,7 +202,15 @@ test('Crush inventories executable, XDG/project config, skills, plugins and hook
   for (const secret of ['RC_CANARY', 'HOOK_CANARY', 'PLUGIN_CANARY']) assert.equal(output[0].includes(secret), false);
 }));
 
-test('malformed Crush JSON reports warning but keeps valid configuration footprint', async () => fixture(async ctx => {
+test('malformed Crush JSON preserves executable, package and valid configuration evidence', async () => fixture(async ctx => {
+  const bin = join(ctx.home, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'crush'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+  await chmod(join(bin, 'crush'), 0o755);
+  ctx.env.PATH = bin;
+  ctx.probe.run = async source => source === 'npm'
+    ? { stdout: JSON.stringify({ dependencies: { '@charmland/crush': { version: '1.0.0' } } }) }
+    : { stdout: '', error: 'unavailable' };
   await writeFile(join(ctx.cwd, '.crush.json'), '{');
   await writeFile(join(ctx.cwd, '.crushrc'), 'echo private');
   const output: string[] = [];
@@ -211,7 +219,12 @@ test('malformed Crush JSON reports warning but keeps valid configuration footpri
   const report = JSON.parse(output[0]);
   assert.ok(report.findings.some((finding: { code: string; toolId: string }) =>
     finding.code === 'malformed-config' && finding.toolId === 'crush'));
-  assert.ok(report.tools.find((tool: { id: string }) => tool.id === 'crush')?.components.some(
+  const crush = report.tools.find((tool: { id: string }) => tool.id === 'crush');
+  assert.equal(crush?.status, 'installed');
+  assert.deepEqual(crush?.installSources, ['npm']);
+  assert.ok(crush?.evidence.some((source: { kind: string }) => source.kind === 'executable'));
+  assert.ok(crush?.evidence.some((source: { kind: string }) => source.kind === 'package'));
+  assert.ok(crush?.components.some(
     (component: { name: string }) => component.name === '.crushrc'));
 }));
 
