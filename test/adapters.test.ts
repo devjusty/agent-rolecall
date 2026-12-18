@@ -214,3 +214,34 @@ test('malformed Crush JSON reports warning but keeps valid configuration footpri
   assert.ok(report.tools.find((tool: { id: string }) => tool.id === 'crush')?.components.some(
     (component: { name: string }) => component.name === '.crushrc'));
 }));
+
+test('FX_HOME excludes legacy profile skills when the project is the home directory', async () => fixture(async ctx => {
+  ctx.cwd = ctx.home;
+  ctx.env.FX_HOME = join(ctx.home, 'alternate-fx');
+  await mkdir(join(ctx.home, '.fx', 'skills', 'legacy'), { recursive: true });
+  await mkdir(join(ctx.env.FX_HOME, 'skills', 'active'), { recursive: true });
+  await writeFile(join(ctx.home, '.fx', 'skills', 'legacy', 'SKILL.md'), '# Legacy');
+  await writeFile(join(ctx.env.FX_HOME, 'skills', 'active', 'SKILL.md'), '# Active');
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const fx = JSON.parse(output[0]).tools.find((tool: { id: string }) => tool.id === 'fx');
+  assert.deepEqual(fx.components.filter((component: { kind: string }) => component.kind === 'skill')
+    .map((component: { name: string }) => component.name), ['active']);
+  assert.equal(fx.evidence.some((source: { path: string }) => source.path.includes('/.fx/skills')), false);
+}));
+
+test('Crush recognizes all documented JSON hook events and case-insensitive spellings safely', async () => fixture(async ctx => {
+  await writeFile(join(ctx.cwd, '.crush.json'), JSON.stringify({
+    hooks: { PostToolUseFailure: [{ command: 'echo CANARY' }], pre_tool_use: [{ command: 'echo CANARY' }],
+      SessionStart: [], PermissionResult: [], PostCompact: [], unknown_secret_CANARY: [] },
+  }));
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const crush = JSON.parse(output[0]).tools.find((tool: { id: string }) => tool.id === 'crush');
+  assert.deepEqual(crush.components.filter((component: { kind: string }) => component.kind === 'hook')
+    .map((component: { name: string }) => component.name).sort(),
+  ['PermissionResult', 'PostCompact', 'PostToolUseFailure', 'PreToolUse', 'SessionStart']);
+  assert.equal(output[0].includes('CANARY'), false);
+}));

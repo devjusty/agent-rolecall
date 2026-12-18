@@ -1,9 +1,11 @@
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { agentAdapter } from './shared.js';
 
 export const adapter = agentAdapter('fx', 'fx', context => {
   const profile = context.env.FX_HOME && isAbsolute(context.env.FX_HOME)
     ? context.env.FX_HOME : join(context.home, '.fx');
+  const projectSkills = join(context.cwd, '.fx', 'skills');
+  const defaultProfileSkills = join(context.home, '.fx', 'skills');
   return {
     executable: 'fx',
     config: [
@@ -19,7 +21,9 @@ export const adapter = agentAdapter('fx', 'fx', context => {
     skills: [
       { path: join(profile, 'skills'), scope: 'user' },
       { path: join(context.home, '.agents', 'skills'), scope: 'user' },
-      { path: join(context.cwd, '.fx', 'skills'), scope: 'project' },
+      ...(resolve(profile) !== resolve(join(context.home, '.fx')) &&
+        resolve(projectSkills) === resolve(defaultProfileSkills)
+        ? [] : [{ path: projectSkills, scope: 'project' as const }]),
       { path: join(context.cwd, '.agents', 'skills'), scope: 'project' },
     ],
   };

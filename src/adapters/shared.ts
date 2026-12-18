@@ -68,11 +68,15 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
             capabilities.add('hooks');
           }
           if (id === 'crush' && object.hooks && typeof object.hooks === 'object' && !Array.isArray(object.hooks)) {
-            for (const hookName of ['PreToolUse', 'PostToolUse', 'TurnEnd', 'PreCompact']) {
-              if (Object.hasOwn(object.hooks, hookName)) {
-                components.push({ kind: 'hook', name: hookName, source, status: 'unverified' });
-                capabilities.add('hooks');
-              }
+            const supportedEvents = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest',
+              'PermissionResult', 'SessionStart', 'SessionEnd', 'TurnStart', 'TurnEnd', 'StopFailure',
+              'Interrupt', 'PreCompact', 'PostCompact'];
+            for (const key of Object.keys(object.hooks)) {
+              const event = supportedEvents.find(name =>
+                name.toLowerCase() === key.replaceAll('_', '').toLowerCase());
+              if (!event) continue;
+              components.push({ kind: 'hook', name: event, source, status: 'unverified' });
+              capabilities.add('hooks');
             }
           }
           if (location.path.endsWith('plugin.json')) {
