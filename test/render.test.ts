@@ -45,7 +45,7 @@ test('terminal falls back to executable path when no package source is known', (
     ],
   };
   const rendered = renderTerminal(sample);
-  assert.match(rendered, /- Antigravity \(installed\) via \/home\/a\/\.local\/bin\/agy$/m);
+  assert.match(rendered, /- Antigravity \(installed\) via ~\/\.local\/bin\/agy$/m);
   assert.match(rendered, /- Codex \(installed\) via npm$/m);
   assert.match(rendered, /- fx \(footprint\)$/m);
 });
@@ -102,4 +102,23 @@ test('--skills terminal section groups skill names by scope and flags missing ma
   const out = renderTerminal(report, false, true);
   assert.match(out, /\nSkills\n- Claude Code \(4\)\n  user \(2\): a, b\n  project \(2\): bad \(missing SKILL\.md\), p\n\nFindings: 0/);
   assert.doesNotMatch(renderTerminal(report), /\nSkills\n/);
+});
+
+test('terminal shortens home paths, collapses extra executables, counts sections and wraps long lists', () => {
+  const at = (path: string) => ({ ...source, kind: 'executable' as const, path });
+  const plugins = ['alpha-plugin', 'beta-plugin', 'gamma-plugin', 'delta-plugin'].map(name => ({ kind: 'plugin' as const, name, source }));
+  const sample: Report = {
+    ...report,
+    findings: [{ code: 'x', severity: 'warning', message: 'w', toolId: 'cursor', path: '/home/a/.cursor/x' }, { code: 'y', severity: 'info', message: 'i' }],
+    tools: [{ id: 'cursor', name: 'Cursor', category: 'agent', status: 'installed',
+      evidence: [at('/home/a/.local/bin/cursor'), at('/mnt/c/cursor')], components: plugins, capabilities: [], installSources: [] }],
+  };
+  const plain = renderTerminal(sample, true);
+  assert.match(plain, /Agents \(1\)\n- Cursor \(installed\) via ~\/\.local\/bin\/cursor \(\+1 more\)\n  Plugins: alpha-plugin, beta-plugin, delta-plugin, gamma-plugin\n/);
+  assert.match(plain, /Developer tools \(0\)/);
+  assert.match(plain, /WARNING cursor: w \(~\/\.cursor\/x\)/);
+  assert.match(plain, /Summary: 1 agent, 0 developer tools, 2 findings \(1 warning\)\n$/);
+  const wrapped = renderTerminal(sample, false, false, 40);
+  assert.match(wrapped, /  Plugins: alpha-plugin, beta-plugin,\n           delta-plugin, gamma-plugin\n/);
+  assert.ok(wrapped.split('\n').every(l => l.length <= 40 || !l.includes('Plugins')));
 });

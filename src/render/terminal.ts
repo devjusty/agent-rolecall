@@ -1,21 +1,47 @@
 import type { Report, Tool } from '../model.js';
 
-function via(tool: Tool): string {
-  if (tool.installSources.length) return ` via ${tool.installSources.join(', ')}`;
-  const executables = [...new Set(tool.evidence.filter(item => item.kind === 'executable').map(item => item.path))];
-  return executables.length ? ` via ${executables.join(', ')}` : '';
+const tilde = (path: string, home: string): string =>
+  home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
+function list(indent: string, label: string, items: string[], width?: number): string[] {
+  const head = `${indent}${label}: `;
+  if (!width) return [head + items.join(', ')];
+  const pad = ' '.repeat(head.length);
+  const out: string[] = [];
+  let current = head;
+  let empty = true;
+  items.forEach((item, i) => {
+    const piece = item + (i < items.length - 1 ? ',' : '');
+    if (!empty && current.length + piece.length > width) { out.push(current.trimEnd()); current = pad; empty = true; }
+    current += `${piece} `;
+    empty = false;
+  });
+  out.push(current.trimEnd());
+  return out;
 }
 
-function line(tool: Tool, expanded: boolean): string {
+function via(tool: Tool, home: string): string {
+  if (tool.installSources.length) return ` via ${tool.installSources.join(', ')}`;
+  const executables = [...new Set(tool.evidence.filter(item => item.kind === 'executable').map(item => item.path))];
+  if (!executables.length) return '';
+  return ` via ${tilde(executables[0], home)}${executables.length > 1 ? ` (+${executables.length - 1} more)` : ''}`;
+}
+
+function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
   const plugins = [...new Set(tool.components.filter(c => c.kind === 'plugin').map(c => c.name))].sort();
   const counts = !expanded ? [] : (['skill', 'hook'] as const)
     .map(kind => [kind, tool.components.filter(c => c.kind === kind).length] as const)
     .filter(([, n]) => n).map(([kind, n]) => `${kind[0].toUpperCase()}${kind.slice(1)}s: ${n}`);
-  return `- ${tool.name} (${tool.status})${via(tool)}${counts.length ? `\n  ${counts.join(', ')}` : ''}${plugins.length ? `\n  Plugins: ${plugins.join(', ')}` : ''}`;
+  return [`- ${tool.name} (${tool.status})${via(tool, home)}`,
+    ...(counts.length ? [`  ${counts.join(', ')}`] : []),
+    ...(plugins.length ? list('  ', 'Plugins', plugins, width) : [])];
 }
 
 // Per-tool skill breakdown: names grouped by scope, with skills whose SKILL.md is missing flagged.
-function skillSection(report: Report): string[] {
+function skillSection(report: Report, width?: number): string[] {
   const lines: string[] = [];
   for (const tool of report.tools) {
     const groups = new Map<string, Set<string>>();
@@ -30,23 +56,30 @@ function skillSection(report: Report): string[] {
     lines.push(`- ${tool.name} (${total})`);
     for (const scope of ['user', 'project', 'system']) {
       const names = groups.get(scope);
-      if (names) lines.push(`  ${scope} (${names.size}): ${[...names].sort().join(', ')}`);
+      if (names) lines.push(...list('  ', `${scope} (${names.size})`, [...names].sort(), width));
     }
   }
   return ['Skills', ...(lines.length ? lines : ['- None detected'])];
 }
 
-export function renderTerminal(report: Report, expanded = false, skills = false): string {
+// `width` (terminal columns) enables wrapping of long lists; omit it for unwrapped output (pipes, files).
+export function renderTerminal(report: Report, expanded = false, skills = false, width?: number): string {
+  const home = report.scope.home;
   const agents = report.tools.filter(tool => tool.category === 'agent');
   const developers = report.tools.filter(tool => tool.category === 'developer-tool');
+  const section = (title: string, tools: Tool[]): string[] => [`${title} (${tools.length})`,
+    ...(tools.length ? tools.flatMap(tool => entry(tool, expanded, home, width)) : ['- None detected']), ''];
   const lines = [
     'Agent Inventory', `Scope: ${report.scope.home} + ${report.scope.cwd}`, '',
-    'Agents', ...(agents.length ? agents.map(tool => line(tool, expanded)) : ['- None detected']), '',
-    'Developer tools', ...(developers.length ? developers.map(tool => line(tool, expanded)) : ['- None detected']), '',
-    ...(skills ? [...skillSection(report), ''] : []),
+    ...section('Agents', agents), ...section('Developer tools', developers),
+    ...(skills ? [...skillSection(report, width), ''] : []),
     `Findings: ${report.findings.length}`,
   ];
   if (expanded) lines.push(...report.findings.map(finding =>
-    `- ${finding.severity.toUpperCase()} ${finding.toolId || 'scan'}: ${finding.message}${finding.path ? ` (${finding.path})` : ''}`));
+    `- ${finding.severity.toUpperCase()} ${finding.toolId || 'scan'}: ${finding.message}${finding.path ? ` (${tilde(finding.path, home)})` : ''}`));
+  const bySeverity = (['error', 'warning'] as const)
+    .map(severity => [severity, report.findings.filter(f => f.severity === severity).length] as const)
+    .filter(([, n]) => n).map(([severity, n]) => plural(n, severity));
+  lines.push('', `Summary: ${plural(agents.length, 'agent')}, ${plural(developers.length, 'developer tool')}, ${plural(report.findings.length, 'finding')}${bySeverity.length ? ` (${bySeverity.join(', ')})` : ''}`);
   return `${lines.join('\n')}\n`;
 }

@@ -117,3 +117,14 @@ test('--skills is accepted and adds a Skills section', async () => {
   assert.equal(code, 0);
   assert.match(out.join(''), /\nSkills\n- None detected\n/);
 });
+
+test('terminal output ends with a summary and accepts io.columns', async () => {
+  const ctx = { home: '/h', cwd: '/w', platform: 'linux' as const, env: {},
+    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async findOnPath() { return []; } },
+    probe: { async run() { return { stdout: '', error: 'unavailable' as const }; } } };
+  const out: string[] = []; const files: string[] = [];
+  await run([], { stdout: t => out.push(t), stderr() {}, async writeFile(_p, t) { files.push(t); }, context: ctx, columns: 20 });
+  assert.match(out.join(''), /Summary: 0 agents, 0 developer tools, \d+ findings?.*\n$/);
+  await run(['--output', 'x.txt'], { stdout() {}, stderr() {}, async writeFile(_p, t) { files.push(t); }, context: ctx, columns: 20 });
+  assert.match(files[0], /Agents \(0\)/);
+});

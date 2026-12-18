@@ -25,16 +25,20 @@ An *illustrative* terminal report (not output from your machine):
 Agent Inventory
 Scope: /home/you + /home/you/project
 
-Agents
-- Claude Code (installed) via npm
+Agents (2)
+- Claude Code (installed) via ~/.local/bin/claude
   Plugins: example@marketplace
 - fx (footprint)
 
-Developer tools
+Developer tools (1)
 - Agent Browser (installed) via homebrew
 
 Findings: 1
+
+Summary: 2 agents, 1 developer tool, 1 finding
 ```
+
+Terminal output shortens your home directory to `~` (the `Scope:` line keeps the full paths), collapses several executable paths to the first one plus `(+N more)`, and, when stdout is a terminal, wraps long plugin and skill lists to the terminal width. Piped output and `--output` files are never wrapped. Wrapping and path shortening apply to the terminal format only.
 
 Plugins found in configuration or plugin directories are listed under their tool (names only; local-path entries show as `[unverified plugin]`).
 

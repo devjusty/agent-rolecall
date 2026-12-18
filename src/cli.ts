@@ -47,6 +47,7 @@ export type CliIo = {
   stderr(text: string): void;
   writeFile(path: string, text: string): Promise<void>;
   context?: ScanContext;
+  columns?: number;
 };
 
 export async function run(argv: string[], io: CliIo): Promise<number> {
@@ -72,7 +73,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     const report = await scan(context, [homebrew, npm, pnpm, dpkg, rpm, managed, claude, opencode, codex,
       cursor, windsurf, devin, grok, cline, fx, crush, gemini, antigravity, copilot, goose, amp, kiro, ecc, omo, router9, headroom, headroomDesktop, archon, beads, gsd, ollama, lmstudio, generic]);
     const text = format === 'json' ? renderJson(report) : format === 'md' ? renderMarkdown(report)
-      : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded, skills);
+      : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded, skills, output ? undefined : io.columns);
     if (output) await io.writeFile(output, text);
     else io.stdout(text);
     return report.findings.some(finding => finding.code === 'scan-incomplete') ? 1 : 0;

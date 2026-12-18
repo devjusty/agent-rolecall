@@ -18,12 +18,12 @@
     "build": "tsc",
     "test": "npm run build && node --test dist/test/*.test.js"
   },
-  "devDependencies": {
-    "@types/node": "^22.0.0",
-    "typescript": "^5.0.0"
-  },
   "dependencies": {
     "jsonc-parser": "^3.3.1",
     "smol-toml": "^1.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.0.0"
   }
 }
