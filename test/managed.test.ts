@@ -75,3 +75,40 @@ test('malformed package.json yields a warning and no tool', async () => {
 test('missing roots are silent', async () => {
   assert.deepEqual(await adapter.scan(context({})), { tools: [], findings: [] });
 });
+
+const pnpmRoot = '/home/a/.local/share/pnpm/global/5';
+const pnpmFiles = (store: string[] = [], deps = '{"@openai/codex":"^0.1.0","lodash":"1"}') => ({
+  [`${pnpmRoot}/package.json`]: `{"dependencies":${deps}}`,
+  ...Object.fromEntries(store.map(entry => [`${pnpmRoot}/node_modules/.pnpm/${entry}/package.json`, '{}'])),
+});
+
+test('pnpm global package is reported via pnpm with the store version', async () => {
+  const result = await adapter.scan(context(pnpmFiles(['@openai+codex@0.1.2'])));
+  assert.equal(result.tools.length, 1);
+  assert.equal(result.tools[0].id, 'codex');
+  assert.deepEqual(result.tools[0].installSources, ['pnpm']);
+  assert.equal(result.tools[0].version, '0.1.2');
+});
+
+test('pnpm peer suffix is stripped from the version', async () => {
+  const result = await adapter.scan(context(pnpmFiles(['@openai+codex@0.1.2_react@18.0.0'])));
+  assert.equal(result.tools[0].version, '0.1.2');
+});
+
+test('pnpm package without a store entry has no version', async () => {
+  const result = await adapter.scan(context(pnpmFiles()));
+  assert.equal(result.tools[0].id, 'codex');
+  assert.equal(result.tools[0].version, undefined);
+});
+
+test('PNPM_HOME override replaces the default root', async () => {
+  const files = Object.fromEntries(Object.entries(pnpmFiles(['@openai+codex@0.1.2'])).map(([k, v]) => [k.replace('/home/a/.local/share/pnpm', '/opt/pnpm'), v]));
+  assert.equal((await adapter.scan(context(files, { PNPM_HOME: '/opt/pnpm' }))).tools.length, 1);
+  assert.equal((await adapter.scan(context(files))).tools.length, 0);
+});
+
+test('invalid pnpm global package.json yields a warning', async () => {
+  const result = await adapter.scan(context({ [`${pnpmRoot}/package.json`]: '{' }));
+  assert.equal(result.tools.length, 0);
+  assert.deepEqual(result.findings.map(f => f.code), ['malformed-package-metadata']);
+});

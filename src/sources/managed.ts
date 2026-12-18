@@ -59,6 +59,36 @@ async function scanNode(context: ScanContext, versionsDir: string, modulesFor: (
   }
 }
 
+function pnpmRoots(context: ScanContext): string[] {
+  if (context.env.PNPM_HOME) return [context.env.PNPM_HOME];
+  return [join(context.home, '.local/share/pnpm'), ...(context.platform === 'darwin' ? [join(context.home, 'Library/pnpm')] : [])];
+}
+
+async function scanPnpm(context: ScanContext, root: string, result: Result): Promise<void> {
+  const global = join(root, 'global');
+  const listed = await context.fs.list(global);
+  if (listed.error) { malformed(result); return; }
+  for (const dir of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
+    const path = join(global, dir, 'package.json');
+    const file = await context.fs.readText(path);
+    if (file.error) { malformed(result); continue; }
+    if (file.value === undefined) continue;
+    let dependencies: unknown;
+    try { dependencies = (JSON.parse(file.value) as { dependencies?: unknown })?.dependencies; }
+    catch { malformed(result); continue; }
+    if (dependencies === undefined) continue;
+    if (!dependencies || typeof dependencies !== 'object' || Array.isArray(dependencies)) { malformed(result); continue; }
+    const store = (await context.fs.list(join(global, dir, 'node_modules/.pnpm'))).value ?? [];
+    for (const name of Object.keys(dependencies)) {
+      if (!NAME.test(name) || !classify('pnpm', name)) continue;
+      const prefix = `${name.replace('/', '+')}@`;
+      const entry = store.find(item => item.startsWith(prefix));
+      const version = entry?.slice(prefix.length).split('_')[0];
+      addTool(result, 'pnpm', name, version && validVersion(version) ? version : undefined, path);
+    }
+  }
+}
+
 export const adapter: Adapter = {
   id: 'managed',
   async scan(context) {
@@ -71,6 +101,7 @@ export const adapter: Adapter = {
       const versions = join(root, 'node-versions');
       await scanNode(context, versions, version => join(versions, version, 'installation/lib/node_modules'), result);
     }
+    for (const root of pnpmRoots(context)) await scanPnpm(context, root, result);
     return result;
   },
 };
