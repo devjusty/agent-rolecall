@@ -69,8 +69,8 @@ function skillLabel(c: Tool['components'][number]): string {
 type ToolSkills = { groups: Map<string, Set<string>>; linked: number; refs: string[] };
 
 function addSkill(result: ToolSkills, c: Component): void {
-  if (!result.groups.has(c.source.scope)) result.groups.set(c.source.scope, new Set());
-  const names = result.groups.get(c.source.scope)!;
+  const names = result.groups.get(c.source.scope) ?? new Set<string>();
+  result.groups.set(c.source.scope, names);
   const label = skillLabel(c);
   if (!names.has(label)) {
     result.refs.push(c.referencedPath || `${c.source.path}/${c.name}`);

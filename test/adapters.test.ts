@@ -31,7 +31,13 @@ import { omoAdapter as omo } from '../src/adapters/omo.js';
 import { genericAdapter as generic } from '../src/adapters/generic.js';
 import { run } from '../src/cli.js';
 import { renderTerminal } from '../src/render/terminal.js';
-import type { ScanContext } from '../src/model.js';
+import type { Report, ScanContext, Tool } from '../src/model.js';
+
+function toolOf(report: Report, id: string): Tool {
+  const tool = report.tools.find(t => t.id === id);
+  assert.ok(tool, `missing tool ${id}`);
+  return tool;
+}
 
 async function fixture(run: (ctx: ScanContext) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'inventory-agents-'));
@@ -765,8 +771,7 @@ test('review fixes: URL plugin names, Gemini extension files, dot skill dirs, ba
     await mkdir(join(ctx.home, '.omo'), { recursive: true });
     const report = await scan(ctx, [opencode, gemini, codex, omo]);
     const plugins = (id: string) =>
-      report.tools
-        .find(t => t.id === id)!
+      toolOf(report, id)
         .components.filter(c => c.kind === 'plugin')
         .map(c => c.name)
         .sort();
@@ -946,7 +951,7 @@ test('Copilot CLI, Goose, Amp and Kiro inventory config footprints without claim
         ['kiro', 'footprint'],
       ],
     );
-    const comps = (id: string) => report.tools.find(t => t.id === id)!.components.map(c => `${c.kind}:${c.name}`);
+    const comps = (id: string) => toolOf(report, id).components.map(c => `${c.kind}:${c.name}`);
     assert.ok(comps('copilot-cli').includes('skill:review'));
     assert.ok(comps('goose').includes('config:config.yaml') && comps('goose').includes('config:r.yaml'));
     assert.ok(comps('amp').includes('plugin:p.ts'));
@@ -975,7 +980,7 @@ test('Ollama and LM Studio detected from data dirs and executables', async () =>
         ['ollama', 'footprint'],
       ],
     );
-    assert.ok(footprint.tools.find(t => t.id === 'ollama')!.evidence.some(e => e.path === models));
+    assert.ok(toolOf(footprint, 'ollama').evidence.some(e => e.path === models));
     const bin = join(ctx.home, 'bin');
     await mkdir(bin);
     for (const name of ['ollama', 'lms']) {
@@ -1077,7 +1082,7 @@ test('shared skill roots (~/.agents, ~/.config/agents, project .agents) are repo
     await mkdir(join(ctx.home, '.claude', 'skills'), { recursive: true });
     await symlink('../../.agents/skills/afk', join(ctx.home, '.claude', 'skills', 'afk'));
     const report = await scan(ctx, [claude, generic]);
-    const shared = report.tools.find(t => t.id === 'generic')!;
+    const shared = toolOf(report, 'generic');
     assert.equal(shared.status, 'footprint');
     assert.ok(shared.evidence.every(e => e.confidence === 'inferred'));
     assert.deepEqual(shared.components.map(c => `${c.source.scope}:${c.name}:${c.status}`).sort(), [

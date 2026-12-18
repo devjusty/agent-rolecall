@@ -86,8 +86,10 @@ test('global detector failure preserves a report but returns nonzero', async () 
   const fail = async (): Promise<never> => {
     throw new Error('broken');
   };
-  fixture.io.context!.fs = { stat: fail, readText: fail, list: fail, links: fail, findOnPath: fail };
-  fixture.io.context!.probe = { run: fail };
+  const context = fixture.io.context;
+  assert.ok(context);
+  context.fs = { stat: fail, readText: fail, list: fail, links: fail, findOnPath: fail };
+  context.probe = { run: fail };
   assert.equal(await run(['--format', 'json'], fixture.io), 1);
   assert.ok(JSON.parse(fixture.output[0]).findings.some((finding: { code: string }) => finding.code === 'scan-incomplete'));
 });
@@ -146,7 +148,12 @@ test('CLI reports fx project configuration as a distinct agent', async () => {
     await mkdir(home);
     await mkdir(cwd);
     await writeFile(join(cwd, '.fx.json'), '{}');
-    fixture.io.context = { ...fixture.io.context!, home, cwd, fs: (await import('../src/fs.js')).createReadonlyFs() };
+    fixture.io.context = {
+      ...(fixture.io.context as NonNullable<typeof fixture.io.context>),
+      home,
+      cwd,
+      fs: (await import('../src/fs.js')).createReadonlyFs(),
+    };
     assert.equal(await run(['--format', 'json'], fixture.io), 0);
     const report = JSON.parse(fixture.output[0]);
     assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'fx')?.status, 'footprint');

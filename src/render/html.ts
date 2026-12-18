@@ -5,7 +5,10 @@ function escapeHtml(value: string): string {
 }
 function toolRows(tools: Tool[]): string {
   return tools
-    .map(tool => `<tr><td>${escapeHtml(tool.name)}</td><td>${tool.status}</td><td>${escapeHtml(tool.installSources.join(', ') || '—')}</td></tr>`)
+    .map(
+      tool =>
+        `<tr><td>${escapeHtml(tool.name)}</td><td>${tool.status}</td><td>${escapeHtml(tool.installSources.join(', ') || '—')}</td></tr>`,
+    )
     .join('');
 }
 function table(headers: string[], body: string): string {
