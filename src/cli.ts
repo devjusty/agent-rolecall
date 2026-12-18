@@ -32,6 +32,7 @@ import { adapter as archon } from './adapters/archon.js';
 import { adapter as beads } from './adapters/beads.js';
 import { adapter as gsd } from './adapters/gsd.js';
 import { adapter as omo } from './adapters/omo.js';
+import { adapter as copilot } from './adapters/copilot.js';
 import { adapter as generic } from './adapters/generic.js';
 import type { ScanContext } from './model.js';
 
@@ -62,7 +63,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     const context = io.context || { home: homedir(), cwd: process.cwd(), platform: process.platform,
       env: process.env, fs: createReadonlyFs(), probe: createMetadataProbe(process.env) };
     const report = await scan(context, [homebrew, npm, pnpm, dpkg, rpm, managed, claude, opencode, codex,
-      cursor, windsurf, devin, grok, cline, fx, crush, gemini, antigravity, ecc, omo, router9, headroom, headroomDesktop, archon, beads, gsd, generic]);
+      cursor, windsurf, devin, grok, cline, fx, crush, gemini, antigravity, copilot, ecc, omo, router9, headroom, headroomDesktop, archon, beads, gsd, generic]);
     const text = format === 'json' ? renderJson(report) : format === 'md' ? renderMarkdown(report)
       : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded);
     if (output) await io.writeFile(output, text);
