@@ -1,6 +1,6 @@
 {
   "name": "agent-inventory",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "Offline inventory of coding agents and curated developer tools",
   "type": "module",
   "bin": {

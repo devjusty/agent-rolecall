@@ -58,7 +58,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help') { io.stdout(`${usage}\n`); return 0; }
-    if (arg === '--version') { io.stdout('0.1.0\n'); return 0; }
+    if (arg === '--version') { io.stdout('0.0.1\n'); return 0; }
     if (arg === '--audit') { expanded = true; continue; }
     if (arg === '--skills') { skills = true; continue; }
     if (arg === '--format' && ['terminal','json','md','html'].includes(argv[i + 1])) {
