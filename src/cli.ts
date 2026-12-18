@@ -26,6 +26,7 @@ import { adapter as gemini } from './adapters/gemini.js';
 import { adapter as antigravity } from './adapters/antigravity.js';
 import { adapter as ecc } from './adapters/ecc.js';
 import { adapter as router9 } from './adapters/router9.js';
+import { adapter as headroom } from './adapters/headroom.js';
 import { adapter as omo } from './adapters/omo.js';
 import { adapter as generic } from './adapters/generic.js';
 import type { ScanContext } from './model.js';
@@ -57,7 +58,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     const context = io.context || { home: homedir(), cwd: process.cwd(), platform: process.platform,
       env: process.env, fs: createReadonlyFs(), probe: createMetadataProbe(process.env) };
     const report = await scan(context, [homebrew, npm, pnpm, dpkg, rpm, managed, claude, opencode, codex,
-      cursor, windsurf, devin, grok, cline, fx, crush, gemini, antigravity, ecc, omo, router9, generic]);
+      cursor, windsurf, devin, grok, cline, fx, crush, gemini, antigravity, ecc, omo, router9, headroom, generic]);
     const text = format === 'json' ? renderJson(report) : format === 'md' ? renderMarkdown(report)
       : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded);
     if (output) await io.writeFile(output, text);
