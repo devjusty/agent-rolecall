@@ -39,7 +39,7 @@ import { gooseAdapter as goose } from './adapters/goose.js';
 import { ampAdapter as amp } from './adapters/amp.js';
 import { kiroAdapter as kiro } from './adapters/kiro.js';
 import { genericAdapter as generic } from './adapters/generic.js';
-import type { ScanContext } from './model.js';
+import type { Report, ScanContext } from './model.js';
 
 const usage = 'Usage: agent-inventory [--format terminal|json|md|html] [--output PATH] [--audit] [--skills] [--help] [--version]';
 export type CliIo = {
@@ -50,31 +50,59 @@ export type CliIo = {
   columns?: number;
 };
 
-export async function run(argv: string[], io: CliIo): Promise<number> {
-  let format: 'terminal' | 'json' | 'md' | 'html' = 'terminal';
-  let output: string | undefined;
-  let expanded = false;
-  let skills = false;
+const formats = ['terminal', 'json', 'md', 'html'] as const;
+type Format = typeof formats[number];
+type Options = { format: Format; output?: string; expanded: boolean; skills: boolean };
+type Exit = { code: number; stdout?: string; stderr?: string };
+
+function parseArgs(argv: string[]): Options | Exit {
+  const options: Options = { format: 'terminal', expanded: false, skills: false };
+  const bad = (arg: string): Exit => ({ code: 2, stderr: `${usage}\nUnknown or incomplete option: ${arg}\n` });
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--help') { io.stdout(`${usage}\n`); return 0; }
-    if (arg === '--version') { io.stdout('0.0.1\n'); return 0; }
-    if (arg === '--audit') { expanded = true; continue; }
-    if (arg === '--skills') { skills = true; continue; }
-    if (arg === '--format' && ['terminal','json','md','html'].includes(argv[i + 1])) {
-      format = argv[++i] as 'terminal' | 'json' | 'md' | 'html'; continue;
+    const next = argv[i + 1];
+    switch (arg) {
+      case '--help': return { code: 0, stdout: `${usage}\n` };
+      case '--version': return { code: 0, stdout: '0.0.1\n' };
+      case '--audit': options.expanded = true; break;
+      case '--skills': options.skills = true; break;
+      case '--format':
+        if (!(formats as readonly string[]).includes(next)) return bad(arg);
+        options.format = argv[++i] as Format; break;
+      case '--output':
+        if (!next) return bad(arg);
+        options.output = argv[++i]; break;
+      default: return bad(arg);
     }
-    if (arg === '--output' && argv[i + 1]) { output = argv[++i]; continue; }
-    io.stderr(`${usage}\nUnknown or incomplete option: ${arg}\n`); return 2;
+  }
+  return options;
+}
+
+// Source adapters first so catalog packages are known before agent and footprint adapters merge their evidence.
+const adapters = [homebrew, npm, pnpm, dpkg, rpm, managed, claude, opencode, codex, cursor, windsurf, devin, grok, cline,
+  fx, crush, gemini, antigravity, copilot, goose, amp, kiro, ecc, omo, router9, headroom, headroomDesktop, archon,
+  beads, gsd, ollama, lmstudio, generic];
+
+function render(report: Report, options: Options, columns?: number): string {
+  if (options.format === 'json') return renderJson(report);
+  if (options.format === 'md') return renderMarkdown(report);
+  if (options.format === 'html') return renderHtml(report);
+  return renderTerminal(report, options.expanded, options.skills, options.output ? undefined : columns);
+}
+
+export async function run(argv: string[], io: CliIo): Promise<number> {
+  const parsed = parseArgs(argv);
+  if ('code' in parsed) {
+    if (parsed.stdout) io.stdout(parsed.stdout);
+    if (parsed.stderr) io.stderr(parsed.stderr);
+    return parsed.code;
   }
   try {
     const context = io.context || { home: homedir(), cwd: process.cwd(), platform: process.platform,
       env: process.env, fs: createReadonlyFs(), probe: createMetadataProbe(process.env) };
-    const report = await scan(context, [homebrew, npm, pnpm, dpkg, rpm, managed, claude, opencode, codex,
-      cursor, windsurf, devin, grok, cline, fx, crush, gemini, antigravity, copilot, goose, amp, kiro, ecc, omo, router9, headroom, headroomDesktop, archon, beads, gsd, ollama, lmstudio, generic]);
-    const text = format === 'json' ? renderJson(report) : format === 'md' ? renderMarkdown(report)
-      : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded, skills, output ? undefined : io.columns);
-    if (output) await io.writeFile(output, text);
+    const report = await scan(context, adapters);
+    const text = render(report, parsed, io.columns);
+    if (parsed.output) await io.writeFile(parsed.output, text);
     else io.stdout(text);
     return report.findings.some(finding => finding.code === 'scan-incomplete') ? 1 : 0;
   } catch {
@@ -82,4 +110,3 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     return 1;
   }
 }
-
