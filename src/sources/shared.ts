@@ -1,11 +1,17 @@
 import { classify, type PackageSource } from '../catalog.js';
 import type { Adapter, ScanContext, Tool, Finding, Evidence } from '../model.js';
 
+const managerBinary = { homebrew: 'brew', npm: 'npm', pnpm: 'pnpm', dpkg: 'dpkg-query', rpm: 'rpm' } as const;
+
 export async function packages(context: ScanContext, manager: 'homebrew' | 'npm' | 'pnpm' | 'dpkg' | 'rpm',
   entries: (value: unknown) => { source: PackageSource; name: string; version?: string }[],
   parse: (stdout: string) => unknown = JSON.parse): Promise<ReturnType<Adapter['scan']> extends Promise<infer T> ? T : never> {
   const result = await context.probe.run(manager);
   if (result.error) {
+    // Manager absent from PATH entirely: nothing to report. Present but outside the trusted dirs: say so.
+    if (result.error === 'not-found' && !(await context.fs.findOnPath(managerBinary[manager], context)).length) {
+      return { tools: [], findings: [] };
+    }
     const message = result.error === 'not-found'
       ? manager === 'npm' || manager === 'pnpm'
         ? `${manager} not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)`

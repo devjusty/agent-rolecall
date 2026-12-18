@@ -198,10 +198,14 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
   assert.equal((await probe.run('npm')).error, 'not-found');
   assert.equal((await probe.run('rpm')).error, 'not-found');
 
+  // Managers exist on PATH but outside the trusted dirs.
   const notFoundCtx: ScanContext = {
     ...context(),
+    fs: { async findOnPath(name: string) { return [`/opt/untrusted/bin/${name}`]; } } as unknown as ScanContext['fs'],
     probe: { async run() { return { stdout: '', error: 'not-found' }; } },
   };
+  const absentCtx: ScanContext = { ...notFoundCtx, fs: { async findOnPath() { return []; } } as unknown as ScanContext['fs'] };
+  assert.deepEqual((await scan(absentCtx, [npm, pnpm, rpm])).findings, []);
   const bare = await scan(notFoundCtx, [npm, pnpm, rpm]);
   assert.deepEqual(bare.findings.map(finding => finding.message), [
     'npm not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)',
