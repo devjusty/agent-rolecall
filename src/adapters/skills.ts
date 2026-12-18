@@ -5,6 +5,22 @@ import type { Located, Sink } from './sink.js';
 type Status = NonNullable<Component['status']>;
 type SkillCheck = { manifest: string; status: Status };
 
+// Adds skills found in the sub-directories of `path` (skills, or containers of skills); true when any were found.
+async function scanChildren(context: ScanContext, sink: Sink, path: string, source: Evidence, depth: number): Promise<boolean> {
+  let any = false;
+  for (const child of (await context.fs.list(path)).value || []) {
+    const childPath = join(path, child);
+    if ((await context.fs.stat(childPath)).value !== 'directory') continue;
+    const result = await findSkills(context, sink, childPath, source, depth);
+    if (result !== 'container' && result.status !== 'present') continue;
+    if (result !== 'container') {
+      sink.components.push({ kind: 'skill', name: child, source, referencedPath: result.manifest, status: 'present' });
+    }
+    any = true;
+  }
+  return any;
+}
+
 // Returns the dir's own SKILL.md status, or 'container' after adding skills found beneath it.
 async function findSkills(context: ScanContext, sink: Sink, path: string, source: Evidence, depth: number): Promise<SkillCheck | 'container'> {
   const manifest = join(path, 'SKILL.md');
@@ -12,17 +28,7 @@ async function findSkills(context: ScanContext, sink: Sink, path: string, source
   if (own.value === 'file') return { manifest, status: 'present' };
   const miss: SkillCheck = { manifest, status: own.error ? 'unverified' : 'missing' };
   if (depth === 0) return miss;
-  let any = false;
-  for (const child of (await context.fs.list(path)).value || []) {
-    const childPath = join(path, child);
-    if ((await context.fs.stat(childPath)).value !== 'directory') continue;
-    const result = await findSkills(context, sink, childPath, source, depth - 1);
-    if (result === 'container') { any = true; continue; }
-    if (result.status !== 'present') continue;
-    sink.components.push({ kind: 'skill', name: child, source, referencedPath: result.manifest, status: 'present' });
-    any = true;
-  }
-  return any ? 'container' : miss;
+  return (await scanChildren(context, sink, path, source, depth - 1)) ? 'container' : miss;
 }
 
 // One directory entry of a skills dir: a skill (dir with SKILL.md) or a container (synced/<uuid>/<skill>, .system/<skill>).

@@ -1,4 +1,4 @@
-import type { Report, Tool } from '../model.js';
+import type { Component, Report, Tool } from '../model.js';
 
 const tilde = (path: string, home: string): string =>
   home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
@@ -49,20 +49,21 @@ function skillLabel(c: Tool['components'][number]): string {
 
 type ToolSkills = { groups: Map<string, Set<string>>; linked: number; refs: string[] };
 
+function addSkill(result: ToolSkills, c: Component): void {
+  if (!result.groups.has(c.source.scope)) result.groups.set(c.source.scope, new Set());
+  const names = result.groups.get(c.source.scope)!;
+  const label = skillLabel(c);
+  if (!names.has(label)) {
+    result.refs.push(c.referencedPath || `${c.source.path}/${c.name}`);
+    if (c.linkTarget) result.linked++;
+  }
+  names.add(label);
+}
+
 // A tool's skill labels grouped by scope; `refs` holds one referenced path per distinct entry (for unique totals).
 function collectSkills(tool: Tool): ToolSkills {
   const result: ToolSkills = { groups: new Map(), linked: 0, refs: [] };
-  for (const c of tool.components) {
-    if (c.kind !== 'skill') continue;
-    if (!result.groups.has(c.source.scope)) result.groups.set(c.source.scope, new Set());
-    const names = result.groups.get(c.source.scope)!;
-    const label = skillLabel(c);
-    if (!names.has(label)) {
-      result.refs.push(c.referencedPath || `${c.source.path}/${c.name}`);
-      if (c.linkTarget) result.linked++;
-    }
-    names.add(label);
-  }
+  for (const c of tool.components) if (c.kind === 'skill') addSkill(result, c);
   return result;
 }
 

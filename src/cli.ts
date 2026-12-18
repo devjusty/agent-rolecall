@@ -55,25 +55,27 @@ type Format = typeof formats[number];
 type Options = { format: Format; output?: string; expanded: boolean; skills: boolean };
 type Exit = { code: number; stdout?: string; stderr?: string };
 
+const exits: Record<string, Exit> = {
+  '--help': { code: 0, stdout: `${usage}\n` },
+  '--version': { code: 0, stdout: '0.0.1\n' },
+};
+const toggles: Record<string, Partial<Options>> = { '--audit': { expanded: true }, '--skills': { skills: true } };
+// A value flag returns the options it sets, or undefined when its value is missing or invalid.
+const valueFlags: Record<string, (value: string | undefined) => Partial<Options> | undefined> = {
+  '--format': value => (formats as readonly (string | undefined)[]).includes(value) ? { format: value as Format } : undefined,
+  '--output': value => value ? { output: value } : undefined,
+};
+
 function parseArgs(argv: string[]): Options | Exit {
   const options: Options = { format: 'terminal', expanded: false, skills: false };
-  const bad = (arg: string): Exit => ({ code: 2, stderr: `${usage}\nUnknown or incomplete option: ${arg}\n` });
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    const next = argv[i + 1];
-    switch (arg) {
-      case '--help': return { code: 0, stdout: `${usage}\n` };
-      case '--version': return { code: 0, stdout: '0.0.1\n' };
-      case '--audit': options.expanded = true; break;
-      case '--skills': options.skills = true; break;
-      case '--format':
-        if (!(formats as readonly string[]).includes(next)) return bad(arg);
-        options.format = argv[++i] as Format; break;
-      case '--output':
-        if (!next) return bad(arg);
-        options.output = argv[++i]; break;
-      default: return bad(arg);
-    }
+    if (Object.hasOwn(exits, arg)) return exits[arg];
+    if (Object.hasOwn(toggles, arg)) { Object.assign(options, toggles[arg]); continue; }
+    const parsed = Object.hasOwn(valueFlags, arg) ? valueFlags[arg](argv[i + 1]) : undefined;
+    if (!parsed) return { code: 2, stderr: `${usage}\nUnknown or incomplete option: ${arg}\n` };
+    Object.assign(options, parsed);
+    i++;
   }
   return options;
 }
