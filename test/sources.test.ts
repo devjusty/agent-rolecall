@@ -41,6 +41,22 @@ test('fx CLI has its own identity and is not inferred from the libfx SDK', () =>
   assert.deepEqual(fx?.executables, ['fx']);
 });
 
+test('Crush package metadata maps only its formula and scoped npm package', async () => {
+  assert.equal(classify('homebrew-formula', 'crush')?.id, 'crush');
+  assert.equal(classify('npm', '@charmland/crush')?.id, 'crush');
+  assert.equal(classify('pnpm', '@charmland/crush')?.id, 'crush');
+  assert.equal(classify('npm', 'crush'), undefined);
+  assert.equal(classify('npm', 'libfx'), undefined);
+  const ctx = context({
+    homebrew: JSON.stringify({ formulae: [{ name: 'crush', installed: [{ version: '1.0' }] }], casks: [] }),
+    npm: JSON.stringify({ dependencies: { '@charmland/crush': { version: '1.0' } } }),
+    pnpm: JSON.stringify([{ dependencies: [{ name: '@charmland/crush', version: '1.0' }] }]),
+  });
+  const report = await scan(ctx, [homebrew, npm, pnpm]);
+  assert.deepEqual(report.tools.map(tool => tool.id), ['crush']);
+  assert.deepEqual(report.tools[0].installSources, ['homebrew', 'npm', 'pnpm']);
+});
+
 test('merges package sources, versions disagreement and agent config evidence', async () => {
   const config: Adapter = { id: 'config', async scan() { return { tools: [{
     id: 'claude-code', name: 'Claude Code', category: 'agent', status: 'footprint', evidence: [],

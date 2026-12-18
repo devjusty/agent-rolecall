@@ -67,6 +67,14 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
             for (const hookName of Object.keys(object.hooks)) components.push({ kind: 'hook', name: hookName, source, status: 'unverified' });
             capabilities.add('hooks');
           }
+          if (id === 'crush' && object.hooks && typeof object.hooks === 'object' && !Array.isArray(object.hooks)) {
+            for (const hookName of ['PreToolUse', 'PostToolUse', 'TurnEnd', 'PreCompact']) {
+              if (Object.hasOwn(object.hooks, hookName)) {
+                components.push({ kind: 'hook', name: hookName, source, status: 'unverified' });
+                capabilities.add('hooks');
+              }
+            }
+          }
           if (location.path.endsWith('plugin.json')) {
              const pluginName = pluginIdentifier(object.name);
             components.push({ kind: 'plugin', name: pluginName, source, status: 'present' });

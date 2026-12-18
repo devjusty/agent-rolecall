@@ -21,6 +21,7 @@ export const catalog: CatalogEntry[] = [
   { id: 'grok', name: 'Grok', category: 'agent', packages: {}, executables: [] },
   { id: 'devin', name: 'Devin', category: 'agent', packages: {}, executables: [] },
   { id: 'fx', name: 'fx', category: 'agent', packages: {}, executables: ['fx'] },
+  { id: 'crush', name: 'Crush', category: 'agent', packages: { 'homebrew-formula': ['crush'], npm: ['@charmland/crush'], pnpm: ['@charmland/crush'] }, executables: ['crush'] },
 ];
 
 export function classify(source: string, packageName: string): CatalogEntry | undefined {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReadonlyFs } from '../src/fs.js';
@@ -160,4 +160,57 @@ test('fx uses FX_HOME profile and discovers scoped configuration and skills with
     ['design', 'local', 'review', 'shared']);
   assert.equal(output[0].includes('CANARY'), false);
   assert.equal(fx.evidence.some((source: { path: string }) => source.path.includes('/.fx/settings.json')), false);
+}));
+
+test('Crush inventories executable, XDG/project config, skills, plugins and hook events without scripts', async () => fixture(async ctx => {
+  const xdg = join(ctx.home, 'custom-config');
+  const bin = join(ctx.home, 'bin');
+  ctx.env.XDG_CONFIG_HOME = xdg;
+  ctx.env.PATH = bin;
+  await mkdir(bin);
+  await writeFile(join(bin, 'crush'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+  await chmod(join(bin, 'crush'), 0o755);
+  await mkdir(join(xdg, 'crush', 'skills', 'global'), { recursive: true });
+  await mkdir(join(xdg, 'crush', 'plugins'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.crush', 'skills', 'local'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.crush', 'plugins'), { recursive: true });
+  await writeFile(join(xdg, 'crush', 'skills', 'global', 'SKILL.md'), '# Skill');
+  await writeFile(join(ctx.cwd, '.crush', 'skills', 'local', 'SKILL.md'), '# Skill');
+  await writeFile(join(xdg, 'crush', 'plugins', 'private.sh'), 'echo PLUGIN_CANARY');
+  await writeFile(join(ctx.cwd, '.crush', 'plugins', 'private.sh'), 'echo PLUGIN_CANARY');
+  await writeFile(join(xdg, 'crush', 'crushrc'), 'echo RC_CANARY');
+  await writeFile(join(ctx.cwd, '.crushrc'), 'echo RC_CANARY');
+  await writeFile(join(xdg, 'crush', 'crush.json'), JSON.stringify({ hooks: { PreToolUse: [{ command: 'echo HOOK_CANARY' }] } }));
+  await writeFile(join(ctx.cwd, '.crush.json'), JSON.stringify({ hooks: { TurnEnd: [{ command: 'echo HOOK_CANARY' }] } }));
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const report = JSON.parse(output[0]);
+  const crush = report.tools.filter((tool: { id: string }) => tool.id === 'crush');
+  assert.equal(crush.length, 1);
+  assert.equal(crush[0].status, 'installed');
+  assert.ok(crush[0].evidence.some((source: { kind: string }) => source.kind === 'executable'));
+  assert.ok(crush[0].components.some((component: { name: string; source: { scope: string } }) =>
+    component.name === 'crushrc' && component.source.scope === 'user'));
+  assert.ok(crush[0].components.some((component: { name: string; source: { scope: string } }) =>
+    component.name === '.crushrc' && component.source.scope === 'project'));
+  assert.deepEqual(crush[0].components.filter((component: { kind: string }) => component.kind === 'hook')
+    .map((component: { name: string }) => component.name).sort(), ['PreToolUse', 'TurnEnd']);
+  assert.deepEqual(crush[0].components.filter((component: { kind: string }) => component.kind === 'skill')
+    .map((component: { name: string }) => component.name).sort(), ['global', 'local']);
+  assert.equal(crush[0].components.filter((component: { kind: string }) => component.kind === 'plugin').length, 2);
+  for (const secret of ['RC_CANARY', 'HOOK_CANARY', 'PLUGIN_CANARY']) assert.equal(output[0].includes(secret), false);
+}));
+
+test('malformed Crush JSON reports warning but keeps valid configuration footprint', async () => fixture(async ctx => {
+  await writeFile(join(ctx.cwd, '.crush.json'), '{');
+  await writeFile(join(ctx.cwd, '.crushrc'), 'echo private');
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const report = JSON.parse(output[0]);
+  assert.ok(report.findings.some((finding: { code: string; toolId: string }) =>
+    finding.code === 'malformed-config' && finding.toolId === 'crush'));
+  assert.ok(report.tools.find((tool: { id: string }) => tool.id === 'crush')?.components.some(
+    (component: { name: string }) => component.name === '.crushrc'));
 }));
