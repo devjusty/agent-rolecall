@@ -1,18 +1,108 @@
 # Agent Inventory
 
-Read-only, offline inventory of local coding agents and curated developer tools. Requires Node.js 22+.
+Find the coding agents and selected developer tools visible on your machine, then see which configuration, skills, hooks, and plugins they leave in your home directory and current project. Agent Inventory is a **read-only, offline scanner**: it reports evidence and potential problems without running discovered agent code.
+
+Requires **Node.js 22 or newer**. The package has not been published as part of this repository, so start from a local clone:
 
 ```sh
-npx agent-inventory
-npx agent-inventory --format json --output inventory.json
-npx agent-inventory --format md --output inventory.md
-npx agent-inventory --format html --output inventory.html
+npm install
+npm run build
+node bin/agent-inventory.mjs
 ```
 
-For local development, run `npm install && npm run build`, then `node bin/agent-inventory.mjs --help`. A local install exposes the `agent-inventory` binary. The default format is a terminal overview; `--audit` expands terminal findings. JSON, Markdown, and HTML always contain findings. `--version` and `--help` do not scan.
+Run the command **from the project you want to inspect**. It scans your home directory and the current working directory; it does not walk all projects on your machine. If the package is published to npm later, `npx agent-inventory` will be the corresponding package invocation.
 
-The scan inspects the current user's home and the **current working directory**, not sibling projects. Supported agent identities are Claude Code, OpenCode, Codex, Cursor, Windsurf, Devin, Grok Build, and Cline. Generic unclaimed agent skills are marked inferred. The curated developer-tool catalog initially includes Herdr and Agent Browser. Homebrew, npm, and pnpm installed-package metadata can supplement direct PATH evidence; unknown packages are omitted. This is not exhaustive application or package inventory, and configuration-only evidence is labeled a footprint, not an installation.
+An *illustrative* terminal report (not output from your machine):
 
-No discovered hooks, plugins, or agent executables are run. The only subprocesses are bounded, read-only package-manager list queries from fixed system installation directories, isolated from the project directory and configured offline. If a manager cannot be safely resolved, its package-source inventory is unavailable; direct PATH evidence remains. On Windows, package-manager probes are currently skipped because common command shims require shell execution; filesystem and PATH-based discovery still work. Config values are not copied to the report, and sensitive names/paths are redacted. Unreadable or malformed input becomes a finding while other detectors continue. Do not treat the output as a secret store; review a report before sharing it.
+```text
+Agent Inventory
+Scope: /home/you + /home/you/project
 
-The normalized JSON contract has `schemaVersion: 1` with `tools`, provenance-bearing `evidence`, `components`, `findings`, and a presence/capability/finding-count `comparison`. HTML is self-contained and opens locally. `--output` writes only the named file; without it, output goes to stdout.
+Agents
+- Claude Code (installed) via npm
+- fx (footprint)
+
+Developer tools
+- Agent Browser (installed) via homebrew
+
+Findings: 1
+```
+
+`installed` means an executable, extension, or recognized installed package was detected. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. A product missing from the report is not proof that it is absent from the computer.
+
+## Usage
+
+```sh
+# Show findings beneath the terminal overview
+node bin/agent-inventory.mjs --audit
+
+# Save reports instead of printing to stdout
+node bin/agent-inventory.mjs --format json --output inventory.json
+node bin/agent-inventory.mjs --format md --output inventory.md
+node bin/agent-inventory.mjs --format html --output inventory.html
+
+node bin/agent-inventory.mjs --help
+node bin/agent-inventory.mjs --version
+```
+
+| Option | Behavior |
+| --- | --- |
+| `--format terminal\|json\|md\|html` | Choose the output format; `terminal` is the default. |
+| `--output PATH` | Write the report to one file instead of stdout. |
+| `--audit` | Expand findings in terminal output. JSON, Markdown, and HTML include findings without it. |
+| `--help` / `--version` | Print information without scanning. |
+
+The HTML report is self-contained and can be opened locally. Markdown and HTML include tool, component, comparison, and finding tables. JSON is the machine-readable format. Unknown or incomplete options exit with code `2`; a globally incomplete scan exits with code `1` while still producing a report when possible. Individual detector warnings need not make the whole scan fail.
+
+## What it recognizes
+
+Agent adapters inspect known user and project configuration locations and, where applicable, an executable on `PATH`. Package-source detection recognizes **only** the identifiers in this curated catalog:
+
+| Coding agent | Executable checked | Recognized installed package metadata |
+| --- | --- | --- |
+| Claude Code | `claude` | npm/pnpm `@anthropic-ai/claude-code` |
+| OpenCode | `opencode` | npm/pnpm `opencode-ai`; Homebrew formula `opencode` |
+| Codex | `codex` | npm/pnpm `@openai/codex`; Homebrew cask `codex` |
+| Cursor | `cursor` | Homebrew cask `cursor` |
+| Windsurf | `windsurf` | Homebrew cask `windsurf` |
+| Devin | `devin` | — |
+| Grok Build | `grok` | — |
+| Cline | — | — |
+| fx | `fx` | — |
+| Crush | `crush` | npm/pnpm `@charmland/crush`; Homebrew formula `crush` |
+
+| Developer tool | Executable checked | Recognized installed package metadata |
+| --- | --- | --- |
+| Herdr | `herdr` | Homebrew formula `herdr` |
+| Agent Browser | `agent-browser` | npm/pnpm `agent-browser`; Homebrew formula `agent-browser` |
+
+An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI. Configuration-only detection still applies where an agent adapter has known paths. An unattributed `.agents/skills` project directory can appear separately as an **inferred** generic resource; it is not an identified agent installation.
+
+The scan checks supported files and directories for configuration, skills, hooks, plugins, and rules. It reads bounded configuration data to identify *presence and capability*, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
+
+## Reading a report
+
+- **Evidence** records where a signal came from, its detector, scope (`user`, `project`, or `system`), kind, and confidence (`confirmed` or `inferred`). Package evidence and executable evidence can combine with an agent's configuration footprint.
+- **Components** are named skills, hooks, plugins, or configuration artifacts. A component marked `unverified` is a reference or declaration, not proof it will run.
+- **Findings** carry `info`, `warning`, or `error` severity. Examples include malformed or unreadable configuration, missing skill references, unavailable package sources, and detector failures. Inspect the message and path rather than treating a count alone as a verdict.
+- **Comparison** summarizes each detected tool's presence, capabilities, and counts of its findings by severity; it does not compare raw configuration values.
+- **JSON** has `schemaVersion: 1` and top-level `generatedAt`, `scope`, `tools`, `findings`, and `comparison` fields. Use the schema version when consuming it programmatically.
+
+## Safety and limitations
+
+- The scan does not execute agent binaries, discovered hooks, plugin scripts, or configuration scripts (including Crush `crushrc`). File inspection is bounded; symlinked configuration paths are not followed.
+- The only subprocesses used during a scan are fixed, read-only installed-package metadata queries for Homebrew, npm, and pnpm. They run without a shell, with time and output limits and offline settings, using trusted system installation paths rather than project-local package-manager shims.
+- If a package manager cannot be resolved safely, its package-source results are unavailable; other detectors can still report PATH and configuration evidence. On Windows, package-manager probes are skipped because common manager shims require a shell; filesystem and PATH inspection remain available.
+- Reports omit parsed configuration values and apply redaction to sensitive-looking names and paths. **Redaction is best-effort, not a guarantee**: paths, filenames, and tool names may still reveal local information. Review reports before sharing or uploading them.
+- A malformed or unreadable input generally produces a finding while other detectors continue. Scans are limited to known locations, bounded files and directory listings, the current project's working directory, and recognized package identifiers; absence of evidence is not evidence of absence.
+
+## Development
+
+```sh
+npm install
+npm run build
+npm test
+node bin/agent-inventory.mjs --help
+```
+
+The CLI is defined in `src/cli.ts`; the curated product/package mappings live in `src/catalog.ts`, agent-specific filesystem checks in `src/adapters/`, package metadata readers in `src/sources/`, and output formats in `src/render/`. Tests live in `test/`. `npm test` builds the TypeScript project and runs the compiled Node test suite.
