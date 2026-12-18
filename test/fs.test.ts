@@ -29,6 +29,8 @@ test('missing, unreadable and symlink paths are bounded', async () => {
     assert.deepEqual(await fs.stat(join(root, 'folder', 'external')), {});
     assert.deepEqual(await fs.readText(join(root, 'folder')), { error: 'unreadable' });
     assert.deepEqual(await fs.list(join(root, 'folder')), { value: ['setting'] });
+    await symlink('/etc', join(root, 'linked'));
+    assert.deepEqual(await fs.readText(join(root, 'linked', 'hosts')), {});
     await writeFile(join(root, 'big'), 'x'.repeat(1024 * 1024 + 1));
     assert.deepEqual(await fs.readText(join(root, 'big')), { error: 'too-large' });
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -45,6 +47,7 @@ test('PATH inspection handles Unix executables and Windows PATHEXT without spawn
     assert.deepEqual(await fs.findOnPath('herdr', { platform: 'linux', env: { PATH: root } }), [join(root, 'herdr')]);
     assert.deepEqual(await fs.findOnPath('herdr', { platform: 'darwin', env: { PATH: root } }), [join(root, 'herdr')]);
     assert.deepEqual(await fs.findOnPath('agent-browser', { platform: 'win32', env: { PATH: root, PATHEXT: '.EXE;.CMD' } }), [join(root, 'agent-browser.EXE')]);
+    assert.deepEqual(await fs.findOnPath('agent-browser', { platform: 'win32', env: { PATH: `"${root}"`, PATHEXT: '.exe;.cmd' } }), [join(root, 'agent-browser.EXE')]);
     assert.deepEqual(await fs.findOnPath('linked-herdr', { platform: 'linux', env: { PATH: root } }), [join(root, 'linked-herdr')]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

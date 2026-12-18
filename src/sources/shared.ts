@@ -12,6 +12,11 @@ export async function packages(context: ScanContext, manager: 'homebrew' | 'npm'
   const findings: Finding[] = [];
   try {
     for (const item of entries(parsed).slice(0, 10000)) {
+      if (!item || typeof item.name !== 'string' || !/^[\w@./-]{1,256}$/.test(item.name) ||
+        (item.version !== undefined && (typeof item.version !== 'string' || item.version.length > 128))) {
+        findings.push({ code: 'malformed-package-metadata', severity: 'warning', message: `${manager} returned an invalid package entry` });
+        continue;
+      }
       const product = classify(item.source, item.name);
       if (!product) continue;
       const evidence: Evidence = { path: `${manager}:${item.name}`, detector: manager, confidence: 'confirmed', scope: 'system', kind: 'package' };

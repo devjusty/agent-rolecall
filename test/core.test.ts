@@ -30,3 +30,13 @@ test('merges overlapping evidence and survives a failing adapter', async () => {
   assert.equal(report.findings[0].code, 'adapter-error');
   assert.equal(report.findings[0].message.includes('bad secret'), false);
 });
+
+test('all detectors failing is marked as globally incomplete', async () => {
+  const context = { home: '/home/a', cwd: '/work', platform: 'linux', env: {},
+    fs: {} as ScanContext['fs'], probe: {} as ScanContext['probe'] } as ScanContext;
+  const report = await scan(context, [
+    { id: 'one', async scan() { throw new Error('fail'); } },
+    { id: 'two', async scan() { throw new Error('fail'); } },
+  ]);
+  assert.ok(report.findings.some(finding => finding.code === 'scan-incomplete' && finding.severity === 'error'));
+});

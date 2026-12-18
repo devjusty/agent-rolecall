@@ -40,6 +40,15 @@ test('Markdown escapes untrusted cells and keeps detail sections readable', () =
   assert.equal(md.includes('\nBreak |'), false);
 });
 
+test('Markdown treats discovered images and links as inert text', () => {
+  const unsafe: Report = { ...report, tools: [{ ...report.tools[0], name: '![pixel](https://example.invalid/pixel)' }] };
+  const md = renderMarkdown(unsafe);
+  assert.equal(md.includes('![pixel]('), false);
+  assert.ok(md.includes('\\!\\[pixel\\]\\('));
+  assert.ok(md.includes('&lt;&gt;&amp;'));
+  assert.equal(md.includes('&amp;lt;'), false);
+});
+
 test('HTML is offline and escapes all special characters in content and attributes', () => {
   const html = renderHtml(report);
   for (const section of ['Agents', 'Developer tools', 'Components', 'Comparison', 'Findings']) assert.ok(html.includes(section));

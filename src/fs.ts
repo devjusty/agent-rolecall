@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { access, lstat, stat as followStat, readFile, readdir } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, dirname, resolve } from 'node:path';
 import type { Evidence, ReadonlyFs, Tool } from './model.js';
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -15,8 +15,19 @@ export function installationStatus(evidence: Evidence[]): Tool['status'] {
 }
 
 export function createReadonlyFs(): ReadonlyFs {
+  async function hasSymlinkAncestor(path: string): Promise<boolean> {
+    let current = resolve(path);
+    for (;;) {
+      try { if ((await lstat(current)).isSymbolicLink()) return true; }
+      catch (error) { if (!missing(error)) return true; }
+      const parent = dirname(current);
+      if (parent === current) return false;
+      current = parent;
+    }
+  }
   const stat: ReadonlyFs['stat'] = async path => {
     try {
+      if (await hasSymlinkAncestor(path)) return {};
       const info = await lstat(path);
       if (info.isSymbolicLink()) return {};
       if (info.isFile()) return { value: 'file' };
@@ -51,18 +62,21 @@ export function createReadonlyFs(): ReadonlyFs {
     },
     async findOnPath(name, context) {
       const windows = context.platform === 'win32';
-      const paths = (context.env.PATH || context.env.Path || '').split(windows ? ';' : delimiter).filter(Boolean).slice(0, 256);
+      const paths = (context.env.PATH || context.env.Path || '').split(windows ? ';' : delimiter)
+        .map(path => windows ? path.replace(/^"(.*)"$/, '$1') : path).filter(Boolean).slice(0, 256);
       const extensions = windows ? (context.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
       const found: string[] = [];
       for (const directory of paths) {
         for (const extension of extensions) {
-          const candidate = join(directory, `${name}${extension}`);
+          for (const suffix of windows ? [...new Set([extension, extension.toUpperCase(), extension.toLowerCase()])] : [extension]) {
+          const candidate = join(directory, `${name}${suffix}`);
           try { if (!(await followStat(candidate)).isFile()) continue; }
           catch { continue; }
           if (!windows) {
             try { await access(candidate, constants.X_OK); } catch { continue; }
           }
           if (!found.includes(candidate)) found.push(candidate);
+          }
         }
       }
       return found;

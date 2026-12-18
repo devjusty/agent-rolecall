@@ -4,6 +4,7 @@ import { agentAdapter } from './shared.js';
 export const adapter = agentAdapter('cursor', 'Cursor', context => ({
   executable: 'cursor',
   config: [
+    { path: join(context.home, '.cursor', 'hooks.json'), scope: 'user' },
     { path: join(context.cwd, '.cursor', 'hooks.json'), scope: 'project' },
     { path: join(context.cwd, '.cursor-plugin', 'plugin.json'), scope: 'project' },
   ],

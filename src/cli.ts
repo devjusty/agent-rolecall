@@ -52,7 +52,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
       : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded);
     if (output) await io.writeFile(output, text);
     else io.stdout(text);
-    return 0;
+    return report.findings.some(finding => finding.code === 'scan-incomplete') ? 1 : 0;
   } catch {
     io.stderr('Inventory could not complete.\n');
     return 1;

@@ -1,4 +1,7 @@
 import { execFile as nodeExecFile } from 'node:child_process';
+import { constants } from 'node:fs';
+import { access, realpath, stat } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { MetadataProbe } from './model.js';
 
@@ -9,18 +12,53 @@ const commands = {
   pnpm: ['pnpm', 'list', '--global', '--depth=0', '--json'],
 } as const;
 type Runner = (file: string, args: string[], options: {
-  shell: false; timeout: number; maxBuffer: number; env: NodeJS.ProcessEnv;
+  shell: false; timeout: number; maxBuffer: number; cwd: string; env: NodeJS.ProcessEnv;
 }) => Promise<{ stdout: string }>;
 
-export function createMetadataProbe(env: NodeJS.ProcessEnv, runner: Runner = exec): MetadataProbe {
+const trustedDirectories = ['/usr/bin', '/bin', '/usr/local/bin', '/opt/homebrew/bin', '/home/linuxbrew/.linuxbrew/bin'];
+type Manager = keyof typeof commands;
+async function resolveManager(source: Manager): Promise<string | undefined> {
+  if (process.platform === 'win32') return undefined;
+  const name = commands[source][0];
+  for (const directory of trustedDirectories) {
+    const path = join(directory, name);
+    try {
+      await access(path, constants.X_OK);
+      if (!(await stat(path)).isFile()) continue;
+      const target = await realpath(path);
+      if (target.toLowerCase().includes('corepack')) continue;
+      if (!trustedDirectories.some(root => {
+        const prefix = root.endsWith('/bin') ? root.slice(0, -4) : root;
+        const rel = relative(prefix, target);
+        return rel !== '..' && !rel.startsWith('../') && !rel.startsWith('..\\') && !rel.startsWith('/');
+      })) continue;
+      return path;
+    } catch { /* missing or unsafe manager */ }
+  }
+  return undefined;
+}
+
+export function createMetadataProbe(env: NodeJS.ProcessEnv, runner: Runner = exec,
+  resolver: (source: Manager) => Promise<string | undefined> = resolveManager): MetadataProbe {
   return {
     async run(source) {
-      const [file, ...args] = commands[source];
+      const [, ...args] = commands[source];
       try {
+        const file = await resolver(source);
+        if (!file) return { stdout: '', error: 'unavailable' };
         const { stdout } = await runner(file, args, {
-          shell: false, timeout: 5000, maxBuffer: 2 * 1024 * 1024,
-          env: { ...env, HOMEBREW_NO_AUTO_UPDATE: '1', HOMEBREW_NO_GITHUB_API: '1',
-            HOMEBREW_NO_ANALYTICS: '1', npm_config_offline: 'true', npm_config_update_notifier: 'false' },
+          shell: false, timeout: 5000, maxBuffer: 2 * 1024 * 1024, cwd: '/',
+          env: {
+            PATH: trustedDirectories.join(':'), HOME: env.HOME,
+            HOMEBREW_NO_AUTO_UPDATE: '1', HOMEBREW_NO_GITHUB_API: '1',
+            HOMEBREW_NO_ANALYTICS: '1', npm_config_offline: 'true',
+            npm_config_update_notifier: 'false', npm_config_userconfig: '/dev/null',
+            npm_config_globalconfig: '/dev/null', pnpm_config_offline: 'true',
+            pnpm_config_userconfig: '/dev/null', pnpm_config_globalconfig: '/dev/null',
+            COREPACK_ENABLE_NETWORK: '0', COREPACK_ENABLE_PROJECT_SPEC: '0',
+            COREPACK_ENV_FILE: '0', COREPACK_DEFAULT_TO_LATEST: '0',
+            CI: '1',
+          },
         });
         return { stdout };
       } catch {

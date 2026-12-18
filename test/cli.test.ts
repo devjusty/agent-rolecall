@@ -45,6 +45,15 @@ test('ordinary adapter findings do not make partial scans fail', async () => {
   assert.ok(JSON.parse(fixture.output[0]).findings.some((f: { code: string }) => f.code === 'package-source-unavailable'));
 });
 
+test('global detector failure preserves a report but returns nonzero', async () => {
+  const fixture = io();
+  const fail = async (): Promise<never> => { throw new Error('broken'); };
+  fixture.io.context!.fs = { stat: fail, readText: fail, list: fail, findOnPath: fail };
+  fixture.io.context!.probe = { run: fail };
+  assert.equal(await run(['--format', 'json'], fixture.io), 1);
+  assert.ok(JSON.parse(fixture.output[0]).findings.some((finding: { code: string }) => finding.code === 'scan-incomplete'));
+});
+
 test('published binary invokes the CLI help without a scan', () => {
   const result = spawnSync(process.execPath, ['bin/agent-inventory.mjs', '--help'], { encoding: 'utf8' });
   assert.equal(result.status, 0);
@@ -56,15 +65,19 @@ test('synthetic home and project render JSON, Markdown and offline HTML without 
   try {
     const home = join(root, 'home'), cwd = join(root, 'project');
     await mkdir(join(home, '.claude'), { recursive: true });
+    await mkdir(join(home, '.config', 'opencode'), { recursive: true });
     await mkdir(cwd);
     await writeFile(join(home, '.claude', 'settings.json'),
       JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: 'echo seeded-secret-123' }] }] } }));
+    await writeFile(join(home, '.config', 'opencode', 'opencode.json'),
+      JSON.stringify({ plugin: ['git+https://CANARY@example.invalid/repo', 'https://example.invalid/?access_token=CANARY'] }));
     const bin = resolve('bin/agent-inventory.mjs');
     for (const format of ['json', 'md', 'html']) {
       const result = spawnSync(process.execPath, [bin, '--format', format],
         { cwd, env: { HOME: home, PATH: '' }, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout.includes('seeded-secret-123'), false);
+      assert.equal(result.stdout.includes('CANARY'), false);
       if (format === 'json') {
         const report = JSON.parse(result.stdout);
         assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'claude-code')?.status, 'footprint');

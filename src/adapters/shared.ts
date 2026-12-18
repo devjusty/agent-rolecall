@@ -15,6 +15,12 @@ export type Locations = {
   executable?: string;
 };
 
+function pluginIdentifier(value: unknown): string {
+  if (typeof value !== 'string') return '[unverified plugin]';
+  return /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*(?:@[a-z0-9][a-z0-9._-]*)?$/i.test(value)
+    ? value : '[unverified plugin]';
+}
+
 export function agentAdapter(id: string, name: string, locations: (context: ScanContext) => Locations): Adapter {
   return {
     id,
@@ -62,16 +68,20 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
             capabilities.add('hooks');
           }
           if (location.path.endsWith('plugin.json')) {
-            const pluginName = typeof object.name === 'string' ? object.name : basename(location.path);
+             const pluginName = pluginIdentifier(object.name);
             components.push({ kind: 'plugin', name: pluginName, source, status: 'present' });
             capabilities.add('plugins');
           }
           if (id === 'claude-code' && object.enabledPlugins && typeof object.enabledPlugins === 'object' && !Array.isArray(object.enabledPlugins)) {
-            for (const pluginName of Object.keys(object.enabledPlugins)) components.push({ kind: 'plugin', name: pluginName, source, status: 'unverified' });
-            capabilities.add('plugins');
+             for (const [pluginName, enabled] of Object.entries(object.enabledPlugins)) {
+               if (enabled === true) {
+                 components.push({ kind: 'plugin', name: pluginIdentifier(pluginName), source, status: 'unverified' });
+                 capabilities.add('plugins');
+               }
+             }
           }
           if (id === 'opencode' && Array.isArray(object.plugin)) {
-            for (const plugin of object.plugin) if (typeof plugin === 'string') components.push({ kind: 'plugin', name: plugin, source, status: 'unverified' });
+             for (const plugin of object.plugin) if (typeof plugin === 'string') components.push({ kind: 'plugin', name: pluginIdentifier(plugin), source, status: 'unverified' });
             capabilities.add('plugins');
           }
         } catch {
@@ -94,11 +104,19 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
           if (!listed.value) continue;
           const source = add(directory.path, directory.scope, 'directory');
           for (const entry of listed.value) {
-            const path = join(directory.path, entry);
-            const type = (await context.fs.stat(path)).value;
-            if (kind === 'skill' && type !== 'directory') continue;
-            if (kind === 'config' && type !== 'file') continue;
-            components.push({ kind, name: entry, source, referencedPath: path, status: 'present' });
+             const path = join(directory.path, entry);
+             const type = (await context.fs.stat(path)).value;
+             if (kind === 'skill' && type !== 'directory') continue;
+             if (kind === 'config' && type !== 'file') continue;
+             if (kind === 'skill') {
+               const manifest = join(path, 'SKILL.md');
+               const result = await context.fs.stat(manifest);
+               components.push({ kind, name: entry, source, referencedPath: manifest,
+                 status: result.value === 'file' ? 'present' : result.error ? 'unverified' : 'missing' });
+               capabilities.add('skills');
+               continue;
+             }
+             components.push({ kind, name: entry, source, referencedPath: path, status: 'present' });
             if (kind !== 'config') capabilities.add(`${kind}s`);
           }
         }

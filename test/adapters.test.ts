@@ -97,3 +97,34 @@ test('Devin and Grok are separate config footprints, generic only reports unclai
   assert.equal(report.tools.find(t => t.id === 'grok')?.status, 'footprint');
   assert.equal(report.tools.find(t => t.id === 'generic')?.evidence[0].confidence, 'inferred');
 }));
+
+test('plugin specifications omit URL credentials and queries', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.cursor-plugin'), { recursive: true });
+  await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.json'),
+    JSON.stringify({ plugin: ['git+https://CANARY@example.invalid/repo', 'https://example.invalid/?access_token=CANARY'] }));
+  await writeFile(join(ctx.cwd, '.cursor-plugin', 'plugin.json'),
+    JSON.stringify({ name: 'https://example.invalid/?access_token=CANARY' }));
+  const report = await scan(ctx, [opencode, cursor]);
+  assert.equal(JSON.stringify(report).includes('CANARY'), false);
+  assert.ok(report.tools.some(tool => tool.id === 'opencode'));
+}));
+
+test('Cursor includes user hook config and skill directories without manifests trigger missing-reference', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.cursor'), { recursive: true });
+  await writeFile(join(ctx.home, '.cursor', 'hooks.json'), '{"hooks":{"beforeShellExecution":[]}}');
+  await mkdir(join(ctx.cwd, '.cursor', 'skills', 'unfinished'), { recursive: true });
+  const report = await scan(ctx, [cursor]);
+  const tool = report.tools[0];
+  assert.ok(tool.components.some(component => component.kind === 'hook' && component.source.scope === 'user'));
+  assert.ok(tool.components.some(component => component.kind === 'skill' && component.status === 'missing'));
+  assert.ok(report.findings.some(finding => finding.code === 'missing-reference' && finding.toolId === 'cursor'));
+}));
+
+test('disabled Claude plugins are not reported as configured capabilities', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, '.claude'));
+  await writeFile(join(ctx.home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'off@market': false } }));
+  const tool = (await scan(ctx, [claude])).tools[0];
+  assert.equal(tool.components.some(component => component.name === 'off@market'), false);
+  assert.equal(tool.capabilities.includes('plugins'), false);
+}));

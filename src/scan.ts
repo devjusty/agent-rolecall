@@ -4,12 +4,19 @@ import { sanitizeReport } from './redact.js';
 
 export async function scan(context: ScanContext, adapters: Adapter[]): Promise<Report> {
   const tools = new Map<string, Tool>();
+  const versions = new Map<string, Set<string>>();
   const findings: Finding[] = [];
+  let completed = 0;
   for (const adapter of adapters) {
     try {
       const result = await adapter.scan(context);
+      completed++;
       findings.push(...result.findings);
       for (const incoming of result.tools) {
+        if (incoming.version) {
+          if (!versions.has(incoming.id)) versions.set(incoming.id, new Set());
+          versions.get(incoming.id)!.add(incoming.version);
+        }
         const existing = tools.get(incoming.id);
         if (!existing) {
           tools.set(incoming.id, { ...incoming, evidence: [...incoming.evidence], components: [...incoming.components], capabilities: [...incoming.capabilities], installSources: [...incoming.installSources] });
@@ -20,13 +27,15 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
         existing.components.push(...incoming.components);
         existing.capabilities = [...new Set([...existing.capabilities, ...incoming.capabilities])].sort();
         existing.installSources = [...new Set([...existing.installSources, ...incoming.installSources])].sort();
-        if (existing.version && incoming.version && existing.version !== incoming.version) existing.version = undefined;
-        else existing.version ||= incoming.version;
+        existing.version = versions.get(incoming.id)?.size === 1 ? [...versions.get(incoming.id)!][0] : undefined;
       }
     } catch {
       findings.push({ code: 'adapter-error', severity: 'error', message: `Detector ${adapter.id} could not complete` });
     }
   }
+  if (adapters.length && completed === 0) findings.push({
+    code: 'scan-incomplete', severity: 'error', message: 'All detectors failed; inventory is incomplete',
+  });
   const ordered = [...tools.values()].sort((a, b) => a.id.localeCompare(b.id));
   const audited = audit(ordered, findings);
   return sanitizeReport({

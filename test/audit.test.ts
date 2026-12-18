@@ -37,3 +37,10 @@ test('removes credential values, command strings and sensitive path segments bef
   assert.ok(safe.includes('[REDACTED]'));
   assert.equal(safe.includes('curl --header'), false);
 });
+
+test('redacts unknown URL credential parameter names in all report strings', () => {
+  const report: Report = { schemaVersion: 1, generatedAt: '', scope: { home: '/home/a', cwd: '/work', platform: 'linux' },
+    tools: [{ ...agent, name: 'https://example.invalid/?access_token=CANARY', components: [] }],
+    findings: [], comparison: { tools: [] } };
+  assert.equal(JSON.stringify(sanitizeReport(report)).includes('CANARY'), false);
+});

@@ -7,6 +7,7 @@ function safe(value: string, key: string): string {
     /(?:^|\s)(?:curl|bash|sh|node|python|powershell)\s|(?:Bearer\s+\S+)|(?:\b(?:sk-|ghp_|github_pat_)[\w-]+)/i.test(value)) return MARKER;
   if (/\/\.env(?:[/?]|$)|\\\.env(?:[\\?]|$)/i.test(value)) return MARKER;
   return value
+    .replace(/(?:git\+)?https?:\/\/[^\s<>"']+/gi, MARKER)
     .replace(/(https?:\/\/)[^/@\s]+:[^/@\s]+@/gi, `$1${MARKER}@`)
     .replace(/([?&](?:token|key|secret|password|authorization)=)[^&\s]+/gi, `$1${MARKER}`)
     .replace(/(\b(?:token|api[_-]?key|password|secret|authorization)\s*[:=]\s*)[^\s&,;]+/gi, `$1${MARKER}`);

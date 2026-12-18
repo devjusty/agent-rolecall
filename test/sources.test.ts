@@ -61,8 +61,45 @@ test('probe uses only fixed read-only argv and no shell', async () => {
     assert.equal(options.shell, false);
     assert.ok(options.timeout <= 5000);
     assert.ok(options.maxBuffer <= 2 * 1024 * 1024);
+    assert.equal(options.cwd, '/');
+    assert.equal(options.env.COREPACK_ENABLE_NETWORK, '0');
+    assert.equal(options.env.pnpm_config_offline, 'true');
+    assert.equal(options.env.npm_config_offline, 'true');
+    assert.equal(options.env.PATH?.includes('/work'), false);
+    return { stdout: '{}' };
+  }, async source => `/usr/bin/${source === 'homebrew' ? 'brew' : source}`);
+  for (const source of ['homebrew', 'npm', 'pnpm'] as const) await probe.run(source);
+  assert.deepEqual(calls, ['/usr/bin/brew info --json=v2 --installed',
+    '/usr/bin/npm ls --global --depth=0 --json', '/usr/bin/pnpm list --global --depth=0 --json']);
+});
+
+test('probe does not execute a project-local manager from PATH', async () => {
+  const calls: string[] = [];
+  const probe = createMetadataProbe({ PATH: '/work/node_modules/.bin:/work' }, async file => {
+    calls.push(file);
     return { stdout: '{}' };
   });
   for (const source of ['homebrew', 'npm', 'pnpm'] as const) await probe.run(source);
-  assert.deepEqual(calls, ['brew info --json=v2 --installed', 'npm ls --global --depth=0 --json', 'pnpm list --global --depth=0 --json']);
+  assert.ok(calls.every(file => !file.startsWith('/work/')));
+});
+
+test('pnpm dependency maps are recognized and malformed package versions remain local warnings', async () => {
+  const ctx = context({ ...output,
+    pnpm: JSON.stringify([{ dependencies: { 'agent-browser': { version: '3' } } }]),
+    npm: JSON.stringify({ dependencies: { 'agent-browser': { version: [[1]] }, '@anthropic-ai/claude-code': { version: '2' } } }),
+  });
+  const report = await scan(ctx, [npm, pnpm, homebrew]);
+  assert.ok(report.tools.some(tool => tool.id === 'herdr'));
+  assert.ok(report.tools.find(tool => tool.id === 'agent-browser')?.installSources.includes('pnpm'));
+  assert.ok(report.findings.some(finding => finding.code === 'malformed-package-metadata'));
+});
+
+test('a third conflicting version cannot restore a definitive version', async () => {
+  const ctx = context({
+    homebrew: JSON.stringify({ formulae: [{ name: 'agent-browser', installed: [{ version: '1' }] }], casks: [] }),
+    npm: JSON.stringify({ dependencies: { 'agent-browser': { version: '2' } } }),
+    pnpm: JSON.stringify([{ dependencies: { 'agent-browser': { version: '3' } } }]),
+  });
+  const report = await scan(ctx, [homebrew, npm, pnpm]);
+  assert.equal(report.tools.find(tool => tool.id === 'agent-browser')?.version, undefined);
 });

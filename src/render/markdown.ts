@@ -1,8 +1,8 @@
 import type { Report, Tool } from '../model.js';
 
 function cell(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/`/g, '\\`')
-    .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/&/g, '&amp;')
+  return value.replace(/&/g, '&amp;').replace(/\\/g, '\\\\').replace(/[|`!()[\]]/g, '\\$&')
+    .replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/[\r\n]+/g, ' ');
 }
 function rows(tools: Tool[]): string[] {
