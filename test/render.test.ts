@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Report } from '../src/model.js';
+import type { Basis, Report, Tool } from '../src/model.js';
 import { renderHtml } from '../src/render/html.js';
 import { renderJson } from '../src/render/json.js';
 import { renderMarkdown } from '../src/render/markdown.js';
@@ -222,4 +222,78 @@ test('terminal shortens home paths, collapses extra executables, counts sections
   const wrapped = renderTerminal(sample, false, false, 40);
   assert.match(wrapped, / {2}Plugins: alpha-plugin, beta-plugin,\n {11}delta-plugin, gamma-plugin\n/);
   assert.ok(wrapped.split('\n').every(l => l.length <= 40 || !l.includes('Plugins')));
+});
+
+test('Markdown and HTML show footprint basis, component scope and tool names', () => {
+  const tool = (id: string, name: string, status: 'installed' | 'footprint', basis: Basis[]): Tool => ({
+    id,
+    name,
+    category: 'agent',
+    status,
+    evidence: [],
+    components: [
+      { kind: 'skill', name: 'review', source: { path: '/p', detector: id, confidence: 'confirmed', scope: 'project', kind: 'directory' } },
+    ],
+    capabilities: [],
+    installSources: [],
+    basis,
+  });
+  const base = report;
+  const withTools: Report = {
+    ...base,
+    tools: [tool('devin', 'Devin', 'footprint', ['config']), tool('x', 'X', 'installed', ['executable'])],
+    comparison: { tools: [{ id: 'devin', status: 'footprint', capabilities: [], findings: { info: 0, warning: 0, error: 0 } }] },
+    findings: [{ code: 'c', severity: 'info', message: 'm', toolId: 'devin' }],
+  };
+  const md = renderMarkdown(withTools);
+  assert.ok(md.includes('| Devin | footprint: config only |'));
+  assert.ok(md.includes('| X | installed |'));
+  assert.ok(md.includes('| Devin | project | skill | review |'));
+  assert.ok(md.includes('| info | Devin | m |'));
+  const html = renderHtml(withTools);
+  assert.ok(html.includes('footprint: config only'));
+  assert.ok(html.includes('<summary>Devin (1)</summary>'));
+  assert.ok(html.includes('<td>project</td><td>skill</td>'));
+});
+
+test('Markdown and HTML add counts, a summary, short home paths and a readable time', () => {
+  const home = '/home/u';
+  const tool: Tool = {
+    id: 'a',
+    name: 'A',
+    category: 'agent',
+    status: 'installed',
+    evidence: [],
+    components: [
+      {
+        kind: 'skill',
+        name: 's',
+        source: { path: `${home}/.a/skills/s`, detector: 'a', confidence: 'confirmed', scope: 'user', kind: 'directory' },
+      },
+    ],
+    capabilities: [],
+    installSources: [],
+  };
+  const r: Report = {
+    ...report,
+    generatedAt: '2026-12-18T21:28:45.949Z',
+    scope: { ...report.scope, home },
+    tools: [tool],
+    findings: [{ code: 'c', severity: 'warning', message: 'm', toolId: 'a', path: `${home}/.a/x` }],
+  };
+  const md = renderMarkdown(r);
+  for (const text of [
+    '## Agents (1)',
+    '## Components (1)',
+    '## Findings (1)',
+    'Summary: 1 agent, 0 developer tools, 1 finding (1 warning)',
+    'Generated: 2026-12-18 21:28 UTC',
+    '| ~/.a/skills/s |',
+    '| ~/.a/x |',
+  ])
+    assert.ok(md.includes(text), text);
+  const html = renderHtml(r);
+  for (const text of ['Agents (1)', 'class="s-installed"', 'class="v-warning"', '~/.a/skills/s', '2026-12-18 21:28 UTC'])
+    assert.ok(html.includes(text), text);
+  assert.equal(html.includes(`${home}/.a`), false);
 });

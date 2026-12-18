@@ -1,4 +1,5 @@
 import type { Report, Tool } from '../model.js';
+import { friendlyTime, statusLabel, summaryLine, tilde, toolNamer } from './shared.js';
 
 function cell(value: string): string {
   return value
@@ -11,47 +12,56 @@ function cell(value: string): string {
 }
 function rows(tools: Tool[]): string[] {
   return tools.length
-    ? tools.map(tool => `| ${cell(tool.name)} | ${tool.status} | ${cell(tool.installSources.join(', ') || '—')} |`)
+    ? tools.map(tool => `| ${cell(tool.name)} | ${cell(statusLabel(tool))} | ${cell(tool.installSources.join(', ') || '—')} |`)
     : ['| None detected | — | — |'];
 }
 
 export function renderMarkdown(report: Report): string {
+  const nameOf = toolNamer(report);
+  const home = (path: string): string => cell(tilde(path, report.scope.home));
+  const agents = report.tools.filter(tool => tool.category === 'agent');
+  const developers = report.tools.filter(tool => tool.category === 'developer-tool');
+  const components = report.tools.flatMap(tool => tool.components.map(c => [tool, c] as const));
   return [
     '# Agent Inventory',
     '',
-    `Generated: ${cell(report.generatedAt)}`,
+    `Generated: ${cell(friendlyTime(report.generatedAt))}`,
     `Scope: ${cell(report.scope.home)} + ${cell(report.scope.cwd)}`,
     '',
-    '## Agents',
+    `Summary: ${summaryLine(report)}`,
+    '',
+    `## Agents (${agents.length})`,
     '| Tool | Status | Install sources |',
     '| --- | --- | --- |',
-    ...rows(report.tools.filter(tool => tool.category === 'agent')),
+    ...rows(agents),
     '',
-    '## Developer tools',
+    `## Developer tools (${developers.length})`,
     '| Tool | Status | Install sources |',
     '| --- | --- | --- |',
-    ...rows(report.tools.filter(tool => tool.category === 'developer-tool')),
+    ...rows(developers),
     '',
-    '## Components',
-    '| Tool | Kind | Name | Path |',
-    '| --- | --- | --- | --- |',
-    ...report.tools.flatMap(tool =>
-      tool.components.map(c => `| ${cell(tool.name)} | ${c.kind} | ${cell(c.name)} | ${cell(c.referencedPath || c.source.path)} |`),
+    `## Components (${components.length})`,
+    '| Tool | Scope | Kind | Name | Path |',
+    '| --- | --- | --- | --- | --- |',
+    ...components.map(
+      ([tool, c]) =>
+        `| ${cell(tool.name)} | ${c.source.scope} | ${c.kind} | ${cell(c.name)} | ${home(c.referencedPath || c.source.path)} |`,
     ),
     '',
-    '## Comparison',
+    `## Comparison (${report.comparison.tools.length})`,
     '| Tool | Presence | Capabilities | Info | Warning | Error |',
     '| --- | --- | --- | ---: | ---: | ---: |',
     ...report.comparison.tools.map(
       item =>
-        `| ${cell(item.id)} | ${item.status} | ${cell(item.capabilities.join(', ') || '—')} | ${item.findings.info} | ${item.findings.warning} | ${item.findings.error} |`,
+        `| ${cell(nameOf(item.id))} | ${item.status} | ${cell(item.capabilities.join(', ') || '—')} | ${item.findings.info} | ${item.findings.warning} | ${item.findings.error} |`,
     ),
     '',
-    '## Findings',
+    `## Findings (${report.findings.length})`,
     '| Severity | Tool | Finding | Path |',
     '| --- | --- | --- | --- |',
     ...report.findings.map(
-      finding => `| ${finding.severity} | ${cell(finding.toolId || 'scan')} | ${cell(finding.message)} | ${cell(finding.path || '—')} |`,
+      finding =>
+        `| ${finding.severity} | ${cell(finding.toolId ? nameOf(finding.toolId) : 'scan')} | ${cell(finding.message)} | ${finding.path ? home(finding.path) : '—'} |`,
     ),
     '',
   ].join('\n');

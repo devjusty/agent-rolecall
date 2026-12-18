@@ -1,9 +1,5 @@
-import type { Basis, Component, Report, Tool } from '../model.js';
-
-const tilde = (path: string, home: string): string =>
-  home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
-
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+import type { Component, Report, Tool } from '../model.js';
+import { basisText, summaryLine, tilde } from './shared.js';
 
 // `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
 function list(indent: string, label: string, items: string[], width?: number): string[] {
@@ -32,10 +28,6 @@ function via(tool: Tool, home: string): string {
   const executables = [...new Set(tool.evidence.filter(item => item.kind === 'executable').map(item => item.path))];
   if (!executables.length) return '';
   return ` via ${tilde(executables[0], home)}${executables.length > 1 ? ` (+${executables.length - 1} more)` : ''}`;
-}
-
-function basisText(basis: Basis[] = []): string {
-  return basis.length === 1 ? `${basis[0]} only` : basis.join(', ');
 }
 
 // What a footprint-only tool rests on, e.g. ": config, skills" or ": skills only".
@@ -136,14 +128,6 @@ export function renderTerminal(report: Report, expanded = false, skills = false,
           `- ${finding.severity.toUpperCase()} ${finding.toolId || 'scan'}: ${finding.message}${finding.path ? ` (${tilde(finding.path, home)})` : ''}`,
       ),
     );
-  const bySeverity = (['error', 'warning'] as const)
-    .map(severity => [severity, report.findings.filter(f => f.severity === severity).length] as const)
-    .filter(([, n]) => n)
-    .map(([severity, n]) => plural(n, severity));
-  if (!skills)
-    lines.push(
-      '',
-      `Summary: ${plural(agents.length, 'agent')}, ${plural(developers.length, 'developer tool')}, ${plural(report.findings.length, 'finding')}${bySeverity.length ? ` (${bySeverity.join(', ')})` : ''}`,
-    );
+  if (!skills) lines.push('', `Summary: ${summaryLine(report)}`);
   return `${lines.join('\n')}\n`;
 }

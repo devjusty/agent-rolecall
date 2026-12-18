@@ -1,4 +1,5 @@
 import type { Report, Tool } from '../model.js';
+import { friendlyTime, statusLabel, summaryLine, tilde, toolNamer } from './shared.js';
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -7,7 +8,7 @@ function toolRows(tools: Tool[]): string {
   return tools
     .map(
       tool =>
-        `<tr><td>${escapeHtml(tool.name)}</td><td>${tool.status}</td><td>${escapeHtml(tool.installSources.join(', ') || '—')}</td></tr>`,
+        `<tr><td>${escapeHtml(tool.name)}</td><td class="s-${tool.status}">${escapeHtml(statusLabel(tool))}</td><td>${escapeHtml(tool.installSources.join(', ') || '—')}</td></tr>`,
     )
     .join('');
 }
@@ -16,25 +17,34 @@ function table(headers: string[], body: string): string {
 }
 
 export function renderHtml(report: Report): string {
+  const nameOf = toolNamer(report);
+  const home = (path: string): string => escapeHtml(tilde(path, report.scope.home));
+  const agents = report.tools.filter(tool => tool.category === 'agent');
+  const developers = report.tools.filter(tool => tool.category === 'developer-tool');
+  const componentCount = report.tools.reduce((n, tool) => n + tool.components.length, 0);
   const components = report.tools
-    .flatMap(tool =>
-      tool.components.map(
-        component =>
-          `<tr><td>${escapeHtml(tool.name)}</td><td>${component.kind}</td><td>${escapeHtml(component.name)}</td><td>${escapeHtml(component.referencedPath || component.source.path)}</td></tr>`,
-      ),
-    )
+    .filter(tool => tool.components.length)
+    .map(tool => {
+      const rows = tool.components
+        .map(
+          c =>
+            `<tr><td>${c.source.scope}</td><td>${c.kind}</td><td>${escapeHtml(c.name)}</td><td>${home(c.referencedPath || c.source.path)}</td></tr>`,
+        )
+        .join('');
+      return `<details><summary>${escapeHtml(tool.name)} (${tool.components.length})</summary>${table(['Scope', 'Kind', 'Name', 'Path'], rows)}</details>`;
+    })
     .join('');
   const comparison = report.comparison.tools
     .map(
       item =>
-        `<tr><td>${escapeHtml(item.id)}</td><td>${item.status}</td><td>${escapeHtml(item.capabilities.join(', '))}</td><td>${item.findings.info}</td><td>${item.findings.warning}</td><td>${item.findings.error}</td></tr>`,
+        `<tr><td>${escapeHtml(nameOf(item.id))}</td><td class="s-${item.status}">${item.status}</td><td>${escapeHtml(item.capabilities.join(', '))}</td><td>${item.findings.info}</td><td>${item.findings.warning}</td><td>${item.findings.error}</td></tr>`,
     )
     .join('');
   const findings = report.findings
     .map(
       item =>
-        `<tr><td>${item.severity}</td><td>${escapeHtml(item.toolId || 'scan')}</td><td>${escapeHtml(item.message)}</td><td>${escapeHtml(item.path || '—')}</td></tr>`,
+        `<tr><td class="v-${item.severity}">${item.severity}</td><td>${escapeHtml(item.toolId ? nameOf(item.toolId) : 'scan')}</td><td>${escapeHtml(item.message)}</td><td>${item.path ? home(item.path) : '—'}</td></tr>`,
     )
     .join('');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Inventory</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#17212b;background:#fafbfc}h1{margin-bottom:0}section{margin:2rem 0;overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.6rem;border-bottom:1px solid #d8dfe6;vertical-align:top;overflow-wrap:anywhere}th{background:#edf2f7}small{color:#55616d}</style></head><body><h1>Agent Inventory</h1><small>Generated ${escapeHtml(report.generatedAt)} · ${escapeHtml(report.scope.home)} + ${escapeHtml(report.scope.cwd)}</small><section><h2>Agents</h2>${table(['Tool', 'Status', 'Install sources'], toolRows(report.tools.filter(t => t.category === 'agent')))}</section><section><h2>Developer tools</h2>${table(['Tool', 'Status', 'Install sources'], toolRows(report.tools.filter(t => t.category === 'developer-tool')))}</section><section><h2>Components</h2>${table(['Tool', 'Kind', 'Name', 'Path'], components)}</section><section><h2>Comparison</h2>${table(['Tool', 'Presence', 'Capabilities', 'Info', 'Warning', 'Error'], comparison)}</section><section><h2>Findings</h2>${table(['Severity', 'Tool', 'Finding', 'Path'], findings)}</section></body></html>\n`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Inventory</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#17212b;background:#fafbfc}h1{margin-bottom:0}section{margin:2rem 0;overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.6rem;border-bottom:1px solid #d8dfe6;vertical-align:top;overflow-wrap:anywhere}th{background:#edf2f7}small{color:#55616d}.s-installed{color:#166534;font-weight:600}.s-footprint{color:#92400e}.v-error{color:#b91c1c;font-weight:600}.v-warning{color:#92400e;font-weight:600}.v-info{color:#55616d}details{margin:.5rem 0}summary{cursor:pointer;font-weight:600;padding:.4rem 0}th{position:sticky;top:0}</style></head><body><h1>Agent Inventory</h1><small>Generated ${escapeHtml(friendlyTime(report.generatedAt))} · ${escapeHtml(report.scope.home)} + ${escapeHtml(report.scope.cwd)}</small><p>${escapeHtml(summaryLine(report))}</p><section><h2>Agents (${agents.length})</h2>${table(['Tool', 'Status', 'Install sources'], toolRows(agents))}</section><section><h2>Developer tools (${developers.length})</h2>${table(['Tool', 'Status', 'Install sources'], toolRows(developers))}</section><section><h2>Components (${componentCount})</h2>${components}</section><section><h2>Comparison (${report.comparison.tools.length})</h2>${table(['Tool', 'Presence', 'Capabilities', 'Info', 'Warning', 'Error'], comparison)}</section><section><h2>Findings (${report.findings.length})</h2>${table(['Severity', 'Tool', 'Finding', 'Path'], findings)}</section></body></html>\n`;
 }
