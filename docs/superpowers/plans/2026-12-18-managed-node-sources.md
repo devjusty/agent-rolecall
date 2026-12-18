@@ -37,7 +37,7 @@
 - Modify: `src/cli.ts` (import `adapter as managed` from `./sources/managed.js`; add `managed` to the `scan(context, [...])` list next to `pnpm`)
 
 **Interfaces:**
-- Produces: `export const adapter: Adapter` (id `'managed'`); internal `npmRoots(context: ScanContext): string[]` returning the `lib/node_modules` parent-resolved dirs for every installed Node version is NOT needed—instead produce `nodeModulesDirs(context): Promise<string[]>`; internal `pnpmFindings` added in Task 2.
+- Produces: `export const adapter: Adapter` (id `'managed'`) in `src/sources/managed.ts`; Task 2 extends its `scan` without changing the signature.
 
 - [ ] **Step 1: Write failing tests in `test/managed.test.ts`.** Build a `ScanContext` whose `fs` is backed by a `Record<string,string>` of file contents (`readText` returns `{value}` or `{}`; `list(path)` returns immediate child names derived from the keys, `{}` when none). Tests:
   - `nvm install is reported via npm`: file `/home/a/.nvm/versions/node/v22.1.0/lib/node_modules/@anthropic-ai/claude-code/package.json` = `{"name":"@anthropic-ai/claude-code","version":"1.0.5"}` → one tool `claude-code`, `status 'installed'`, `installSources ['npm']`, `version '1.0.5'`, evidence kind `package`.
