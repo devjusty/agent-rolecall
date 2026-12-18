@@ -50,6 +50,23 @@ async function scanConfig(id: string, context: ScanContext, sink: Sink, location
   catch { finding('malformed-config', 'warning', 'Configuration is malformed'); }
 }
 
+// Plugins/rules/hooks accept any entry except where a tool only accepts a type (Gemini extensions are dirs, rules are files).
+function acceptsEntry(id: string, kind: DirectoryKind, type: string | undefined): boolean {
+  if (kind === 'config') return type === 'file';
+  return !(kind === 'plugin' && id === 'gemini-cli') || type === 'directory';
+}
+
+async function addEntry(id: string, context: ScanContext, sink: Sink, kind: DirectoryKind, path: string, entry: string, source: Evidence): Promise<void> {
+  const type = (await context.fs.stat(path)).value;
+  if (kind === 'skill') {
+    if (type === 'directory') await addSkillEntry(context, sink, path, entry, source);
+    return;
+  }
+  if (!acceptsEntry(id, kind, type)) return;
+  sink.components.push({ kind, name: entry, source, referencedPath: path, status: 'present' });
+  if (kind !== 'config') sink.capabilities.add(`${kind}s`);
+}
+
 async function scanDirectory(id: string, context: ScanContext, sink: Sink, kind: DirectoryKind, directory: Located, skillRoots: string[]): Promise<void> {
   const listed = await context.fs.list(directory.path);
   if (listed.error) {
@@ -58,17 +75,7 @@ async function scanDirectory(id: string, context: ScanContext, sink: Sink, kind:
   }
   if (!listed.value) return;
   const source = addEvidence(sink, id, directory.path, directory.scope, 'directory');
-  for (const entry of listed.value) {
-    const path = join(directory.path, entry);
-    const type = (await context.fs.stat(path)).value;
-    if (kind === 'skill') {
-      if (type === 'directory') await addSkillEntry(context, sink, path, entry, source);
-      continue;
-    }
-    if ((kind === 'plugin' && id === 'gemini-cli' && type !== 'directory') || (kind === 'config' && type !== 'file')) continue;
-    sink.components.push({ kind, name: entry, source, referencedPath: path, status: 'present' });
-    if (kind !== 'config') sink.capabilities.add(`${kind}s`);
-  }
+  for (const entry of listed.value) await addEntry(id, context, sink, kind, join(directory.path, entry), entry, source);
   if (kind === 'skill') await addLinkedSkills(context, sink, id, directory, source, skillRoots);
 }
 

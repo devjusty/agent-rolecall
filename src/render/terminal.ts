@@ -47,31 +47,48 @@ function skillLabel(c: Tool['components'][number]): string {
   return `${c.name} (${c.status === 'present' ? 'linked' : 'unverified link'})`;
 }
 
+type ToolSkills = { groups: Map<string, Set<string>>; linked: number; refs: string[] };
+
+// A tool's skill labels grouped by scope; `refs` holds one referenced path per distinct entry (for unique totals).
+function collectSkills(tool: Tool): ToolSkills {
+  const result: ToolSkills = { groups: new Map(), linked: 0, refs: [] };
+  for (const c of tool.components) {
+    if (c.kind !== 'skill') continue;
+    if (!result.groups.has(c.source.scope)) result.groups.set(c.source.scope, new Set());
+    const names = result.groups.get(c.source.scope)!;
+    const label = skillLabel(c);
+    if (!names.has(label)) {
+      result.refs.push(c.referencedPath || `${c.source.path}/${c.name}`);
+      if (c.linkTarget) result.linked++;
+    }
+    names.add(label);
+  }
+  return result;
+}
+
+function toolSkillLines(tool: Tool, skills: ToolSkills, width?: number): string[] {
+  const lines = [`- ${tool.name} (${skills.refs.length}${skills.linked ? `, ${skills.linked} linked` : ''})`];
+  for (const scope of ['user', 'project', 'system']) {
+    const names = skills.groups.get(scope);
+    if (names) lines.push(...list('  ', `${scope} (${names.size})`, [...names].sort(), width));
+  }
+  return lines;
+}
+
 // Per-tool skill breakdown: names grouped by scope; links, broken links and missing manifests flagged.
 function skillSection(report: Report, width?: number): string[] {
   const lines: string[] = [];
   const unique = new Set<string>();
   let entries = 0;
   for (const tool of report.tools) {
-    const groups = new Map<string, Set<string>>();
-    let linked = 0;
-    for (const c of tool.components) {
-      if (c.kind !== 'skill') continue;
-      const key = c.source.scope;
-      if (!groups.has(key)) groups.set(key, new Set());
-      const label = skillLabel(c);
-      if (!groups.get(key)!.has(label)) { entries++; if (c.linkTarget) linked++; unique.add(c.referencedPath || `${c.source.path}/${c.name}`); }
-      groups.get(key)!.add(label);
-    }
-    if (!groups.size) continue;
-    const total = [...groups.values()].reduce((sum, names) => sum + names.size, 0);
-    lines.push(`- ${tool.name} (${total}${linked ? `, ${linked} linked` : ''})`);
-    for (const scope of ['user', 'project', 'system']) {
-      const names = groups.get(scope);
-      if (names) lines.push(...list('  ', `${scope} (${names.size})`, [...names].sort(), width));
-    }
+    const skills = collectSkills(tool);
+    if (!skills.groups.size) continue;
+    lines.push(...toolSkillLines(tool, skills, width));
+    entries += skills.refs.length;
+    for (const ref of skills.refs) unique.add(ref);
   }
-  return ['Skills', ...(lines.length ? [...lines, `Total: ${entries} skill ${entries === 1 ? 'entry' : 'entries'}, ${unique.size} unique`] : ['- None detected'])];
+  const total = `Total: ${entries} skill ${entries === 1 ? 'entry' : 'entries'}, ${unique.size} unique`;
+  return ['Skills', ...(lines.length ? [...lines, total] : ['- None detected'])];
 }
 
 // `width` (terminal columns) enables wrapping of long lists; omit it for unwrapped output (pipes, files).
