@@ -20,6 +20,7 @@ export const catalog: CatalogEntry[] = [
   { id: 'cline', name: 'Cline', category: 'agent', packages: {}, executables: [] },
   { id: 'grok', name: 'Grok', category: 'agent', packages: {}, executables: [] },
   { id: 'devin', name: 'Devin', category: 'agent', packages: {}, executables: [] },
+  { id: 'fx', name: 'fx', category: 'agent', packages: {}, executables: ['fx'] },
 ];
 
 export function classify(source: string, packageName: string): CatalogEntry | undefined {

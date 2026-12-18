@@ -17,6 +17,7 @@ import { adapter as windsurf } from './adapters/windsurf.js';
 import { adapter as devin } from './adapters/devin.js';
 import { adapter as grok } from './adapters/grok.js';
 import { adapter as cline } from './adapters/cline.js';
+import { adapter as fx } from './adapters/fx.js';
 import { adapter as generic } from './adapters/generic.js';
 import type { ScanContext } from './model.js';
 
@@ -47,7 +48,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     const context = io.context || { home: homedir(), cwd: process.cwd(), platform: process.platform,
       env: process.env, fs: createReadonlyFs(), probe: createMetadataProbe(process.env) };
     const report = await scan(context, [homebrew, npm, pnpm, claude, opencode, codex,
-      cursor, windsurf, devin, grok, cline, generic]);
+      cursor, windsurf, devin, grok, cline, fx, generic]);
     const text = format === 'json' ? renderJson(report) : format === 'md' ? renderMarkdown(report)
       : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded);
     if (output) await io.writeFile(output, text);

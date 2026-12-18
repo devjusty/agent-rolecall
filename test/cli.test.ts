@@ -89,3 +89,18 @@ test('synthetic home and project render JSON, Markdown and offline HTML without 
     }
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('CLI reports fx project configuration as a distinct agent', async () => {
+  const fixture = io();
+  const root = await mkdtemp(join(tmpdir(), 'inventory-fx-cli-'));
+  try {
+    const home = join(root, 'home'), cwd = join(root, 'work');
+    await mkdir(home); await mkdir(cwd);
+    await writeFile(join(cwd, '.fx.json'), '{}');
+    fixture.io.context = { ...fixture.io.context!, home, cwd, fs: (await import('../src/fs.js')).createReadonlyFs() };
+    assert.equal(await run(['--format', 'json'], fixture.io), 0);
+    const report = JSON.parse(fixture.output[0]);
+    assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'fx')?.status, 'footprint');
+    assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'crush'), false);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

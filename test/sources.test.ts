@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classify } from '../src/catalog.js';
+import { catalog, classify } from '../src/catalog.js';
 import { createMetadataProbe } from '../src/probe.js';
 import { adapter as homebrew } from '../src/sources/homebrew.js';
 import { adapter as npm } from '../src/sources/npm.js';
@@ -30,6 +30,15 @@ test('classifies only curated package IDs without cross-product aliasing', () =>
   assert.equal(classify('npm', 'unrelated'), undefined);
   assert.equal(classify('npm', 'grok'), undefined);
   assert.equal(classify('npm', 'herdr'), undefined);
+});
+
+test('fx CLI has its own identity and is not inferred from the libfx SDK', () => {
+  assert.equal(classify('npm', 'libfx'), undefined);
+  assert.equal(classify('pnpm', 'libfx'), undefined);
+  const fx = catalog.find(entry => entry.id === 'fx');
+  assert.equal(fx?.category, 'agent');
+  assert.deepEqual(fx?.packages, {});
+  assert.deepEqual(fx?.executables, ['fx']);
 });
 
 test('merges package sources, versions disagreement and agent config evidence', async () => {

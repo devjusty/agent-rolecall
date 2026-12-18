@@ -14,6 +14,7 @@ import { adapter as windsurf } from '../src/adapters/windsurf.js';
 import { adapter as devin } from '../src/adapters/devin.js';
 import { adapter as grok } from '../src/adapters/grok.js';
 import { adapter as generic } from '../src/adapters/generic.js';
+import { run } from '../src/cli.js';
 import type { ScanContext } from '../src/model.js';
 
 async function fixture(run: (ctx: ScanContext) => Promise<void>) {
@@ -127,4 +128,36 @@ test('disabled Claude plugins are not reported as configured capabilities', asyn
   const tool = (await scan(ctx, [claude])).tools[0];
   assert.equal(tool.components.some(component => component.name === 'off@market'), false);
   assert.equal(tool.capabilities.includes('plugins'), false);
+}));
+
+test('fx uses FX_HOME profile and discovers scoped configuration and skills without values', async () => fixture(async ctx => {
+  const profile = join(ctx.home, 'alternate-fx');
+  ctx.env.FX_HOME = profile;
+  await mkdir(join(profile, 'skills', 'review'), { recursive: true });
+  await mkdir(join(ctx.home, '.fx'), { recursive: true });
+  await mkdir(join(ctx.home, '.agents', 'skills', 'shared'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.fx', 'skills', 'design'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.agents', 'skills', 'local'), { recursive: true });
+  for (const skill of [join(profile, 'skills', 'review'), join(ctx.home, '.agents', 'skills', 'shared'),
+    join(ctx.cwd, '.fx', 'skills', 'design'), join(ctx.cwd, '.agents', 'skills', 'local')]) {
+    await writeFile(join(skill, 'SKILL.md'), '# Skill');
+  }
+  await writeFile(join(profile, 'settings.json'), '{}');
+  await writeFile(join(profile, 'mcp.json'), '{}');
+  await writeFile(join(profile, 'AGENTS.md'), 'do not reveal CANARY');
+  await writeFile(join(ctx.home, '.fx', 'settings.json'), '{}');
+  await writeFile(join(ctx.cwd, '.fx.json'), '{"token":"CANARY"}');
+  await writeFile(join(ctx.cwd, '.mcp.json'), '{}');
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const report = JSON.parse(output[0]);
+  const fx = report.tools.find((tool: { id: string }) => tool.id === 'fx');
+  assert.equal(fx?.status, 'footprint');
+  assert.ok(fx.evidence.some((source: { scope: string; path: string }) => source.scope === 'user' && source.path.includes('alternate-fx')));
+  assert.ok(fx.evidence.some((source: { scope: string }) => source.scope === 'project'));
+  assert.deepEqual(fx.components.filter((component: { kind: string }) => component.kind === 'skill').map((component: { name: string }) => component.name).sort(),
+    ['design', 'local', 'review', 'shared']);
+  assert.equal(output[0].includes('CANARY'), false);
+  assert.equal(fx.evidence.some((source: { path: string }) => source.path.includes('/.fx/settings.json')), false);
 }));
