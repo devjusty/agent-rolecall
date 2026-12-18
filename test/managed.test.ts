@@ -76,39 +76,69 @@ test('missing roots are silent', async () => {
   assert.deepEqual(await adapter.scan(context({})), { tools: [], findings: [] });
 });
 
-const pnpmRoot = '/home/a/.local/share/pnpm/global/5';
-const pnpmFiles = (store: string[] = [], deps = '{"@openai/codex":"^0.1.0","lodash":"1"}') => ({
-  [`${pnpmRoot}/package.json`]: `{"dependencies":${deps}}`,
-  ...Object.fromEntries(store.map(entry => [`${pnpmRoot}/node_modules/.pnpm/${entry}/package.json`, '{}'])),
+const lock = (name: string, version: string) =>
+  `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      '${name}':\n        specifier: ^0.1.0\n        version: ${version}\n\npackages:\n`;
+const pnpmFiles = (dir = '/home/a/.local/share/pnpm/global/5', version: string | null = '0.1.2', deps = '{"@openai/codex":"^0.1.0","lodash":"1"}') => ({
+  [`${dir}/package.json`]: `{"dependencies":${deps}}`,
+  ...(version !== null ? { [`${dir}/pnpm-lock.yaml`]: lock('@openai/codex', version) } : {}),
 });
 
-test('pnpm global package is reported via pnpm with the store version', async () => {
-  const result = await adapter.scan(context(pnpmFiles(['@openai+codex@0.1.2'])));
+test('pnpm 10 global package is reported via pnpm with the lockfile version', async () => {
+  const result = await adapter.scan(context(pnpmFiles()));
   assert.equal(result.tools.length, 1);
   assert.equal(result.tools[0].id, 'codex');
   assert.deepEqual(result.tools[0].installSources, ['pnpm']);
   assert.equal(result.tools[0].version, '0.1.2');
 });
 
-test('pnpm peer suffix is stripped from the version', async () => {
-  const result = await adapter.scan(context(pnpmFiles(['@openai+codex@0.1.2_react@18.0.0'])));
+test('pnpm 11 nested install directories are found', async () => {
+  const result = await adapter.scan(context(pnpmFiles('/home/a/.local/share/pnpm/global/v11/3dfa-18ee-1')));
+  assert.equal(result.tools[0].id, 'codex');
   assert.equal(result.tools[0].version, '0.1.2');
 });
 
-test('pnpm package without a store entry has no version', async () => {
-  const result = await adapter.scan(context(pnpmFiles()));
+test('pnpm lockfile peer suffix is stripped from the version', async () => {
+  const result = await adapter.scan(context(pnpmFiles(undefined, '0.1.2(react@18.0.0)(zod@3.0.0)')));
+  assert.equal(result.tools[0].version, '0.1.2');
+});
+
+test('pnpm package without a lockfile has no version', async () => {
+  const result = await adapter.scan(context(pnpmFiles(undefined, null)));
   assert.equal(result.tools[0].id, 'codex');
   assert.equal(result.tools[0].version, undefined);
 });
 
 test('PNPM_HOME override replaces the default root', async () => {
-  const files = Object.fromEntries(Object.entries(pnpmFiles(['@openai+codex@0.1.2'])).map(([k, v]) => [k.replace('/home/a/.local/share/pnpm', '/opt/pnpm'), v]));
+  const files = pnpmFiles('/opt/pnpm/global/5');
   assert.equal((await adapter.scan(context(files, { PNPM_HOME: '/opt/pnpm' }))).tools.length, 1);
   assert.equal((await adapter.scan(context(files))).tools.length, 0);
 });
 
+test('XDG_DATA_HOME is honored for pnpm and fnm, XDG_CONFIG_HOME for nvm', async () => {
+  const env = { XDG_DATA_HOME: '/xdg/data', XDG_CONFIG_HOME: '/xdg/config' };
+  const files = {
+    ...pnpmFiles('/xdg/data/pnpm/global/5'),
+    '/xdg/data/fnm/node-versions/v20.0.0/installation/lib/node_modules/opencode-ai/package.json': '{"version":"1.0.0"}',
+    '/xdg/config/nvm/versions/node/v20.0.0/lib/node_modules/@anthropic-ai/claude-code/package.json': '{"version":"1.0.0"}',
+  };
+  const ids = (await adapter.scan(context(files, env))).tools.map(tool => tool.id).sort();
+  assert.deepEqual(ids, ['claude-code', 'codex', 'opencode']);
+});
+
+test('a version that sorts late in a large pnpm store is still reported', async () => {
+  const filler = Object.fromEntries(Array.from({ length: 400 }, (_, n) => [`/home/a/.local/share/pnpm/global/5/node_modules/.pnpm/a${n}@1.0.0/package.json`, '{}']));
+  const result = await adapter.scan(context({ ...filler, ...pnpmFiles() }));
+  assert.equal(result.tools[0].version, '0.1.2');
+});
+
 test('invalid pnpm global package.json yields a warning', async () => {
-  const result = await adapter.scan(context({ [`${pnpmRoot}/package.json`]: '{' }));
+  const result = await adapter.scan(context({ '/home/a/.local/share/pnpm/global/5/package.json': '{' }));
+  assert.equal(result.tools.length, 0);
+  assert.deepEqual(result.findings.map(f => f.code), ['malformed-package-metadata']);
+});
+
+test('non-object pnpm dependencies yield a warning', async () => {
+  const result = await adapter.scan(context(pnpmFiles(undefined, null, '["@openai/codex"]')));
   assert.equal(result.tools.length, 0);
   assert.deepEqual(result.findings.map(f => f.code), ['malformed-package-metadata']);
 });

@@ -33,12 +33,13 @@ function names(source: PackageSource): string[] {
 }
 
 function nvmRoots(context: ScanContext): string[] {
-  return [context.env.NVM_DIR || join(context.home, '.nvm')];
+  if (context.env.NVM_DIR) return [context.env.NVM_DIR];
+  return [join(context.home, '.nvm'), join(context.env.XDG_CONFIG_HOME || join(context.home, '.config'), 'nvm')];
 }
 
 function fnmRoots(context: ScanContext): string[] {
   if (context.env.FNM_DIR) return [context.env.FNM_DIR];
-  return [join(context.home, '.local/share/fnm'), join(context.home, '.fnm'),
+  return [join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'fnm'), join(context.home, '.fnm'),
     ...(context.platform === 'darwin' ? [join(context.home, 'Library/Application Support/fnm')] : [])];
 }
 
@@ -66,7 +67,31 @@ async function scanNode(context: ScanContext, versionsDir: string, modulesFor: (
 
 function pnpmRoots(context: ScanContext): string[] {
   if (context.env.PNPM_HOME) return [context.env.PNPM_HOME];
-  return [join(context.home, '.local/share/pnpm'), ...(context.platform === 'darwin' ? [join(context.home, 'Library/pnpm')] : [])];
+  return [join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'pnpm'), ...(context.platform === 'darwin' ? [join(context.home, 'Library/pnpm')] : [])];
+}
+
+function lockfileVersion(lock: string, name: string): string | undefined {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`^ {6}['"]?${escaped}['"]?:\\n(?: {8}[^\\n]*\\n)*? {8}version: ([^\\s(]+)`, 'm').exec(lock.split(/^packages:/m)[0]);
+  return match && validVersion(match[1]) ? match[1] : undefined;
+}
+
+async function scanPnpmInstall(context: ScanContext, dir: string, result: Result): Promise<boolean> {
+  const path = join(dir, 'package.json');
+  const file = await context.fs.readText(path);
+  if (file.error) { unreadable(result); return true; }
+  if (file.value === undefined) return false;
+  let dependencies: unknown;
+  try { dependencies = (JSON.parse(file.value) as { dependencies?: unknown })?.dependencies; }
+  catch { malformed(result); return true; }
+  if (dependencies === undefined) return true;
+  if (!dependencies || typeof dependencies !== 'object' || Array.isArray(dependencies)) { malformed(result); return true; }
+  const lock = (await context.fs.readText(join(dir, 'pnpm-lock.yaml'))).value;
+  for (const name of Object.keys(dependencies)) {
+    if (!NAME.test(name) || !classify('pnpm', name)) continue;
+    addTool(result, 'pnpm', name, lock === undefined ? undefined : lockfileVersion(lock, name), path);
+  }
+  return true;
 }
 
 async function scanPnpm(context: ScanContext, root: string, result: Result): Promise<void> {
@@ -74,23 +99,11 @@ async function scanPnpm(context: ScanContext, root: string, result: Result): Pro
   const listed = await context.fs.list(global);
   if (listed.error) { unreadable(result); return; }
   for (const dir of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
-    const path = join(global, dir, 'package.json');
-    const file = await context.fs.readText(path);
-    if (file.error) { unreadable(result); continue; }
-    if (file.value === undefined) continue;
-    let dependencies: unknown;
-    try { dependencies = (JSON.parse(file.value) as { dependencies?: unknown })?.dependencies; }
-    catch { malformed(result); continue; }
-    if (dependencies === undefined) continue;
-    if (!dependencies || typeof dependencies !== 'object' || Array.isArray(dependencies)) { malformed(result); continue; }
-    const store = (await context.fs.list(join(global, dir, 'node_modules/.pnpm'))).value ?? [];
-    for (const name of Object.keys(dependencies)) {
-      if (!NAME.test(name) || !classify('pnpm', name)) continue;
-      const prefix = `${name.replace('/', '+')}@`;
-      const entry = store.find(item => item.startsWith(prefix));
-      const version = entry?.slice(prefix.length).split('_')[0];
-      addTool(result, 'pnpm', name, version && validVersion(version) ? version : undefined, path);
-    }
+    // pnpm 10 keeps the install in global/<n>; pnpm 11 nests installs in global/v11/<id>.
+    if (await scanPnpmInstall(context, join(global, dir), result)) continue;
+    const nested = await context.fs.list(join(global, dir));
+    if (nested.error) { unreadable(result); continue; }
+    for (const child of (nested.value ?? []).slice(0, MAX_VERSIONS)) await scanPnpmInstall(context, join(global, dir, child), result);
   }
 }
 
