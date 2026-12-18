@@ -27,6 +27,7 @@ Scope: /home/you + /home/you/project
 
 Agents
 - Claude Code (installed) via npm
+  Plugins: example@marketplace
 - fx (footprint)
 
 Developer tools
@@ -34,6 +35,8 @@ Developer tools
 
 Findings: 1
 ```
+
+Plugins found in configuration or plugin directories are listed under their tool (names only; local-path entries show as `[unverified plugin]`).
 
 `installed` means an executable on `PATH` or a recognized installed package was detected. Cline has no executable or package mapping, so it can only appear as `footprint`. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. A product missing from the report is not proof that it is absent from the computer.
 
@@ -56,7 +59,7 @@ node bin/agent-inventory.mjs --version
 | --- | --- |
 | `--format terminal\|json\|md\|html` | Choose the output format; `terminal` is the default. |
 | `--output PATH` | Write the report to one file instead of stdout. |
-| `--audit` | Expand findings in terminal output. JSON, Markdown, and HTML include findings without it. |
+| `--audit` | Expand findings in terminal output and add per-tool `Skills: N, Hooks: N` counts (zero counts omitted; counted per scope, not deduplicated). JSON, Markdown, and HTML include findings and components without it. |
 | `--help` / `--version` | Print information without scanning. |
 
 The HTML report is self-contained and can be opened locally. Markdown and HTML include tool, component, comparison, and finding tables. JSON is the machine-readable format. Unknown or incomplete options exit with code `2`; a globally incomplete scan exits with code `1` while still producing a report when possible. Exit code `1` also results when the `--output` file cannot be written (for example, a missing parent directory): the CLI prints `Inventory could not complete.` and no report. `--output` overwrites an existing file without prompting. Individual detector warnings need not make the whole scan fail.
@@ -79,15 +82,49 @@ Agent adapters inspect known user and project configuration locations and, where
 | Crush | `crush` | npm/pnpm `@charmland/crush`; Homebrew formula `crush` |
 | Gemini CLI | `gemini` | npm/pnpm `@google/gemini-cli`; Homebrew formula `gemini-cli` |
 | Antigravity | `agy` | Homebrew casks `antigravity`, `antigravity-cli`, `antigravity-ide`; dpkg/rpm `antigravity` |
+| GitHub Copilot CLI | — (see note) | npm/pnpm `@github/copilot`; Homebrew cask `copilot-cli` |
+| Goose | — (see note) | Homebrew formula `block-goose-cli` |
+| Amp | `amp` | npm/pnpm `@sourcegraph/amp`, `@ampcode/cli` |
+| Kiro | `kiro-cli` | — |
 
 | Developer tool | Executable checked | Recognized installed package metadata |
 | --- | --- | --- |
-| Herdr | `herdr` | Homebrew formula `herdr` |
-| Agent Browser | `agent-browser` | npm/pnpm `agent-browser`; Homebrew formula `agent-browser` |
+| 9Router ([decolua/9router](https://github.com/decolua/9router)) | `9router` | npm/pnpm `9router` |
+| Agent Browser ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser)) | `agent-browser` | npm/pnpm `agent-browser`; Homebrew formula `agent-browser` |
+| Archon ([coleam00/Archon](https://github.com/coleam00/Archon)) | `archon` | Homebrew formula `archon` (tap `coleam00/archon`) |
+| Beads ([gastownhall/beads](https://github.com/gastownhall/beads)) | `bd` | npm/pnpm `@beads/bd`; Homebrew formula `beads` |
+| ECC ([affaan-m/ECC](https://github.com/affaan-m/ECC)) | `ecc-install`, `ecc-universal` | npm/pnpm `ecc-universal` |
+| GSD Core ([open-gsd/gsd-core](https://github.com/open-gsd/gsd-core)) | `gsd-core`, `gsd-tools` | npm/pnpm `@opengsd/gsd-core` |
+| Headroom ([headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom)) | `headroom` | — |
+| Headroom Desktop ([gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop)) | `headroom-desktop` | Homebrew cask `headroom`; dpkg `headroom` |
+| Herdr ([herdrdev/herdr](https://github.com/herdrdev/herdr)) | `herdr` | Homebrew formula `herdr` |
+| LM Studio | `lms` | Homebrew cask `lm-studio` |
+| Oh My OpenAgent ([code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)) | `oh-my-openagent`, `oh-my-opencode` | npm/pnpm `oh-my-openagent`, `oh-my-opencode` |
+| Ollama | `ollama` | Homebrew formula `ollama`; Homebrew cask `ollama-app` |
 
 An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI, and the `fx` Homebrew/npm packages (the `antonmedv/fx` JSON viewer) are excluded. A bare `fx` executable on `PATH` or shared-convention files (`AGENTS.md`, `.mcp.json`, `~/.agents/skills`, `.agents/skills`) only corroborate `fx` when fx-specific configuration (`~/.fx/` or `$FX_HOME`, `.fx.json`, or `.fx/skills`) or the `fx-agent` Homebrew formula is present; otherwise a bare `fx` executable emits an `info` finding (`ambiguous-executable`) without claiming the coding agent. Configuration-only detection still applies where an agent adapter has known paths. An unattributed `.agents/skills` project directory can appear separately as an **inferred** generic resource; it is not an identified agent installation. Antigravity checks `~/.gemini/antigravity-cli/`, `~/.gemini/config/`, and `~/.gemini/antigravity/` (rather than claiming shared `.agents/` project directories) to avoid attributing shared workspace files solely to Antigravity.
 
-The scan checks supported files and directories for configuration, skills, hooks, plugins, and rules. It reads bounded configuration data to identify *presence and capability*, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
+GitHub Copilot CLI and Goose have no executable check because the bare names collide with unrelated tools (the AWS Copilot CLI `copilot`; the pressly `goose` database-migration tool, whose Homebrew formula is also `goose`). They are found by package metadata or configuration (`~/.copilot/`; `~/.config/goose/config.yaml` and `recipes/`, project `.goose/`). Goose's YAML config is checked for existence only. Amp checks `~/.config/amp/` and project `.amp/` and does not claim the shared `.agents/skills`, `~/.config/agents/skills` or `.claude/skills` roots. Kiro checks `~/.kiro/` and project `.kiro/` (settings, skills, hooks, steering) and the `kiro-cli` executable; the `kiro` IDE launcher is not probed.
+
+Ollama and LM Studio (local model runtimes, reported as developer tools) are also detected as footprints: `~/.ollama/` (or an absolute `$OLLAMA_MODELS`, or the Linux service directory `/usr/share/ollama/.ollama`) and `~/.lmstudio/` (or the older `~/.cache/lm-studio/`). Model files are never read. LM Studio's `lms` CLI is normally installed under `~/.lmstudio/bin` and may not be on `PATH`, so the footprint is the main signal there.
+
+ECC is also detected as a footprint from its install state (`~/.claude/ecc/install-state.json`, project `.claude/ecc/install-state.json`), `~/.claude/rules/ecc/`, or `~/.ecc/`. The bare `ecc` executable is not checked because the name is too generic.
+
+Oh My OpenAgent is also detected as a footprint from `omo.json[c]` in `~/.omo/` or project `.omo/`, or legacy `oh-my-openagent.json[c]` / `oh-my-opencode.json[c]` in `~/.config/opencode/` or project `.opencode/`.
+
+9Router is also detected as a footprint from `~/.9router/` (a custom `DATA_DIR` is not followed).
+
+Headroom is a Python (`pip`) tool and this scanner has no pip source, so it is detected by the `headroom` executable or the `~/.headroom/` footprint (a custom `HEADROOM_WORKSPACE_DIR` is not followed). The `headroom-ai` npm package is the TypeScript SDK only (no CLI) and is deliberately not mapped.
+
+Headroom Desktop (the tray app) is a separate entry from the Headroom CLI. It is also detected as a footprint from `<data dir>/Headroom` (`~/.local/share` or an absolute `$XDG_DATA_HOME` on Linux; `~/Library/Application Support` on macOS; Windows is not checked). The app also writes `~/.headroom/`, which this scanner attributes to the Headroom CLI, so that directory cannot tell the two apart. The `headroom-desktop` executable name and the dpkg name `headroom` come from the app's Tauri build config and were not verified against a real install.
+
+Archon is also detected as a footprint from `$ARCHON_HOME` (absolute only; default `~/.archon/`) or a project `.archon/` directory. The unrelated npm package `archon` is deliberately not mapped, and the Homebrew formula name is not verified against an install.
+
+Beads is also detected as a project footprint from `.beads/` in the working directory (or an absolute `$BEADS_DIR`). A cloned repository can ship `.beads/`, so this shows as `footprint`, not `installed`.
+
+GSD Core is also detected as a footprint from the `gsd-file-manifest.json` its installer writes into a runtime config directory (`~/.claude`, `~/.codex`, `~/.config/opencode`, `~/.opencode`, `~/.config/kilo`, `~/.kilo`, `~/.copilot`, or project `.claude`/`.codex`/`.opencode`). A project `.planning/` directory is not used as evidence. Custom config dirs (`CLAUDE_CONFIG_DIR` and similar) are not followed.
+
+The scan checks supported files and directories for configuration, skills, hooks, plugins, and rules. It reads bounded configuration data to identify *presence and capability*, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding, unless it is a container: directories holding skills one to three levels down (for example `~/.claude/skills/synced/<uuid>/<skill>/` or `~/.codex/skills/.system/<skill>/`) are searched and the skills inside are counted. A dot-prefixed directory is reported only when it holds its own `SKILL.md`. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
 
 ## Reading a report
 
