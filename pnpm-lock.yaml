@@ -1,0 +1,267 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      jsonc-parser:
+        specifier: ^3.3.1
+        version: 3.3.1
+      smol-toml:
+        specifier: ^1.9.1
+        version: 1.9.1
+    devDependencies:
+      '@biomejs/biome':
+        specifier: 2.6.11
+        version: 2.6.11
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      fallow:
+        specifier: ^3.59.0
+        version: 3.59.0
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+packages:
+
+  '@biomejs/biome@2.6.11':
+    resolution: {integrity: sha512-wq+B0OXvf8+cCQZmkkxA86PGQnzoDnfi5H3fKGMxVSR01eM9ujMHddkTbxGjt1uiUey/H7R6+7NJo7Z6HMY3uA==}
+    engines: {node: '>=14.21.3'}
+    hasBin: true
+
+  '@biomejs/cli-android-arm64@2.6.11':
+    resolution: {integrity: sha512-Mp37LwQa5Hsx3IllHPxMyLniQVJPeFHkQwdBcALlVdZwvuyCNEnHp/fo+Lr1rngQX61FAvnOPUilGdVvYiOWRg==}
+    engines: {node: '>=14.21.3'}
+    cpu: [arm64]
+    os: [android]
+
+  '@biomejs/cli-android-x64@2.6.11':
+    resolution: {integrity: sha512-pNHE2s9meCYIwWKnr0fHFk8ulX9VnViLSaU9xNORk/X9v1ix5EUm70OVok835gUpHQzsWpitRaq5+mul4J1Yew==}
+    engines: {node: '>=14.21.3'}
+    cpu: [x64]
+    os: [android]
+
+  '@biomejs/cli-darwin-arm64@2.6.11':
+    resolution: {integrity: sha512-KV5LzZDTg3ti8L8nWimjpZpPqBLAnJAH5bRJoBJV7NxIsXWqO1c9/eyI69xNwykuyquo1s/7I/6AY1FjY/BiuQ==}
+    engines: {node: '>=14.21.3'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@biomejs/cli-darwin-x64@2.6.11':
+    resolution: {integrity: sha512-Q0WT/oGzn8DOHqdR+mVwkoiFUSHJRYdArczwmJI8Jlegb3wKXGUBUyhggCsIrAaTEGwCd58K5lKiuWJPicyHEw==}
+    engines: {node: '>=14.21.3'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@biomejs/cli-linux-arm64-musl@2.6.11':
+    resolution: {integrity: sha512-baKZkRaI7Rpg/5MD4lUtN9hHWA7Zyt76c87Tz8MdYzf4xCmfKMXMD6N0yeMUIbbP90CuRArveB9FhfUFJMV5Ag==}
+    engines: {node: '>=14.21.3'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@biomejs/cli-linux-arm64@2.6.11':
+    resolution: {integrity: sha512-0h0khHq1AE5tKHYcDxAE215LAv81pb6ZIvvep6/lzt8oQQIW7VBJ0zdE+JtWUCvEQat+KlOewpdZ+zOgtGMojg==}
+    engines: {node: '>=14.21.3'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@biomejs/cli-linux-x64-musl@2.6.11':
+    resolution: {integrity: sha512-bSmJtJWHhdKKpw8sxhPZgHLOeLlcAtC6uXsfUQ+8qLxHwE3zTHYBG766JAvMMkc+MxEa6I5wt9tT2oCWmHUbtA==}
+    engines: {node: '>=14.21.3'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@biomejs/cli-linux-x64@2.6.11':
+    resolution: {integrity: sha512-iibg22h3K7L8/QyoKbw+aVR3t4Is/k/n0Ak2Bu+kxqlVhKvhrk10DZkvyAP6xxN7XJXtJi0fG2KPgG8bmsVwmw==}
+    engines: {node: '>=14.21.3'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@biomejs/cli-win32-arm64@2.6.11':
+    resolution: {integrity: sha512-Ihg71B52msrK8ioEQFGtnlRl5h0UFqaJCyJ/sbfzm2WgKVyg9oLQjHvDkKIhy+2okRWhwpWxwi485PbhO5wh0g==}
+    engines: {node: '>=14.21.3'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@biomejs/cli-win32-x64@2.6.11':
+    resolution: {integrity: sha512-437Nx3EftvyX0c6HwOPmtehmgjLR5sROsNEilp7sb+6rUmYPTjItsC6AG+Cuhp/xbgi0deMQ9+lyo1CKvxwHJQ==}
+    engines: {node: '>=14.21.3'}
+    cpu: [x64]
+    os: [win32]
+
+  '@fallow-cli/darwin-arm64@3.59.0':
+    resolution: {integrity: sha512-QwWVKNKhsjPCSCSY7GuVuldT8sfClEhyWD2azAubhH2YORl3ytpBf1gw61YmgcOYzyDAv8XtAtR9CXqaI/oPqg==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@fallow-cli/darwin-x64@3.59.0':
+    resolution: {integrity: sha512-9Q1b/RPaVYT2qt5D+Pdpev1i3woVxBdMTjvCSP2qshLVfLPgHTqVZBsNbkk0HP7Os/GQBDAUyn+MuToESsruWA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@fallow-cli/linux-arm64-gnu@3.59.0':
+    resolution: {integrity: sha512-PQVtofzg3gjodTl1AcmMzb1LpfqE1Npk8B66Z+7ksFwHwnczUUEr1bUbTW6a+9woCvfZQnX2oA2zFLkFo5tQJw==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@fallow-cli/linux-arm64-musl@3.59.0':
+    resolution: {integrity: sha512-dOdjLdVWsKi1dMdNIHkZzfOyASYnXXNqhbFRpiAhST0Y5PTyiyN2nCKto4ks+CCEqyVCeUQ86Rgzga9ihXHGIA==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@fallow-cli/linux-x64-gnu@3.59.0':
+    resolution: {integrity: sha512-s5ip+o5m3CFjckjUWxk2fzeAAr4EMeIiLIQctytkMzSXAYImW5kh6bMkOZBf/ap1mRsxpwQMsbqgN7gX/XwTjw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@fallow-cli/linux-x64-musl@3.59.0':
+    resolution: {integrity: sha512-k0gPLJcC5wHJDgtPhseRowSelYyV0uSMadiTtF+cfpgIUTOwcNC3a579xxVxw5tUXHChlFPDLjRCKLE3WEZKGg==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@fallow-cli/win32-arm64-msvc@3.59.0':
+    resolution: {integrity: sha512-JlTIneu944DLsid6iOHLy77ZSQL9lX8tVD+kmDkR41hwU9TwleGab8Em5CF36RnLs9jHjIGngYYz3oteFLGGsw==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@fallow-cli/win32-x64-msvc@3.59.0':
+    resolution: {integrity: sha512-PQ+hdUqmktmKrM9mvD73gRfdl14zpzTjUh2ffd+mIqQQgRPIj94SOYh7YC3OwM7yZyOFkqrWR9623Gh5dBlS4A==}
+    cpu: [x64]
+    os: [win32]
+
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
+
+  detect-libc@2.1.2:
+    resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
+    engines: {node: '>=8'}
+
+  fallow@3.59.0:
+    resolution: {integrity: sha512-bg3yOaE84YSopT3zHvxwQposeGoN6qBxcynF1PCe7/OO0ercmIh0XfRlR4JVMbSdpkt8lxkwqLhrx2Ems9lFBA==}
+    engines: {node: '>=22'}
+    hasBin: true
+
+  jsonc-parser@3.3.1:
+    resolution: {integrity: sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ==}
+
+  smol-toml@1.9.1:
+    resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
+    engines: {node: '>= 18'}
+
+  typescript@5.9.3:
+    resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
+  undici-types@6.21.0:
+    resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+
+snapshots:
+
+  '@biomejs/biome@2.6.11':
+    optionalDependencies:
+      '@biomejs/cli-android-arm64': 2.6.11
+      '@biomejs/cli-android-x64': 2.6.11
+      '@biomejs/cli-darwin-arm64': 2.6.11
+      '@biomejs/cli-darwin-x64': 2.6.11
+      '@biomejs/cli-linux-arm64': 2.6.11
+      '@biomejs/cli-linux-arm64-musl': 2.6.11
+      '@biomejs/cli-linux-x64': 2.6.11
+      '@biomejs/cli-linux-x64-musl': 2.6.11
+      '@biomejs/cli-win32-arm64': 2.6.11
+      '@biomejs/cli-win32-x64': 2.6.11
+
+  '@biomejs/cli-android-arm64@2.6.11':
+    optional: true
+
+  '@biomejs/cli-android-x64@2.6.11':
+    optional: true
+
+  '@biomejs/cli-darwin-arm64@2.6.11':
+    optional: true
+
+  '@biomejs/cli-darwin-x64@2.6.11':
+    optional: true
+
+  '@biomejs/cli-linux-arm64-musl@2.6.11':
+    optional: true
+
+  '@biomejs/cli-linux-arm64@2.6.11':
+    optional: true
+
+  '@biomejs/cli-linux-x64-musl@2.6.11':
+    optional: true
+
+  '@biomejs/cli-linux-x64@2.6.11':
+    optional: true
+
+  '@biomejs/cli-win32-arm64@2.6.11':
+    optional: true
+
+  '@biomejs/cli-win32-x64@2.6.11':
+    optional: true
+
+  '@fallow-cli/darwin-arm64@3.59.0':
+    optional: true
+
+  '@fallow-cli/darwin-x64@3.59.0':
+    optional: true
+
+  '@fallow-cli/linux-arm64-gnu@3.59.0':
+    optional: true
+
+  '@fallow-cli/linux-arm64-musl@3.59.0':
+    optional: true
+
+  '@fallow-cli/linux-x64-gnu@3.59.0':
+    optional: true
+
+  '@fallow-cli/linux-x64-musl@3.59.0':
+    optional: true
+
+  '@fallow-cli/win32-arm64-msvc@3.59.0':
+    optional: true
+
+  '@fallow-cli/win32-x64-msvc@3.59.0':
+    optional: true
+
+  '@types/node@22.20.8':
+    dependencies:
+      undici-types: 6.21.0
+
+  detect-libc@2.1.2: {}
+
+  fallow@3.59.0:
+    dependencies:
+      detect-libc: 2.1.2
+    optionalDependencies:
+      '@fallow-cli/darwin-arm64': 3.59.0
+      '@fallow-cli/darwin-x64': 3.59.0
+      '@fallow-cli/linux-arm64-gnu': 3.59.0
+      '@fallow-cli/linux-arm64-musl': 3.59.0
+      '@fallow-cli/linux-x64-gnu': 3.59.0
+      '@fallow-cli/linux-x64-musl': 3.59.0
+      '@fallow-cli/win32-arm64-msvc': 3.59.0
+      '@fallow-cli/win32-x64-msvc': 3.59.0
+
+  jsonc-parser@3.3.1: {}
+
+  smol-toml@1.9.1: {}
+
+  typescript@5.9.3: {}
+
+  undici-types@6.21.0: {}

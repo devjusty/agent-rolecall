@@ -76,12 +76,16 @@ function lockfileVersion(lock: string, name: string): string | undefined {
   return match && validVersion(match[1]) ? match[1] : undefined;
 }
 
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 // Dependency map of a package.json: undefined when absent, null when the file or field is malformed.
 function parseDependencies(text: string): object | undefined | null {
   try {
     const dependencies = (JSON.parse(text) as { dependencies?: unknown })?.dependencies;
     if (dependencies === undefined) return undefined;
-    return dependencies && typeof dependencies === 'object' && !Array.isArray(dependencies) ? dependencies : null;
+    return isObject(dependencies) ? dependencies : null;
   } catch { return null; }
 }
 

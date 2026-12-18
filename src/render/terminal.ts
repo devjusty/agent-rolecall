@@ -1,4 +1,4 @@
-import type { Component, Report, Tool } from '../model.js';
+import type { Basis, Component, Report, Tool } from '../model.js';
 
 const tilde = (path: string, home: string): string =>
   home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
@@ -30,10 +30,14 @@ function via(tool: Tool, home: string): string {
   return ` via ${tilde(executables[0], home)}${executables.length > 1 ? ` (+${executables.length - 1} more)` : ''}`;
 }
 
+function basisText(basis: Basis[] = []): string {
+  return basis.length === 1 ? `${basis[0]} only` : basis.join(', ');
+}
+
 // What a footprint-only tool rests on, e.g. ": config, skills" or ": skills only".
 function footprintBasis(tool: Tool): string {
-  const basis = tool.status === 'footprint' ? tool.basis ?? [] : [];
-  return basis.length ? `: ${basis.join(', ')}${basis.length === 1 ? ' only' : ''}` : '';
+  const text = basisText(tool.basis);
+  return tool.status === 'footprint' && text ? `: ${text}` : '';
 }
 
 function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
