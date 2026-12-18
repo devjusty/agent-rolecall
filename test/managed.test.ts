@@ -15,6 +15,7 @@ function context(files: Record<string, string>, env: NodeJS.ProcessEnv = {}, pla
       async stat(path) { return path in files ? { value: 'file' } : children(path).length ? { value: 'directory' } : {}; },
       async readText(path) { return path in files ? { value: files[path] } : {}; },
       async list(path) { const names = children(path); return names.length ? { value: names } : {}; },
+      async links() { return {}; },
       async findOnPath() { return []; },
     },
     probe: { async run() { return { stdout: '', error: 'unavailable' }; } },

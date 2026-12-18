@@ -1,4 +1,4 @@
-import { join, basename } from 'node:path';
+import { join, basename, dirname, resolve, sep } from 'node:path';
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 import { installationStatus } from '../fs.js';
@@ -167,6 +167,32 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
         }
         return any ? 'container' : miss;
       }
+      // Symlinked skills (e.g. ~/.claude/skills/x -> ../../.agents/skills/x). Links are never followed or read:
+      // the raw target is resolved textually and only trusted inside known skill roots.
+      const skillRoots = [join(context.home, '.agents', 'skills'), join(context.home, '.config', 'agents', 'skills'),
+        join(context.cwd, '.agents', 'skills'), ...(found.skills || []).map(item => item.path)];
+      const inRoots = (path: string): boolean => skillRoots.some(root => path === root || path.startsWith(root + sep));
+      async function addLinkedSkills(directory: Located, source: Evidence): Promise<void> {
+        for (const link of (await context.fs.links(directory.path)).value || []) {
+          if (link.name.startsWith('.')) continue;
+          const path = join(directory.path, link.name);
+          const target = resolve(dirname(path), link.target);
+          const manifest = join(target, 'SKILL.md');
+          let status: NonNullable<Component['status']> = 'unverified';
+          if (!inRoots(target)) {
+            findings.push({ code: 'skill-link-outside-roots', severity: 'info', message: 'Skill link points outside known skill directories', path, toolId: id });
+          } else if ((await context.fs.stat(target)).value === 'directory') {
+            const result = await context.fs.stat(manifest);
+            status = result.value === 'file' ? 'present' : result.error ? 'unverified' : 'missing';
+          } else {
+            // A target that is itself a link (chain) cannot be verified without following it.
+            const chained = (await context.fs.links(dirname(target))).value?.some(item => item.name === basename(target));
+            status = chained ? 'unverified' : 'missing';
+          }
+          components.push({ kind: 'skill', name: link.name, source, referencedPath: manifest, status, linkTarget: target });
+          capabilities.add('skills');
+        }
+      }
       for (const [kind, directories] of [['skill', found.skills], ['plugin', found.plugins], ['hook', found.hooks], ['config', found.rules]] as const) {
         for (const directory of directories || []) {
           const listed = await context.fs.list(directory.path);
@@ -194,6 +220,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
              components.push({ kind, name: entry, source, referencedPath: path, status: 'present' });
             if (kind !== 'config') capabilities.add(`${kind}s`);
           }
+          if (kind === 'skill') await addLinkedSkills(directory, source);
         }
       }
       const tools: Tool[] = evidence.length ? [{

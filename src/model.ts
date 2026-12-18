@@ -12,6 +12,7 @@ export type Component = {
   source: Evidence;
   referencedPath?: string;
   status?: 'present' | 'missing' | 'unverified';
+  linkTarget?: string;
 };
 
 export type Tool = {
@@ -52,6 +53,8 @@ export type ReadonlyFs = {
   stat(path: string): Promise<ReadResult<'file' | 'directory'>>;
   readText(path: string): Promise<ReadResult<string>>;
   list(path: string): Promise<ReadResult<string[]>>;
+  // Symlink entries of a directory as name + raw link target. Data only: links are never followed or opened.
+  links(path: string): Promise<ReadResult<{ name: string; target: string }[]>>;
   findOnPath(name: string, context: Pick<ScanContext, 'env' | 'platform'>): Promise<string[]>;
 };
 export type MetadataProbe = {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, mkdir, writeFile, rm, chmod } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, chmod, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReadonlyFs } from '../src/fs.js';
@@ -678,4 +678,52 @@ test('skill container directories are descended; empty dot dirs and truly missin
   const comps = report.tools[0].components.filter(c => c.kind === 'skill').map(c => `${c.name}:${c.status}`).sort();
   assert.deepEqual(comps, ['broken:missing', 'imagegen:present', 'plain:present', 'pptx:present']);
   assert.equal(report.findings.filter(f => f.code === 'missing-reference').length, 1);
+}));
+
+test('symlinked skills are surfaced without being followed: linked, broken, outside roots, chained', async () => fixture(async ctx => {
+  const shared = join(ctx.home, '.agents', 'skills');
+  await mkdir(join(shared, 'real'), { recursive: true });
+  await writeFile(join(shared, 'real', 'SKILL.md'), '');
+  await mkdir(join(shared, 'nomanifest'), { recursive: true });
+  const outside = join(ctx.home, 'elsewhere', 'secret-skill');
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, 'SKILL.md'), '');
+  const skills = join(ctx.home, '.claude', 'skills');
+  await mkdir(skills, { recursive: true });
+  await mkdir(join(skills, 'own'));
+  await writeFile(join(skills, 'own', 'SKILL.md'), '');
+  await symlink('../../.agents/skills/real', join(skills, 'real'));            // relative, valid
+  await symlink(join(shared, 'real'), join(skills, 'abs-real'));              // absolute, valid
+  await symlink('../../.agents/skills/nope', join(skills, 'broken'));         // dangling
+  await symlink('../../.agents/skills/nomanifest', join(skills, 'nomani'));   // dir without SKILL.md
+  await symlink(outside, join(skills, 'escape'));                             // outside known roots
+  await symlink(join(skills, 'real'), join(shared, 'chain'));                 // target is itself a link
+  await symlink('../../.agents/skills/chain', join(skills, 'chained'));
+  await symlink('../../.agents/skills/real', join(skills, '.hidden'));        // dot-named: ignored
+  const report = await scan(ctx, [claude]);
+  const skill = (name: string) => report.tools[0].components.find(c => c.kind === 'skill' && c.name === name);
+  assert.equal(skill('own')?.linkTarget, undefined);
+  assert.deepEqual([skill('real')?.status, skill('real')?.linkTarget], ['present', join(shared, 'real')]);
+  assert.equal(skill('abs-real')?.status, 'present');
+  assert.equal(skill('broken')?.status, 'missing');
+  assert.equal(skill('nomani')?.status, 'missing');
+  assert.equal(skill('escape')?.status, 'unverified');
+  assert.equal(skill('chained')?.status, 'unverified');
+  assert.equal(skill('.hidden'), undefined);
+  assert.ok(report.findings.some(f => f.code === 'skill-link-outside-roots' && f.path === join(skills, 'escape')));
+  assert.equal(report.findings.filter(f => f.code === 'missing-reference').length, 2);
+  const text = renderTerminal(report, false, true);
+  assert.match(text, /- Claude Code \(7, 6 linked\)/);
+  assert.match(text, /abs-real \(linked\), broken \(broken link\), chained \(unverified link\), escape \(unverified link\), nomani \(broken link\), own, real \(linked\)/);
+  assert.match(text, /Total: 7 skill entries, 6 unique/);
+}));
+
+test('ReadonlyFs.links lists symlink names and raw targets only, never through a symlinked directory', async () => fixture(async ctx => {
+  await mkdir(join(ctx.home, 'dir'));
+  await writeFile(join(ctx.home, 'dir', 'file'), '');
+  await symlink('file', join(ctx.home, 'dir', 'link'));
+  await symlink('dir', join(ctx.home, 'dirlink'));
+  assert.deepEqual((await ctx.fs.links(join(ctx.home, 'dir'))).value, [{ name: 'link', target: 'file' }]);
+  assert.deepEqual(await ctx.fs.links(join(ctx.home, 'dirlink')), {});
+  assert.deepEqual(await ctx.fs.links(join(ctx.home, 'missing')), {});
 }));

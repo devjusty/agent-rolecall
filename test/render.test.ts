@@ -100,7 +100,7 @@ test('--skills terminal section groups skill names by scope and flags missing ma
   const report: Report = { schemaVersion: 1, generatedAt: '2026-01-01T00:00:00.000Z', scope: { home: '/h', cwd: '/w', platform: 'linux' },
     tools: [tool], findings: [], comparison: { tools: [] } };
   const out = renderTerminal(report, false, true);
-  assert.match(out, /\nSkills\n- Claude Code \(4\)\n  user \(2\): a, b\n  project \(2\): bad \(missing SKILL\.md\), p\n\nFindings: 0/);
+  assert.match(out, /\nSkills\n- Claude Code \(4\)\n  user \(2\): a, b\n  project \(2\): bad \(missing SKILL\.md\), p\nTotal: 4 skill entries, 4 unique\n\nFindings: 0/);
   assert.doesNotMatch(renderTerminal(report), /\nSkills\n/);
 });
 

@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 function io(): { io: CliIo; output: string[]; errors: string[]; files: { path: string; text: string }[] } {
   const output: string[] = [], errors: string[] = [], files: { path: string; text: string }[] = [];
   const context = { home: '/empty', cwd: '/work', platform: 'linux', env: { PATH: '' },
-    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async findOnPath() { return []; } },
+    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async links() { return {}; }, async findOnPath() { return []; } },
     probe: { async run() { return { stdout: '', error: 'unavailable' }; } } } as ScanContext;
   return { output, errors, files, io: {
     context, stdout: text => output.push(text), stderr: text => errors.push(text),
@@ -48,7 +48,7 @@ test('ordinary adapter findings do not make partial scans fail', async () => {
 test('global detector failure preserves a report but returns nonzero', async () => {
   const fixture = io();
   const fail = async (): Promise<never> => { throw new Error('broken'); };
-  fixture.io.context!.fs = { stat: fail, readText: fail, list: fail, findOnPath: fail };
+  fixture.io.context!.fs = { stat: fail, readText: fail, list: fail, links: fail, findOnPath: fail };
   fixture.io.context!.probe = { run: fail };
   assert.equal(await run(['--format', 'json'], fixture.io), 1);
   assert.ok(JSON.parse(fixture.output[0]).findings.some((finding: { code: string }) => finding.code === 'scan-incomplete'));
@@ -112,7 +112,7 @@ test('--skills is accepted and adds a Skills section', async () => {
   const out: string[] = [];
   const code = await run(['--skills'], { stdout: t => out.push(t), stderr() {}, async writeFile() {}, context: {
     home: '/h', cwd: '/w', platform: 'linux', env: {},
-    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async findOnPath() { return []; } },
+    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async links() { return {}; }, async findOnPath() { return []; } },
     probe: { async run() { return { stdout: '', error: 'unavailable' }; } } } });
   assert.equal(code, 0);
   assert.match(out.join(''), /\nSkills\n- None detected\n/);
@@ -120,7 +120,7 @@ test('--skills is accepted and adds a Skills section', async () => {
 
 test('terminal output ends with a summary and accepts io.columns', async () => {
   const ctx = { home: '/h', cwd: '/w', platform: 'linux' as const, env: {},
-    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async findOnPath() { return []; } },
+    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async links() { return {}; }, async findOnPath() { return []; } },
     probe: { async run() { return { stdout: '', error: 'unavailable' as const }; } } };
   const out: string[] = []; const files: string[] = [];
   await run([], { stdout: t => out.push(t), stderr() {}, async writeFile(_p, t) { files.push(t); }, context: ctx, columns: 20 });

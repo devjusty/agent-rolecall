@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access, lstat, stat as followStat, readFile, readdir } from 'node:fs/promises';
+import { access, lstat, stat as followStat, readFile, readdir, readlink } from 'node:fs/promises';
 import { delimiter, join, dirname, resolve } from 'node:path';
 import type { Evidence, ReadonlyFs, Tool } from './model.js';
 
@@ -58,6 +58,20 @@ export function createReadonlyFs(): ReadonlyFs {
         const valid: string[] = [];
         for (const name of names) if ((await stat(join(path, name))).value) valid.push(name);
         return { value: valid };
+      } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
+    },
+    async links(path) {
+      const info = await stat(path);
+      if (info.error) return { error: info.error };
+      if (info.value === undefined) return {};
+      if (info.value !== 'directory') return { error: 'unreadable' };
+      try {
+        const found: { name: string; target: string }[] = [];
+        for (const name of (await readdir(path)).sort().slice(0, MAX_ENTRIES)) {
+          const entry = join(path, name);
+          if ((await lstat(entry)).isSymbolicLink()) found.push({ name, target: await readlink(entry) });
+        }
+        return { value: found };
       } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
     },
     async findOnPath(name, context) {
