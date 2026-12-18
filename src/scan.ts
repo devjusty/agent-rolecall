@@ -1,4 +1,6 @@
 import type { Adapter, Report, ScanContext, Tool, Finding } from './model.js';
+import { audit, compare } from './audit.js';
+import { sanitizeReport } from './redact.js';
 
 export async function scan(context: ScanContext, adapters: Adapter[]): Promise<Report> {
   const tools = new Map<string, Tool>();
@@ -25,12 +27,14 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
       findings.push({ code: 'adapter-error', severity: 'error', message: `Detector ${adapter.id} could not complete` });
     }
   }
-  return {
+  const ordered = [...tools.values()].sort((a, b) => a.id.localeCompare(b.id));
+  const audited = audit(ordered, findings);
+  return sanitizeReport({
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
     scope: { home: context.home, cwd: context.cwd, platform: context.platform },
-    tools: [...tools.values()].sort((a, b) => a.id.localeCompare(b.id)),
-    findings,
-    comparison: { tools: [] },
-  };
+    tools: ordered,
+    findings: audited,
+    comparison: compare(ordered, audited),
+  });
 }
