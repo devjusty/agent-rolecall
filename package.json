@@ -16,7 +16,17 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test dist/test/*.test.js"
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "check": "biome check .",
+    "check:fix": "biome check --write .",
+    "fallow": "fallow",
+    "fallow:audit": "fallow audit",
+    "fallow:dead-code": "fallow dead-code",
+    "fallow:dupes": "fallow dupes",
+    "fallow:health": "fallow health"
   },
   "dependencies": {
     "jsonc-parser": "^3.3.1",
