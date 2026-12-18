@@ -144,7 +144,7 @@ test('--audit terminal output shows skill and hook counts; default does not', ()
     findings: [],
     comparison: { tools: [] },
   };
-  assert.match(renderTerminal(report, true), /Claude Code \(installed\)\n  Skills: 2, Hooks: 1/);
+  assert.match(renderTerminal(report, true), /Claude Code \(installed\)\n {2}Skills: 2, Hooks: 1/);
   assert.doesNotMatch(renderTerminal(report), /Skills:/);
 });
 
@@ -183,7 +183,7 @@ test('--skills terminal section groups skill names by scope and flags missing ma
   const out = renderTerminal(report, false, true);
   assert.match(
     out,
-    /\nSkills\n- Claude Code \(4\)\n  user \(2\): a, b\n  project \(2\): bad \(missing SKILL\.md\), p\nTotal: 4 skill entries, 4 unique\n\nFindings: 0/,
+    /\nSkills\n- Claude Code \(4\)\n {2}user \(2\): a, b\n {2}project \(2\): bad \(missing SKILL\.md\), p\nTotal: 4 skill entries, 4 unique\n\nFindings: 0/,
   );
   assert.doesNotMatch(renderTerminal(report), /\nSkills\n/);
   assert.doesNotMatch(out, /Agents|Developer tools|Summary:/);
@@ -214,12 +214,12 @@ test('terminal shortens home paths, collapses extra executables, counts sections
   const plain = renderTerminal(sample, true);
   assert.match(
     plain,
-    /Agents \(1\)\n- Cursor \(installed\) via ~\/\.local\/bin\/cursor \(\+1 more\)\n  Plugins: alpha-plugin, beta-plugin, delta-plugin, gamma-plugin\n/,
+    /Agents \(1\)\n- Cursor \(installed\) via ~\/\.local\/bin\/cursor \(\+1 more\)\n {2}Plugins: alpha-plugin, beta-plugin, delta-plugin, gamma-plugin\n/,
   );
   assert.match(plain, /Developer tools \(0\)/);
   assert.match(plain, /WARNING cursor: w \(~\/\.cursor\/x\)/);
   assert.match(plain, /Summary: 1 agent, 0 developer tools, 2 findings \(1 warning\)\n$/);
   const wrapped = renderTerminal(sample, false, false, 40);
-  assert.match(wrapped, /  Plugins: alpha-plugin, beta-plugin,\n           delta-plugin, gamma-plugin\n/);
+  assert.match(wrapped, / {2}Plugins: alpha-plugin, beta-plugin,\n {11}delta-plugin, gamma-plugin\n/);
   assert.ok(wrapped.split('\n').every(l => l.length <= 40 || !l.includes('Plugins')));
 });

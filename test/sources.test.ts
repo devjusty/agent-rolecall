@@ -221,6 +221,7 @@ test('probe uses only fixed read-only argv and no shell', async () => {
     '/usr/bin/brew info --json=v2 --installed',
     '/usr/bin/npm ls --global --depth=0 --json',
     '/usr/bin/pnpm list --global --depth=0 --json',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: dpkg-query format, not a JS template
     '/usr/bin/dpkg-query -W -f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n',
     '/usr/bin/rpm -qa --qf %{NAME}\\t%{VERSION}-%{RELEASE}\\n',
   ]);

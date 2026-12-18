@@ -10,6 +10,7 @@ const commands = {
   homebrew: ['brew', 'info', '--json=v2', '--installed'],
   npm: ['npm', 'ls', '--global', '--depth=0', '--json'],
   pnpm: ['pnpm', 'list', '--global', '--depth=0', '--json'],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: dpkg-query format, not a JS template
   dpkg: ['dpkg-query', '-W', '-f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n'],
   rpm: ['rpm', '-qa', '--qf', '%{NAME}\\t%{VERSION}-%{RELEASE}\\n'],
 } as const;
