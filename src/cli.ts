@@ -9,6 +9,7 @@ import { renderHtml } from './render/html.js';
 import { adapter as homebrew } from './sources/homebrew.js';
 import { adapter as npm } from './sources/npm.js';
 import { adapter as pnpm } from './sources/pnpm.js';
+import { adapter as managed } from './sources/managed.js';
 import { adapter as claude } from './adapters/claude.js';
 import { adapter as opencode } from './adapters/opencode.js';
 import { adapter as codex } from './adapters/codex.js';
@@ -48,7 +49,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
   try {
     const context = io.context || { home: homedir(), cwd: process.cwd(), platform: process.platform,
       env: process.env, fs: createReadonlyFs(), probe: createMetadataProbe(process.env) };
-    const report = await scan(context, [homebrew, npm, pnpm, claude, opencode, codex,
+    const report = await scan(context, [homebrew, npm, pnpm, managed, claude, opencode, codex,
       cursor, windsurf, devin, grok, cline, fx, crush, generic]);
     const text = format === 'json' ? renderJson(report) : format === 'md' ? renderMarkdown(report)
       : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded);
