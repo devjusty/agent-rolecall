@@ -1,0 +1,70 @@
+import { constants } from 'node:fs';
+import { access, lstat, readFile, readdir } from 'node:fs/promises';
+import { delimiter, join } from 'node:path';
+import type { Evidence, ReadonlyFs, Tool } from './model.js';
+
+const MAX_FILE_BYTES = 1024 * 1024;
+const MAX_ENTRIES = 256;
+
+function missing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR';
+}
+
+export function installationStatus(evidence: Evidence[]): Tool['status'] {
+  return evidence.some(item => ['executable', 'extension', 'package'].includes(item.kind)) ? 'installed' : 'footprint';
+}
+
+export function createReadonlyFs(): ReadonlyFs {
+  const stat: ReadonlyFs['stat'] = async path => {
+    try {
+      const info = await lstat(path);
+      if (info.isSymbolicLink()) return {};
+      if (info.isFile()) return { value: 'file' };
+      if (info.isDirectory()) return { value: 'directory' };
+      return {};
+    } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
+  };
+  return {
+    stat,
+    async readText(path) {
+      const info = await stat(path);
+      if (info.error) return { error: info.error };
+      if (info.value === undefined) return {};
+      if (info.value !== 'file') return { error: 'unreadable' };
+      try {
+        if ((await lstat(path)).size > MAX_FILE_BYTES) return { error: 'too-large' };
+        const file = await readFile(path);
+        return file.byteLength > MAX_FILE_BYTES ? { error: 'too-large' } : { value: file.toString('utf8') };
+      } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
+    },
+    async list(path) {
+      const info = await stat(path);
+      if (info.error) return { error: info.error };
+      if (info.value === undefined) return {};
+      if (info.value !== 'directory') return { error: 'unreadable' };
+      try {
+        const names = (await readdir(path)).sort().slice(0, MAX_ENTRIES);
+        const valid: string[] = [];
+        for (const name of names) if ((await stat(join(path, name))).value) valid.push(name);
+        return { value: valid };
+      } catch (error) { return missing(error) ? {} : { error: 'unreadable' }; }
+    },
+    async findOnPath(name, context) {
+      const windows = context.platform === 'win32';
+      const paths = (context.env.PATH || context.env.Path || '').split(windows ? ';' : delimiter).filter(Boolean).slice(0, 256);
+      const extensions = windows ? (context.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
+      const found: string[] = [];
+      for (const directory of paths) {
+        for (const extension of extensions) {
+          const candidate = join(directory, `${name}${extension}`);
+          if ((await stat(candidate)).value !== 'file') continue;
+          if (!windows) {
+            try { await access(candidate, constants.X_OK); } catch { continue; }
+          }
+          if (!found.includes(candidate)) found.push(candidate);
+        }
+      }
+      return found;
+    },
+  };
+}

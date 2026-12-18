@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtemp, mkdir, writeFile, symlink, rm, chmod } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createReadonlyFs, installationStatus } from '../src/fs.js';
+import type { Evidence } from '../src/model.js';
+
+const evidence = (kind: Evidence['kind']): Evidence => ({
+  path: '/test', detector: 'test', confidence: 'confirmed', scope: 'user', kind,
+});
+
+test('installation requires executable, extension or package evidence', () => {
+  assert.equal(installationStatus([evidence('config')]), 'footprint');
+  assert.equal(installationStatus([evidence('directory')]), 'footprint');
+  for (const kind of ['package', 'extension', 'executable'] as const) {
+    assert.equal(installationStatus([evidence(kind)]), 'installed');
+  }
+});
+
+test('missing, unreadable and symlink paths are bounded', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'inventory-fs-'));
+  try {
+    const fs = createReadonlyFs();
+    assert.deepEqual(await fs.stat(join(root, 'missing')), {});
+    await mkdir(join(root, 'folder'));
+    await writeFile(join(root, 'folder', 'setting'), 'ok');
+    await symlink('/etc', join(root, 'folder', 'external'));
+    assert.deepEqual(await fs.stat(join(root, 'folder', 'external')), {});
+    assert.deepEqual(await fs.readText(join(root, 'folder')), { error: 'unreadable' });
+    assert.deepEqual(await fs.list(join(root, 'folder')), { value: ['setting'] });
+    await writeFile(join(root, 'big'), 'x'.repeat(1024 * 1024 + 1));
+    assert.deepEqual(await fs.readText(join(root, 'big')), { error: 'too-large' });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('PATH inspection handles Unix executables and Windows PATHEXT without spawning', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'inventory-path-'));
+  try {
+    const fs = createReadonlyFs();
+    await writeFile(join(root, 'herdr'), '');
+    await chmod(join(root, 'herdr'), 0o755);
+    await writeFile(join(root, 'agent-browser.EXE'), '');
+    assert.deepEqual(await fs.findOnPath('herdr', { platform: 'linux', env: { PATH: root } }), [join(root, 'herdr')]);
+    assert.deepEqual(await fs.findOnPath('herdr', { platform: 'darwin', env: { PATH: root } }), [join(root, 'herdr')]);
+    assert.deepEqual(await fs.findOnPath('agent-browser', { platform: 'win32', env: { PATH: root, PATHEXT: '.EXE;.CMD' } }), [join(root, 'agent-browser.EXE')]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
