@@ -20,7 +20,7 @@ export const catalog: CatalogEntry[] = [
   { id: 'cline', name: 'Cline', category: 'agent', packages: {}, executables: [] },
   { id: 'grok', name: 'Grok', category: 'agent', packages: {}, executables: [] },
   { id: 'devin', name: 'Devin', category: 'agent', packages: {}, executables: [] },
-  { id: 'fx', name: 'fx', category: 'agent', packages: {}, executables: ['fx'] },
+  { id: 'fx', name: 'fx', category: 'agent', packages: { 'homebrew-formula': ['fx-agent'] }, executables: ['fx'] },
   { id: 'crush', name: 'Crush', category: 'agent', packages: { 'homebrew-formula': ['crush'], npm: ['@charmland/crush'], pnpm: ['@charmland/crush'] }, executables: ['crush'] },
   { id: 'gemini-cli', name: 'Gemini CLI', category: 'agent', packages: { 'homebrew-formula': ['gemini-cli'], npm: ['@google/gemini-cli'], pnpm: ['@google/gemini-cli'] }, executables: ['gemini'] },
   { id: 'antigravity', name: 'Antigravity', category: 'agent', packages: { 'homebrew-cask': ['antigravity', 'antigravity-cli', 'antigravity-ide'], dpkg: ['antigravity'], rpm: ['antigravity'] }, executables: ['agy'] },

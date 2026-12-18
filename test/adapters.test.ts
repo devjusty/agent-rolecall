@@ -404,3 +404,57 @@ test('empty config emits info finding instead of malformed-config warning', asyn
   const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
   assert.ok(antigravity?.components.some((component: { name: string }) => component.name === 'mcp_config.json'));
 }));
+
+test('fx ignores bare executable and shared files without fx-specific evidence', async () => fixture(async ctx => {
+  const bin = join(ctx.home, 'bin');
+  ctx.env.PATH = bin;
+  await mkdir(bin);
+  await writeFile(join(bin, 'fx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  await chmod(join(bin, 'fx'), 0o755);
+  await writeFile(join(ctx.home, '.fxrc.js'), 'globalThis.id = x => x;');
+  await writeFile(join(ctx.cwd, 'AGENTS.md'), '# Agents');
+  await writeFile(join(ctx.cwd, '.mcp.json'), '{}');
+  await mkdir(join(ctx.home, '.agents', 'skills', 'shared'), { recursive: true });
+  await mkdir(join(ctx.cwd, '.agents', 'skills', 'local'), { recursive: true });
+  await writeFile(join(ctx.home, '.agents', 'skills', 'shared', 'SKILL.md'), '# Skill');
+  await writeFile(join(ctx.cwd, '.agents', 'skills', 'local', 'SKILL.md'), '# Skill');
+  const output: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => output.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const report = JSON.parse(output[0]);
+  assert.equal(report.tools.some((tool: { id: string }) => tool.id === 'fx'), false);
+  const ambiguous = report.findings.find((finding: { code: string; toolId: string }) =>
+    finding.code === 'ambiguous-executable' && finding.toolId === 'fx');
+  assert.equal(ambiguous?.severity, 'info');
+  assert.equal(ambiguous?.path, join(bin, 'fx'));
+}));
+
+test('fx corroborates executable with fx-specific footprint and suppresses ambiguous finding for fx-agent formula', async () => fixture(async ctx => {
+  const bin = join(ctx.home, 'bin');
+  ctx.env.PATH = bin;
+  await mkdir(bin);
+  await writeFile(join(bin, 'fx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  await chmod(join(bin, 'fx'), 0o755);
+  ctx.probe.run = async source => source === 'homebrew'
+    ? { stdout: JSON.stringify({ formulae: [{ name: 'fx-agent', installed: [{ version: '0.5.0' }] }], casks: [] }) }
+    : { stdout: '', error: 'unavailable' };
+  const pkgOutput: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => pkgOutput.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const pkgReport = JSON.parse(pkgOutput[0]);
+  assert.equal(pkgReport.tools.find((tool: { id: string }) => tool.id === 'fx')?.status, 'installed');
+  assert.equal(pkgReport.findings.some((finding: { code: string; toolId: string }) =>
+    finding.code === 'ambiguous-executable' && finding.toolId === 'fx'), false);
+
+  ctx.probe.run = async () => ({ stdout: '', error: 'unavailable' });
+  await writeFile(join(ctx.cwd, '.fx.json'), '{}');
+  const footOutput: string[] = [];
+  assert.equal(await run(['--format', 'json'], { context: ctx, stdout: text => footOutput.push(text),
+    stderr() {}, async writeFile() {} }), 0);
+  const footReport = JSON.parse(footOutput[0]);
+  const fx = footReport.tools.find((tool: { id: string }) => tool.id === 'fx');
+  assert.equal(fx?.status, 'installed');
+  assert.ok(fx.evidence.some((source: { kind: string }) => source.kind === 'executable'));
+  assert.equal(footReport.findings.some((finding: { code: string; toolId: string }) =>
+    finding.code === 'ambiguous-executable' && finding.toolId === 'fx'), false);
+}));

@@ -1,7 +1,9 @@
 import type { Comparison, Finding, Tool } from './model.js';
 
 export function audit(tools: Tool[], findings: Finding[]): Finding[] {
-  const output = [...findings];
+  const confirmedPackages = new Set(tools.filter(tool => tool.evidence.some(item => item.kind === 'package')).map(tool => tool.id));
+  const output = findings.filter(finding =>
+    !(finding.code === 'ambiguous-executable' && finding.toolId && confirmedPackages.has(finding.toolId)));
   for (const tool of tools) {
     const seen = new Set<string>();
     tool.components = tool.components.filter(component => {

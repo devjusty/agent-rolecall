@@ -34,12 +34,16 @@ test('classifies only curated package IDs without cross-product aliasing', () =>
   assert.equal(classify('npm', 'herdr'), undefined);
 });
 
-test('fx CLI has its own identity and is not inferred from the libfx SDK', () => {
+test('fx CLI maps only fx-agent formula and excludes libfx and antonmedv/fx packages', () => {
+  assert.equal(classify('homebrew-formula', 'fx-agent')?.id, 'fx');
+  assert.equal(classify('homebrew-formula', 'fx'), undefined);
+  assert.equal(classify('npm', 'fx'), undefined);
+  assert.equal(classify('pnpm', 'fx'), undefined);
   assert.equal(classify('npm', 'libfx'), undefined);
   assert.equal(classify('pnpm', 'libfx'), undefined);
   const fx = catalog.find(entry => entry.id === 'fx');
   assert.equal(fx?.category, 'agent');
-  assert.deepEqual(fx?.packages, {});
+  assert.deepEqual(fx?.packages, { 'homebrew-formula': ['fx-agent'] });
   assert.deepEqual(fx?.executables, ['fx']);
 });
 

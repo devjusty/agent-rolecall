@@ -75,7 +75,7 @@ Agent adapters inspect known user and project configuration locations and, where
 | Devin | `devin` | — |
 | Grok Build | `grok` | — |
 | Cline | — | — |
-| fx | `fx` | — |
+| fx | `fx` | Homebrew formula `fx-agent` |
 | Crush | `crush` | npm/pnpm `@charmland/crush`; Homebrew formula `crush` |
 | Gemini CLI | `gemini` | npm/pnpm `@google/gemini-cli`; Homebrew formula `gemini-cli` |
 | Antigravity | `agy` | Homebrew casks `antigravity`, `antigravity-cli`, `antigravity-ide`; dpkg/rpm `antigravity` |
@@ -85,7 +85,7 @@ Agent adapters inspect known user and project configuration locations and, where
 | Herdr | `herdr` | Homebrew formula `herdr` |
 | Agent Browser | `agent-browser` | npm/pnpm `agent-browser`; Homebrew formula `agent-browser` |
 
-An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI. Configuration-only detection still applies where an agent adapter has known paths. An unattributed `.agents/skills` project directory can appear separately as an **inferred** generic resource; it is not an identified agent installation. Antigravity checks `~/.gemini/antigravity-cli/`, `~/.gemini/config/`, and `~/.gemini/antigravity/` (rather than claiming shared `.agents/` project directories) to avoid attributing shared workspace files solely to Antigravity. Note that the fx detector also counts shared-convention files — a project `AGENTS.md`, `.mcp.json`, and `.agents/skills` (and `~/.agents/skills`) — so an `fx (footprint)` entry can come from files that other agents use too. Treat it as weak evidence of fx, not proof.
+An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI, and the `fx` Homebrew/npm packages (the `antonmedv/fx` JSON viewer) are excluded. A bare `fx` executable on `PATH` or shared-convention files (`AGENTS.md`, `.mcp.json`, `~/.agents/skills`, `.agents/skills`) only corroborate `fx` when fx-specific configuration (`~/.fx/` or `$FX_HOME`, `.fx.json`, or `.fx/skills`) or the `fx-agent` Homebrew formula is present; otherwise a bare `fx` executable emits an `info` finding (`ambiguous-executable`) without claiming the coding agent. Configuration-only detection still applies where an agent adapter has known paths. An unattributed `.agents/skills` project directory can appear separately as an **inferred** generic resource; it is not an identified agent installation. Antigravity checks `~/.gemini/antigravity-cli/`, `~/.gemini/config/`, and `~/.gemini/antigravity/` (rather than claiming shared `.agents/` project directories) to avoid attributing shared workspace files solely to Antigravity.
 
 The scan checks supported files and directories for configuration, skills, hooks, plugins, and rules. It reads bounded configuration data to identify *presence and capability*, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
 
