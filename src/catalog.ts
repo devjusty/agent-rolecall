@@ -16,6 +16,7 @@ export const catalog: CatalogEntry[] = [
   { id: '9router', name: '9Router', category: 'developer-tool', packages: { npm: ['9router'], pnpm: ['9router'] }, executables: ['9router'] },
   { id: 'headroom', name: 'Headroom', category: 'developer-tool', packages: {}, executables: ['headroom'] },
   { id: 'headroom-desktop', name: 'Headroom Desktop', category: 'developer-tool', packages: { 'homebrew-cask': ['headroom'], dpkg: ['headroom'] }, executables: ['headroom-desktop'] },
+  { id: 'archon', name: 'Archon', category: 'developer-tool', packages: { 'homebrew-formula': ['archon'] }, executables: ['archon'] },
   { id: 'ecc', name: 'ECC', category: 'developer-tool', packages: { npm: ['ecc-universal'], pnpm: ['ecc-universal'] }, executables: ['ecc-install', 'ecc-universal'] },
   { id: 'claude-code', name: 'Claude Code', category: 'agent', packages: { npm: ['@anthropic-ai/claude-code'], pnpm: ['@anthropic-ai/claude-code'] }, executables: ['claude'] },
   { id: 'opencode', name: 'OpenCode', category: 'agent', packages: { npm: ['opencode-ai'], pnpm: ['opencode-ai'], 'homebrew-formula': ['opencode'] }, executables: ['opencode'] },
