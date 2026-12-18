@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scan } from '../src/scan.js';
 import type { Adapter, ScanContext } from '../src/model.js';
+import { scan } from '../src/scan.js';
 
 test('merges overlapping evidence and survives a failing adapter', async () => {
   const context = {

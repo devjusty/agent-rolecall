@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { renderTerminal } from '../src/render/terminal.js';
+import type { Report } from '../src/model.js';
+import { renderHtml } from '../src/render/html.js';
 import { renderJson } from '../src/render/json.js';
 import { renderMarkdown } from '../src/render/markdown.js';
-import { renderHtml } from '../src/render/html.js';
-import type { Report } from '../src/model.js';
+import { renderTerminal } from '../src/render/terminal.js';
 
 const path = '/tmp/a|`<>&"\'';
 const source = { path, detector: 'fixture', confidence: 'confirmed' as const, scope: 'project' as const, kind: 'config' as const };

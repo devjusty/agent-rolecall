@@ -1,11 +1,11 @@
-import { join, basename } from 'node:path';
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
+import { basename, join } from 'node:path';
+import { type ParseError, parse as parseJsonc } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 import { installationStatus } from '../fs.js';
 import type { Adapter, Basis, Evidence, ScanContext, Tool } from '../model.js';
 import { parseConfig } from './config-parsers.js';
-import { addLinkedSkills, addSkillEntry } from './skills.js';
 import type { Located, Sink } from './sink.js';
+import { addLinkedSkills, addSkillEntry } from './skills.js';
 
 type Locations = {
   config: Located[];

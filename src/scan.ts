@@ -1,6 +1,6 @@
-import type { Adapter, Report, ScanContext, Tool, Finding } from './model.js';
 import { audit, compare } from './audit.js';
 import { evidenceBasis } from './fs.js';
+import type { Adapter, Finding, Report, ScanContext, Tool } from './model.js';
 import { sanitizeReport } from './redact.js';
 
 function copyTool(tool: Tool): Tool {

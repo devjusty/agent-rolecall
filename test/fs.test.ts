@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { mkdtemp, mkdir, writeFile, symlink, rm, chmod } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { test } from 'node:test';
 import { createReadonlyFs, installationStatus } from '../src/fs.js';
 import type { Evidence } from '../src/model.js';
 

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { managedAdapter } from '../src/sources/managed.js';
-import { scan } from '../src/scan.js';
 import type { ScanContext } from '../src/model.js';
+import { scan } from '../src/scan.js';
+import { managedAdapter } from '../src/sources/managed.js';
 
 function context(files: Record<string, string>, env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = 'linux'): ScanContext {
   const children = (path: string): string[] => {

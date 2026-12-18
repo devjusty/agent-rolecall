@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { run, type CliIo } from '../src/cli.js';
-import type { ScanContext } from '../src/model.js';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { type CliIo, run } from '../src/cli.js';
+import type { ScanContext } from '../src/model.js';
 
 function io(): { io: CliIo; output: string[]; errors: string[]; files: { path: string; text: string }[] } {
   const output: string[] = [],

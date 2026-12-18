@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
-import { access, lstat, stat as followStat, readFile, readdir, readlink } from 'node:fs/promises';
-import { delimiter, join, dirname, resolve } from 'node:path';
-import type { Basis, Evidence, ReadResult, ReadonlyFs, ScanContext, Tool } from './model.js';
+import { access, stat as followStat, lstat, readdir, readFile, readlink } from 'node:fs/promises';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import type { Basis, Evidence, ReadonlyFs, ReadResult, ScanContext, Tool } from './model.js';
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 256;

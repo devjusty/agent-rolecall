@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { audit, compare } from '../src/audit.js';
+import type { Adapter, Evidence, Report, ScanContext, Tool } from '../src/model.js';
 import { sanitizeReport } from '../src/redact.js';
 import { scan } from '../src/scan.js';
-import type { Adapter, Evidence, Report, Tool, ScanContext } from '../src/model.js';
 
 const source: Evidence = {
   path: '/home/a/.claude/settings.json',

@@ -1,5 +1,5 @@
 import { classify, type PackageSource } from '../catalog.js';
-import type { Adapter, ScanContext, Tool, Finding, Evidence } from '../model.js';
+import type { Adapter, Evidence, Finding, ScanContext, Tool } from '../model.js';
 
 const managerBinary = { homebrew: 'brew', npm: 'npm', pnpm: 'pnpm', dpkg: 'dpkg-query', rpm: 'rpm' } as const;
 
