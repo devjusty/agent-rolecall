@@ -1,0 +1,61 @@
+import { homedir } from 'node:os';
+import { createReadonlyFs } from './fs.js';
+import { createMetadataProbe } from './probe.js';
+import { scan } from './scan.js';
+import { renderTerminal } from './render/terminal.js';
+import { renderJson } from './render/json.js';
+import { renderMarkdown } from './render/markdown.js';
+import { renderHtml } from './render/html.js';
+import { adapter as homebrew } from './sources/homebrew.js';
+import { adapter as npm } from './sources/npm.js';
+import { adapter as pnpm } from './sources/pnpm.js';
+import { adapter as claude } from './adapters/claude.js';
+import { adapter as opencode } from './adapters/opencode.js';
+import { adapter as codex } from './adapters/codex.js';
+import { adapter as cursor } from './adapters/cursor.js';
+import { adapter as windsurf } from './adapters/windsurf.js';
+import { adapter as devin } from './adapters/devin.js';
+import { adapter as grok } from './adapters/grok.js';
+import { adapter as cline } from './adapters/cline.js';
+import { adapter as generic } from './adapters/generic.js';
+import type { ScanContext } from './model.js';
+
+const usage = 'Usage: agent-inventory [--format terminal|json|md|html] [--output PATH] [--audit] [--help] [--version]';
+export type CliIo = {
+  stdout(text: string): void;
+  stderr(text: string): void;
+  writeFile(path: string, text: string): Promise<void>;
+  context?: ScanContext;
+};
+
+export async function run(argv: string[], io: CliIo): Promise<number> {
+  let format: 'terminal' | 'json' | 'md' | 'html' = 'terminal';
+  let output: string | undefined;
+  let expanded = false;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--help') { io.stdout(`${usage}\n`); return 0; }
+    if (arg === '--version') { io.stdout('0.1.0\n'); return 0; }
+    if (arg === '--audit') { expanded = true; continue; }
+    if (arg === '--format' && ['terminal','json','md','html'].includes(argv[i + 1])) {
+      format = argv[++i] as 'terminal' | 'json' | 'md' | 'html'; continue;
+    }
+    if (arg === '--output' && argv[i + 1]) { output = argv[++i]; continue; }
+    io.stderr(`${usage}\nUnknown or incomplete option: ${arg}\n`); return 2;
+  }
+  try {
+    const context = io.context || { home: homedir(), cwd: process.cwd(), platform: process.platform,
+      env: process.env, fs: createReadonlyFs(), probe: createMetadataProbe(process.env) };
+    const report = await scan(context, [homebrew, npm, pnpm, claude, opencode, codex,
+      cursor, windsurf, devin, grok, cline, generic]);
+    const text = format === 'json' ? renderJson(report) : format === 'md' ? renderMarkdown(report)
+      : format === 'html' ? renderHtml(report) : renderTerminal(report, expanded);
+    if (output) await io.writeFile(output, text);
+    else io.stdout(text);
+    return 0;
+  } catch {
+    io.stderr('Inventory could not complete.\n');
+    return 1;
+  }
+}
+

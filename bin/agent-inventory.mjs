@@ -1,2 +1,9 @@
 #!/usr/bin/env node
-import '../dist/src/cli.js';
+import { writeFile } from 'node:fs/promises';
+import { run } from '../dist/src/cli.js';
+
+process.exitCode = await run(process.argv.slice(2), {
+  stdout: text => process.stdout.write(text),
+  stderr: text => process.stderr.write(text),
+  writeFile,
+});

@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { renderTerminal } from '../src/render/terminal.js';
+import { renderJson } from '../src/render/json.js';
+import { renderMarkdown } from '../src/render/markdown.js';
+import { renderHtml } from '../src/render/html.js';
+import type { Report } from '../src/model.js';
+
+const path = '/tmp/a|`<>&"\'';
+const source = { path, detector: 'fixture', confidence: 'confirmed' as const, scope: 'project' as const, kind: 'config' as const };
+const report: Report = {
+  schemaVersion: 1, generatedAt: '2026-12-18T00:00:00Z', scope: { home: '/home/a', cwd: '/work', platform: 'linux' },
+  tools: [
+    { id: 'agent', name: 'Agent|`<>&"\'\nBreak', category: 'agent', status: 'footprint',
+      evidence: [source], components: [{ kind: 'skill', name: 'Review|`<>&"\'', source, status: 'present' }],
+      capabilities: ['skills'], installSources: [] },
+    { id: 'herdr', name: 'Herdr', category: 'developer-tool', status: 'installed', evidence: [source],
+      components: [], capabilities: [], installSources: ['homebrew'] },
+  ],
+  findings: [{ code: 'malformed-config', severity: 'warning', message: 'Invalid <config>', toolId: 'agent', path }],
+  comparison: { tools: [
+    { id: 'agent', status: 'footprint', capabilities: ['skills'], findings: { info: 0, warning: 1, error: 0 } },
+    { id: 'herdr', status: 'installed', capabilities: [], findings: { info: 0, warning: 0, error: 0 } },
+  ] },
+};
+
+test('terminal separates agents and developer tools; JSON exposes normalized schema', () => {
+  assert.match(renderTerminal(report), /Agents/);
+  assert.match(renderTerminal(report), /Developer tools/);
+  assert.equal(JSON.parse(renderJson(report)).schemaVersion, 1);
+  assert.deepEqual(JSON.parse(renderJson(report)).tools[1].installSources, ['homebrew']);
+});
+
+test('Markdown escapes untrusted cells and keeps detail sections readable', () => {
+  const md = renderMarkdown(report);
+  for (const section of ['Agents', 'Developer tools', 'Components', 'Comparison', 'Findings']) assert.ok(md.includes(section));
+  assert.ok(md.includes('Agent\\|\\`'));
+  assert.ok(md.includes('Review\\|\\`'));
+  assert.equal(md.includes('Agent|`'), false);
+  assert.equal(md.includes('\nBreak |'), false);
+});
+
+test('HTML is offline and escapes all special characters in content and attributes', () => {
+  const html = renderHtml(report);
+  for (const section of ['Agents', 'Developer tools', 'Components', 'Comparison', 'Findings']) assert.ok(html.includes(section));
+  assert.ok(html.includes('&lt;&gt;&amp;&quot;&#39;'));
+  assert.equal(html.includes(path), false);
+  assert.equal(html.includes('<script src='), false);
+  assert.equal(html.includes('http://'), false);
+});

@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { run, type CliIo } from '../src/cli.js';
+import type { ScanContext } from '../src/model.js';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+function io(): { io: CliIo; output: string[]; errors: string[]; files: { path: string; text: string }[] } {
+  const output: string[] = [], errors: string[] = [], files: { path: string; text: string }[] = [];
+  const context = { home: '/empty', cwd: '/work', platform: 'linux', env: { PATH: '' },
+    fs: { async stat() { return {}; }, async readText() { return {}; }, async list() { return {}; }, async findOnPath() { return []; } },
+    probe: { async run() { return { stdout: '', error: 'unavailable' }; } } } as ScanContext;
+  return { output, errors, files, io: {
+    context, stdout: text => output.push(text), stderr: text => errors.push(text),
+    writeFile: async (path, text) => { files.push({ path, text }); },
+  } };
+}
+
+test('output writes a single requested file without stdout contamination', async () => {
+  const fixture = io();
+  assert.equal(await run(['--format', 'md', '--output', 'report.md'], fixture.io), 0);
+  assert.equal(fixture.output.length, 0);
+  assert.equal(fixture.files.length, 1);
+  assert.equal(fixture.files[0].path, 'report.md');
+  assert.match(fixture.files[0].text, /# Agent Inventory/);
+});
+
+test('unknown flags fail usage, help and version do not scan', async () => {
+  const fixture = io();
+  assert.equal(await run(['--bogus'], fixture.io), 2);
+  assert.ok(fixture.errors[0].includes('Usage'));
+  const help = io();
+  help.io.context = undefined;
+  assert.equal(await run(['--help'], help.io), 0);
+  assert.ok(help.output[0].includes('--format'));
+  assert.equal(await run(['--version'], help.io), 0);
+});
+
+test('ordinary adapter findings do not make partial scans fail', async () => {
+  const fixture = io();
+  assert.equal(await run(['--format', 'json'], fixture.io), 0);
+  assert.equal(JSON.parse(fixture.output[0]).schemaVersion, 1);
+  assert.ok(JSON.parse(fixture.output[0]).findings.some((f: { code: string }) => f.code === 'package-source-unavailable'));
+});
+
+test('published binary invokes the CLI help without a scan', () => {
+  const result = spawnSync(process.execPath, ['bin/agent-inventory.mjs', '--help'], { encoding: 'utf8' });
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Usage: agent-inventory/);
+});
+
+test('synthetic home and project render JSON, Markdown and offline HTML without config secrets', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'inventory-e2e-'));
+  try {
+    const home = join(root, 'home'), cwd = join(root, 'project');
+    await mkdir(join(home, '.claude'), { recursive: true });
+    await mkdir(cwd);
+    await writeFile(join(home, '.claude', 'settings.json'),
+      JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: 'echo seeded-secret-123' }] }] } }));
+    const bin = resolve('bin/agent-inventory.mjs');
+    for (const format of ['json', 'md', 'html']) {
+      const result = spawnSync(process.execPath, [bin, '--format', format],
+        { cwd, env: { HOME: home, PATH: '' }, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.includes('seeded-secret-123'), false);
+      if (format === 'json') {
+        const report = JSON.parse(result.stdout);
+        assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'claude-code')?.status, 'footprint');
+      } else if (format === 'md') assert.match(result.stdout, /## Components/);
+      else {
+        assert.match(result.stdout, /<!doctype html>/);
+        assert.equal(result.stdout.includes('<script src='), false);
+      }
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
