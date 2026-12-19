@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
@@ -32,6 +31,7 @@ import { createReadonlyFs } from '../src/fs.js';
 import type { Report, ScanContext, Tool } from '../src/model.js';
 import { renderTerminal } from '../src/render/terminal.js';
 import { scan } from '../src/scan.js';
+import { makeTempDir } from './helpers.js';
 
 function toolOf(report: Report, id: string): Tool {
   const tool = report.tools.find(t => t.id === id);
@@ -40,7 +40,7 @@ function toolOf(report: Report, id: string): Tool {
 }
 
 async function fixture(run: (ctx: ScanContext) => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), 'inventory-agents-'));
+  const root = await makeTempDir('inventory-agents-');
   const home = join(root, 'home'),
     cwd = join(root, 'work');
   await mkdir(home);

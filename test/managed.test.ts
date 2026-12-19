@@ -5,7 +5,9 @@ import { scan } from '../src/scan.js';
 import { managedAdapter } from '../src/sources/managed.js';
 
 function context(files: Record<string, string>, env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = 'linux'): ScanContext {
+  const normalize = (path: string) => path.replaceAll('\\', '/');
   const children = (path: string): string[] => {
+    path = normalize(path);
     const prefix = path.endsWith('/') ? path : `${path}/`;
     return [
       ...new Set(
@@ -22,12 +24,15 @@ function context(files: Record<string, string>, env: NodeJS.ProcessEnv = {}, pla
     env,
     fs: {
       async stat(path) {
+        path = normalize(path);
         return path in files ? { value: 'file' } : children(path).length ? { value: 'directory' } : {};
       },
       async readText(path) {
+        path = normalize(path);
         return path in files ? { value: files[path] } : {};
       },
       async list(path) {
+        path = normalize(path);
         const names = children(path);
         return names.length ? { value: names } : {};
       },
