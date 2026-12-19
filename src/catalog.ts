@@ -87,6 +87,13 @@ export const catalog: CatalogEntry[] = [
     executables: ['ecc-install', 'ecc-universal'],
   },
   {
+    id: 'fallow',
+    name: 'Fallow',
+    category: 'developer-tool',
+    packages: { npm: ['fallow'], pnpm: ['fallow'] },
+    executables: ['fallow'],
+  },
+  {
     id: 'claude-code',
     name: 'Claude Code',
     category: 'agent',

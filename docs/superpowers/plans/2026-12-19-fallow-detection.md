@@ -105,6 +105,8 @@ git commit -m "refactor: report installation and footprint independently"
 - Modify: `src/cli.ts`
 - Create: `src/adapters/fallow.ts`
 - Modify: `docs/developer-tools.md`
+- Modify: `docs/ROADMAP.md`
+- Modify: `README.md`
 - Test: `test/adapters.test.ts`
 - Test: `test/sources.test.ts`
 
@@ -128,7 +130,7 @@ Add catalog entry `fallow` as a developer tool with executable `fallow` and npm/
 
 - [ ] **Step 4: Document Fallow coverage**
 
-Add Fallow to `docs/developer-tools.md`, describing executable/package detection and the four supported project config files. Do not claim Homebrew support or detect `.fallow/` or `fallow-mcp`.
+Add Fallow to `docs/developer-tools.md` and the README catalog, describing executable/package detection and the four supported project config files. Update `docs/ROADMAP.md` Done and Not covered sections. Do not claim Homebrew support or detect `.fallow/` or `fallow-mcp`.
 
 - [ ] **Step 5: Run focused and full verification**
 
@@ -144,6 +146,6 @@ Expected: both commands pass.
 - [ ] **Step 6: Commit Task 2**
 
 ```bash
-git add src/catalog.ts src/cli.ts src/adapters/fallow.ts docs/developer-tools.md test/adapters.test.ts test/sources.test.ts
+git add src/catalog.ts src/cli.ts src/adapters/fallow.ts docs/developer-tools.md docs/ROADMAP.md README.md test/adapters.test.ts test/sources.test.ts
 git commit -m "feat: detect Fallow installation and config"
 ```

@@ -12,6 +12,7 @@ import { copilotAdapter as copilot } from '../src/adapters/copilot.js';
 import { cursorAdapter as cursor } from '../src/adapters/cursor.js';
 import { devinAdapter as devin } from '../src/adapters/devin.js';
 import { eccAdapter as ecc } from '../src/adapters/ecc.js';
+import { fallowAdapter as fallow } from '../src/adapters/fallow.js';
 import { geminiAdapter as gemini } from '../src/adapters/gemini.js';
 import { genericAdapter as generic } from '../src/adapters/generic.js';
 import { gooseAdapter as goose } from '../src/adapters/goose.js';
@@ -1330,4 +1331,36 @@ test('footprint basis says what the footprint rests on', async () =>
     const report = await scan(ctx, [ecc, windsurf, generic]);
     assert.deepEqual(report.tools.find(t => t.id === 'ecc')?.basis, ['config']);
     assert.deepEqual(report.tools.find(t => t.id === 'windsurf')?.basis, ['instructions']);
+  }));
+
+test('Fallow project config files create footprint only and .fallow cache does not', async () =>
+  fixture(async ctx => {
+    const configs = ['.fallowrc.json', '.fallowrc.jsonc', 'fallow.toml', '.fallow.toml'];
+    for (const config of configs) {
+      await writeFile(join(ctx.cwd, config), '');
+      const report = await scan(ctx, [fallow]);
+      assert.deepEqual(toolStates(report.tools), [['fallow', false, true]], config);
+      assert.ok(
+        report.tools[0].evidence.some(e => e.path === join(ctx.cwd, config) && e.scope === 'project'),
+        config,
+      );
+      await rm(join(ctx.cwd, config));
+    }
+
+    await mkdir(join(ctx.cwd, '.fallow', 'cache'), { recursive: true });
+    assert.deepEqual((await scan(ctx, [fallow])).tools, []);
+  }));
+
+test('Fallow executable and project config evidence merge to installed and footprint', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'fallow'), '');
+    await chmod(join(bin, 'fallow'), 0o755);
+    await writeFile(join(ctx.cwd, '.fallowrc.json'), '{}');
+
+    const report = await scan({ ...ctx, env: { PATH: bin } }, [fallow, generic]);
+    assert.deepEqual(toolStates(report.tools), [['fallow', true, true]]);
+    assert.ok(toolOf(report, 'fallow').evidence.some(e => e.kind === 'executable'));
+    assert.ok(toolOf(report, 'fallow').evidence.some(e => e.path === join(ctx.cwd, '.fallowrc.json')));
   }));
