@@ -6,6 +6,8 @@ const MAX_VERSIONS = 64;
 const NAME = /^[\w@./-]{1,256}$/;
 
 type Result = { tools: Tool[]; findings: Finding[] };
+type ClassificationSource = 'npm' | 'pnpm';
+type InstallSource = ClassificationSource | 'volta' | 'mise';
 
 function malformed(result: Result): void {
   result.findings.push({ code: 'malformed-package-metadata', severity: 'warning', message: 'managed Node package metadata was invalid' });
@@ -24,8 +26,15 @@ function validVersion(value: unknown): value is string | undefined {
   return value === undefined || (typeof value === 'string' && value.length <= 128);
 }
 
-function addTool(result: Result, source: 'npm' | 'pnpm', name: string, version: string | undefined, path: string): void {
-  const product = classify(source, name);
+function addTool(
+  result: Result,
+  classificationSource: ClassificationSource,
+  installSource: InstallSource,
+  name: string,
+  version: string | undefined,
+  path: string,
+): void {
+  const product = classify(classificationSource, name);
   if (!product) return;
   const evidence: Evidence = { path, detector: 'managed', confidence: 'confirmed', scope: 'user', kind: 'package' };
   result.tools.push({
@@ -38,7 +47,7 @@ function addTool(result: Result, source: 'npm' | 'pnpm', name: string, version: 
     components: [],
     capabilities: [],
     version,
-    installSources: [source],
+    installSources: [installSource],
   });
 }
 
@@ -60,25 +69,47 @@ function fnmRoots(context: ScanContext): string[] {
   ];
 }
 
+function voltaRoot(context: ScanContext): string {
+  if (context.env.VOLTA_HOME) return context.env.VOLTA_HOME;
+  if (context.platform === 'win32') return join(context.env.LOCALAPPDATA || join(context.home, 'AppData/Local'), 'Volta');
+  return join(context.home, '.volta');
+}
+
+function miseInstallsRoot(context: ScanContext): string {
+  if (context.env.MISE_INSTALLS_DIR) return context.env.MISE_INSTALLS_DIR;
+  if (context.env.MISE_DATA_DIR) return join(context.env.MISE_DATA_DIR, 'installs');
+  if (context.platform === 'win32') return join(context.env.LOCALAPPDATA || join(context.home, 'AppData/Local'), 'mise/installs');
+  return join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'mise/installs');
+}
+
+async function scanPackage(
+  context: ScanContext,
+  classificationSource: ClassificationSource,
+  installSource: InstallSource,
+  name: string,
+  path: string,
+  result: Result,
+): Promise<boolean> {
+  const file = await context.fs.readText(path);
+  if (file.error) {
+    unreadable(result);
+    return true;
+  }
+  if (file.value === undefined) return false;
+  try {
+    const version = (JSON.parse(file.value) as { version?: unknown })?.version;
+    if (!validVersion(version)) malformed(result);
+    else addTool(result, classificationSource, installSource, name, version, path);
+  } catch {
+    malformed(result);
+  }
+  return true;
+}
+
 async function scanNpmModules(context: ScanContext, dir: string, result: Result): Promise<void> {
   for (const name of names('npm')) {
     const path = join(dir, name, 'package.json');
-    const file = await context.fs.readText(path);
-    if (file.error) {
-      unreadable(result);
-      continue;
-    }
-    if (file.value === undefined) continue;
-    try {
-      const version = (JSON.parse(file.value) as { version?: unknown })?.version;
-      if (!validVersion(version)) {
-        malformed(result);
-        continue;
-      }
-      addTool(result, 'npm', name, version, path);
-    } catch {
-      malformed(result);
-    }
+    await scanPackage(context, 'npm', 'npm', name, path, result);
   }
 }
 
@@ -141,7 +172,7 @@ async function scanPnpmInstall(context: ScanContext, dir: string, result: Result
   const lock = (await context.fs.readText(join(dir, 'pnpm-lock.yaml'))).value;
   for (const name of Object.keys(dependencies)) {
     if (!NAME.test(name) || !classify('pnpm', name)) continue;
-    addTool(result, 'pnpm', name, lock === undefined ? undefined : lockfileVersion(lock, name), path);
+    addTool(result, 'pnpm', 'pnpm', name, lock === undefined ? undefined : lockfileVersion(lock, name), path);
   }
   return true;
 }
@@ -165,6 +196,31 @@ async function scanPnpm(context: ScanContext, root: string, result: Result): Pro
   }
 }
 
+async function scanVolta(context: ScanContext, root: string, result: Result): Promise<void> {
+  for (const name of names('npm')) {
+    const path = join(root, 'tools/image/packages', name, 'package.json');
+    await scanPackage(context, 'npm', 'volta', name, path, result);
+  }
+}
+
+async function scanMise(context: ScanContext, installsRoot: string, result: Result): Promise<void> {
+  for (const name of names('npm')) {
+    const versionsDir = join(installsRoot, `npm-${name}`);
+    const listed = await context.fs.list(versionsDir);
+    if (listed.error) {
+      unreadable(result);
+      continue;
+    }
+    for (const version of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
+      const versionDir = join(versionsDir, version);
+      const packagePath = join(versionDir, 'node_modules', name, 'package.json');
+      const found = await scanPackage(context, 'npm', 'mise', name, packagePath, result);
+      if (found) continue;
+      await scanPackage(context, 'npm', 'mise', name, join(versionDir, 'lib/node_modules', name, 'package.json'), result);
+    }
+  }
+}
+
 export const managedAdapter: Adapter = {
   id: 'managed',
   async scan(context) {
@@ -178,6 +234,8 @@ export const managedAdapter: Adapter = {
       await scanNode(context, versions, version => join(versions, version, 'installation/lib/node_modules'), result);
     }
     for (const root of pnpmRoots(context)) await scanPnpm(context, root, result);
+    await scanVolta(context, voltaRoot(context), result);
+    await scanMise(context, miseInstallsRoot(context), result);
     return result;
   },
 };

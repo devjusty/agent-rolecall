@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { createReadonlyFs } from '../src/fs.js';
 import type { ScanContext } from '../src/model.js';
 import { scan } from '../src/scan.js';
 import { managedAdapter } from '../src/sources/managed.js';
+import { makeTempDir } from './helpers.js';
 
 function context(files: Record<string, string>, env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = 'linux'): ScanContext {
   const normalize = (path: string) => path.replaceAll('\\', '/');
@@ -215,4 +219,209 @@ test('unreadable roots and files are reported as unreadable, not malformed', asy
   assert.equal(result.tools.length, 0);
   assert.ok(result.findings.length > 0);
   assert.ok(result.findings.every(f => f.code === 'package-source-unreadable' && f.severity === 'info'));
+});
+
+const voltaPackage = (root: string, name: string) => `${root}/tools/image/packages/${name}/package.json`;
+const misePackage = (root: string, name: string, version: string, layout = 'node_modules') =>
+  `${root}/npm-${name}/${version}/${layout}/${name}/package.json`;
+
+test('Volta package image is reported via volta', async () => {
+  const result = await managedAdapter.scan(context({ [voltaPackage('/home/a/.volta', 'opencode-ai')]: '{"version":"1.2.3"}' }));
+  assert.equal(result.tools.length, 1);
+  assert.equal(result.tools[0].id, 'opencode');
+  assert.equal(result.tools[0].version, '1.2.3');
+  assert.deepEqual(result.tools[0].installSources, ['volta']);
+  assert.equal(result.tools[0].installed, true);
+  assert.equal(result.tools[0].footprint, false);
+});
+
+test('VOLTA_HOME override replaces the Unix default', async () => {
+  const result = await managedAdapter.scan(
+    context(
+      {
+        [voltaPackage('/opt/volta', 'opencode-ai')]: '{"version":"2.0.0"}',
+        [voltaPackage('/home/a/.volta', '@openai/codex')]: '{"version":"1.0.0"}',
+      },
+      { VOLTA_HOME: '/opt/volta' },
+    ),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.id),
+    ['opencode'],
+  );
+});
+
+test('Volta Windows default uses LOCALAPPDATA', async () => {
+  const local = '/home/a/AppData/Local';
+  const result = await managedAdapter.scan(
+    context({ [voltaPackage(`${local}/Volta`, 'opencode-ai')]: '{"version":"1.0.0"}' }, { LOCALAPPDATA: local }, 'win32'),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.id),
+    ['opencode'],
+  );
+});
+
+test('Volta ignores non-catalog packages', async () => {
+  const result = await managedAdapter.scan(context({ [voltaPackage('/home/a/.volta', 'lodash')]: '{"version":"4.0.0"}' }));
+  assert.deepEqual(result.tools, []);
+});
+
+test('mise npm package is reported via mise', async () => {
+  const root = '/home/a/.local/share/mise/installs';
+  const result = await managedAdapter.scan(context({ [misePackage(root, 'opencode-ai', '1.2.3')]: '{"version":"1.2.3"}' }));
+  assert.equal(result.tools.length, 1);
+  assert.equal(result.tools[0].id, 'opencode');
+  assert.equal(result.tools[0].version, '1.2.3');
+  assert.deepEqual(result.tools[0].installSources, ['mise']);
+});
+
+test('mise npm global-prefix layout is reported', async () => {
+  const root = '/home/a/.local/share/mise/installs';
+  const result = await managedAdapter.scan(
+    context({ [misePackage(root, 'opencode-ai', '1.2.3', 'lib/node_modules')]: '{"version":"1.2.3"}' }),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.id),
+    ['opencode'],
+  );
+});
+
+test('MISE_INSTALLS_DIR override replaces the derived install root', async () => {
+  const result = await managedAdapter.scan(
+    context(
+      {
+        [misePackage('/opt/mise-installs', 'opencode-ai', '1.0.0')]: '{"version":"1.0.0"}',
+        [misePackage('/home/a/.local/share/mise/installs', '@openai/codex', '1.0.0')]: '{"version":"1.0.0"}',
+      },
+      { MISE_INSTALLS_DIR: '/opt/mise-installs' },
+    ),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.id),
+    ['opencode'],
+  );
+});
+
+test('MISE_DATA_DIR and XDG_DATA_HOME derive the mise install root', async () => {
+  const files = {
+    [misePackage('/opt/mise-data/installs', 'opencode-ai', '1.0.0')]: '{"version":"1.0.0"}',
+    [misePackage('/xdg/mise/installs', '@openai/codex', '1.0.0')]: '{"version":"1.0.0"}',
+  };
+  assert.deepEqual(
+    (await managedAdapter.scan(context(files, { MISE_DATA_DIR: '/opt/mise-data', XDG_DATA_HOME: '/xdg' }))).tools.map(tool => tool.id),
+    ['opencode'],
+  );
+  assert.deepEqual(
+    (
+      await managedAdapter.scan(
+        context({ [misePackage('/xdg/mise/installs', '@openai/codex', '1.0.0')]: '{"version":"1.0.0"}' }, { XDG_DATA_HOME: '/xdg' }),
+      )
+    ).tools.map(tool => tool.id),
+    ['codex'],
+  );
+});
+
+test('mise Windows default uses LOCALAPPDATA', async () => {
+  const local = '/home/a/AppData/Local';
+  const result = await managedAdapter.scan(
+    context({ [misePackage(`${local}/mise/installs`, 'opencode-ai', '1.0.0')]: '{"version":"1.0.0"}' }, { LOCALAPPDATA: local }, 'win32'),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.id),
+    ['opencode'],
+  );
+});
+
+test('mise package versions are bounded at MAX_VERSIONS', async () => {
+  const files = Object.fromEntries(
+    Array.from({ length: 65 }, (_, index) => [
+      index === 64
+        ? misePackage('/home/a/.local/share/mise/installs', 'opencode-ai', `v${String(index).padStart(2, '0')}`)
+        : `/home/a/.local/share/mise/installs/npm-opencode-ai/v${String(index).padStart(2, '0')}/node_modules/unrelated/package.json`,
+      '{"version":"1.0.0"}',
+    ]),
+  );
+  assert.deepEqual((await managedAdapter.scan(context(files))).tools, []);
+});
+
+test('mise ignores non-catalog packages', async () => {
+  const result = await managedAdapter.scan(
+    context({ '/home/a/.local/share/mise/installs/npm-lodash/4.0.0/node_modules/lodash/package.json': '{"version":"4.0.0"}' }),
+  );
+  assert.deepEqual(result.tools, []);
+});
+
+test('Volta and mise evidence merge into one tool', async () => {
+  const files = {
+    [voltaPackage('/home/a/.volta', 'opencode-ai')]: '{"version":"1.2.3"}',
+    [misePackage('/home/a/.local/share/mise/installs', 'opencode-ai', '1.2.3')]: '{"version":"1.2.3"}',
+  };
+  const matching = await scan(context(files), [managedAdapter]);
+  assert.equal(matching.tools.length, 1);
+  assert.deepEqual(matching.tools[0].installSources.sort(), ['mise', 'volta']);
+  assert.equal(matching.tools[0].version, '1.2.3');
+
+  const conflicting = await scan(
+    context({
+      [voltaPackage('/home/a/.volta', 'opencode-ai')]: '{"version":"1.2.3"}',
+      [misePackage('/home/a/.local/share/mise/installs', 'opencode-ai', '1.2.4')]: '{"version":"1.2.4"}',
+    }),
+    [managedAdapter],
+  );
+  assert.equal(conflicting.tools[0].version, undefined);
+});
+
+test('malformed and unreadable Volta or mise manifests are handled', async () => {
+  const voltaPath = voltaPackage('/home/a/.volta', 'opencode-ai');
+  const malformed = await managedAdapter.scan(context({ [voltaPath]: '{' }));
+  assert.deepEqual(malformed.tools, []);
+  assert.deepEqual(
+    malformed.findings.map(finding => finding.code),
+    ['malformed-package-metadata'],
+  );
+
+  const misePath = misePackage('/home/a/.local/share/mise/installs', 'opencode-ai', '1.0.0');
+  const base = context({ [misePath]: '{}' });
+  const unreadableContext: ScanContext = {
+    ...base,
+    fs: {
+      ...base.fs,
+      async readText(path) {
+        return path === misePath ? { error: 'unreadable' as const } : base.fs.readText(path);
+      },
+    },
+  };
+  const unreadableResult = await managedAdapter.scan(unreadableContext);
+  assert.deepEqual(unreadableResult.tools, []);
+  assert.deepEqual(
+    unreadableResult.findings.map(finding => finding.code),
+    ['package-source-unreadable'],
+  );
+});
+
+test('Volta and mise skip symlinked roots and package versions', async () => {
+  const temp = await makeTempDir('inventory-managed-links-');
+  try {
+    const voltaTarget = join(temp, 'volta-target');
+    const voltaLink = join(temp, 'volta-link');
+    const voltaManifest = join(voltaTarget, 'tools/image/packages/opencode-ai/package.json');
+    await mkdir(join(voltaTarget, 'tools/image/packages/opencode-ai'), { recursive: true });
+    await writeFile(voltaManifest, '{"version":"1.0.0"}');
+    await symlink(voltaTarget, voltaLink);
+
+    const installs = join(temp, 'mise-installs');
+    const miseTarget = join(temp, 'mise-target');
+    const misePackageRoot = join(installs, 'npm-opencode-ai');
+    await mkdir(join(miseTarget, 'node_modules/opencode-ai'), { recursive: true });
+    await writeFile(join(miseTarget, 'node_modules/opencode-ai/package.json'), '{"version":"1.0.0"}');
+    await mkdir(misePackageRoot, { recursive: true });
+    await symlink(miseTarget, join(misePackageRoot, 'v1.0.0'));
+
+    const base = context({}, { VOLTA_HOME: voltaLink, MISE_INSTALLS_DIR: installs });
+    const result = await managedAdapter.scan({ ...base, fs: createReadonlyFs() });
+    assert.deepEqual(result.tools, []);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
 });
