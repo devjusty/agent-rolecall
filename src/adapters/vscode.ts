@@ -84,6 +84,7 @@ export const vscodeAdapter: Adapter = {
       }
 
       if (host.id === stable?.id) await scanConfig(join(context.cwd, '.vscode', 'mcp.json'), 'project');
+      findings.push(...sink.findings);
       if (!sink.evidence.length) continue;
       tools.push({
         id: host.id,
@@ -95,7 +96,6 @@ export const vscodeAdapter: Adapter = {
         capabilities: [...sink.capabilities].sort(),
         installSources: [],
       });
-      findings.push(...sink.findings);
     }
     return { tools, findings };
   },

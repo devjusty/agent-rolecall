@@ -843,6 +843,25 @@ test('VS Code profile enumeration stays bounded and ignores unsupported roots', 
     assert.equal(names.includes('unsupported'), false);
   }));
 
+test('VS Code reports unreadable MCP config even without other evidence', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'darwin';
+    const root = join(ctx.home, 'Library', 'Application Support', 'Code', 'User');
+    const configPath = join(root, 'mcp.json');
+    const readText = ctx.fs.readText.bind(ctx.fs);
+    ctx.fs = {
+      ...ctx.fs,
+      async readText(path) {
+        if (path === configPath) return { error: 'unreadable' };
+        return readText(path);
+      },
+    };
+
+    const report = await scan(ctx, [vscodeAdapter]);
+
+    assert.ok(report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'unreadable-config'));
+  }));
+
 test('Copilot MCP scans COPILOT_HOME and project config without claiming unrelated clients', async () =>
   fixture(async ctx => {
     ctx.env.COPILOT_HOME = join(ctx.home, 'copilot-home');
