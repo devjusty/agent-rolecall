@@ -2,7 +2,7 @@ import { basename, join } from 'node:path';
 import { type ParseError, parse as parseJsonc } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
-import { installationStatus } from '../fs.js';
+import { evidencePresence } from '../fs.js';
 import type { Adapter, Basis, Evidence, ScanContext, Tool } from '../model.js';
 import { parseConfig } from './config-parsers.js';
 import type { Located, Sink } from './sink.js';
@@ -126,7 +126,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
               id,
               name,
               category: 'agent',
-              status: installationStatus(sink.evidence),
+              ...evidencePresence(sink.evidence),
               evidence: sink.evidence,
               components: sink.components,
               capabilities: [...sink.capabilities].sort(),
@@ -186,7 +186,7 @@ export function footprintAdapter(id: string, name: string, probes: (context: Sca
             id,
             name,
             category: 'developer-tool',
-            status: installationStatus(evidence),
+            ...evidencePresence(evidence),
             evidence,
             components: [],
             capabilities: [],

@@ -24,7 +24,8 @@ export type Tool = {
   id: string;
   name: string;
   category: 'agent' | 'developer-tool';
-  status: 'installed' | 'footprint';
+  installed: boolean;
+  footprint: boolean;
   evidence: Evidence[];
   components: Component[];
   capabilities: string[];
@@ -42,7 +43,13 @@ export type Finding = {
 };
 
 export type Comparison = {
-  tools: { id: string; status: Tool['status']; capabilities: string[]; findings: Record<Finding['severity'], number> }[];
+  tools: {
+    id: string;
+    installed: boolean;
+    footprint: boolean;
+    capabilities: string[];
+    findings: Record<Finding['severity'], number>;
+  }[];
 };
 
 export type Report = {

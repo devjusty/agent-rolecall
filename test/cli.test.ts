@@ -148,8 +148,8 @@ test('synthetic home and project render all formats without Claude, OpenCode or 
       assert.equal(result.stdout.includes('fx-secret-456'), false, `fx secret leaked in ${format}`);
       if (format === 'json') {
         const report = JSON.parse(result.stdout);
-        assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'claude-code')?.status, 'footprint');
-        assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'fx')?.status, 'footprint');
+        assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'claude-code')?.footprint, true);
+        assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'fx')?.footprint, true);
       } else if (format === 'md') assert.match(result.stdout, /## Components/);
       else if (format === 'html') {
         assert.match(result.stdout, /<!doctype html>/);
@@ -236,7 +236,7 @@ test('CLI reports fx project configuration as a distinct agent', async () => {
     };
     assert.equal(await run(['--format', 'json'], fixture.io), 0);
     const report = JSON.parse(fixture.output[0]);
-    assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'fx')?.status, 'footprint');
+    assert.equal(report.tools.find((tool: { id: string }) => tool.id === 'fx')?.footprint, true);
     assert.equal(
       report.tools.some((tool: { id: string }) => tool.id === 'crush'),
       false,

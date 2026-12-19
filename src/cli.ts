@@ -11,6 +11,7 @@ import { crushAdapter as crush } from './adapters/crush.js';
 import { cursorAdapter as cursor } from './adapters/cursor.js';
 import { devinAdapter as devin } from './adapters/devin.js';
 import { eccAdapter as ecc } from './adapters/ecc.js';
+import { fallowAdapter as fallow } from './adapters/fallow.js';
 import { fxAdapter as fx } from './adapters/fx.js';
 import { geminiAdapter as gemini } from './adapters/gemini.js';
 import { genericAdapter as generic } from './adapters/generic.js';
@@ -114,6 +115,7 @@ const adapters = [
   goose,
   amp,
   kiro,
+  fallow,
   ecc,
   omo,
   router9,

@@ -71,6 +71,33 @@ test('fx CLI maps only fx-agent formula and excludes libfx and antonmedv/fx pack
   assert.deepEqual(fx?.executables, ['fx']);
 });
 
+test('Fallow package metadata maps npm and pnpm only', async () => {
+  assert.equal(classify('npm', 'fallow')?.id, 'fallow');
+  assert.equal(classify('pnpm', 'fallow')?.id, 'fallow');
+  assert.equal(classify('homebrew-formula', 'fallow'), undefined);
+  assert.equal(classify('homebrew-cask', 'fallow'), undefined);
+  assert.equal(classify('npm', 'fallow-mcp'), undefined);
+  const entry = catalog.find(candidate => candidate.id === 'fallow');
+  assert.equal(entry?.category, 'developer-tool');
+  assert.deepEqual(entry?.packages, { npm: ['fallow'], pnpm: ['fallow'] });
+  assert.deepEqual(entry?.executables, ['fallow']);
+
+  const report = await scan(
+    context({
+      npm: JSON.stringify({ dependencies: { fallow: { version: '1.0.0' }, 'fallow-mcp': { version: '1.0.0' } } }),
+      pnpm: JSON.stringify([{ dependencies: [{ name: 'fallow', version: '1.0.0' }] }]),
+    }),
+    [npm, pnpm],
+  );
+  assert.deepEqual(
+    report.tools.map(tool => tool.id),
+    ['fallow'],
+  );
+  assert.equal(report.tools[0].installed, true);
+  assert.equal(report.tools[0].footprint, false);
+  assert.deepEqual(report.tools[0].installSources, ['npm', 'pnpm']);
+});
+
 test('Crush package metadata maps only its formula and scoped npm package', async () => {
   assert.equal(classify('homebrew-formula', 'crush')?.id, 'crush');
   assert.equal(classify('npm', '@charmland/crush')?.id, 'crush');
@@ -161,7 +188,8 @@ test('merges package sources, versions disagreement and agent config evidence', 
             id: 'claude-code',
             name: 'Claude Code',
             category: 'agent',
-            status: 'footprint',
+            installed: false,
+            footprint: true,
             evidence: [],
             components: [],
             capabilities: ['skills'],
@@ -179,7 +207,7 @@ test('merges package sources, versions disagreement and agent config evidence', 
   );
   assert.deepEqual(report.tools.find(tool => tool.id === 'agent-browser')?.installSources, ['homebrew', 'npm', 'pnpm']);
   assert.equal(report.tools.find(tool => tool.id === 'agent-browser')?.version, undefined);
-  assert.equal(report.tools.find(tool => tool.id === 'claude-code')?.status, 'installed');
+  assert.equal(report.tools.find(tool => tool.id === 'claude-code')?.installed, true);
   assert.deepEqual(report.tools.find(tool => tool.id === 'claude-code')?.capabilities, ['skills']);
 });
 
@@ -306,7 +334,8 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
             id: 'codex',
             name: 'Codex',
             category: 'agent',
-            status: 'installed',
+            installed: true,
+            footprint: false,
             evidence: [
               {
                 path: '/home/a/.nvm/versions/node/v22/lib/node_modules/@openai/codex/package.json',
@@ -324,7 +353,8 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
             id: 'agent-browser',
             name: 'Agent Browser',
             category: 'developer-tool',
-            status: 'installed',
+            installed: true,
+            footprint: false,
             evidence: [
               {
                 path: '/home/a/.local/share/pnpm/global/5/package.json',

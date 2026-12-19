@@ -18,8 +18,11 @@ export function evidenceBasis(evidence: Evidence[]): Basis[] {
   return basisOrder.filter(item => found.has(item));
 }
 
-export function installationStatus(evidence: Evidence[]): Tool['status'] {
-  return evidence.some(item => ['executable', 'extension', 'package'].includes(item.kind)) ? 'installed' : 'footprint';
+export function evidencePresence(evidence: Evidence[]): Pick<Tool, 'installed' | 'footprint'> {
+  return {
+    installed: evidence.some(item => ['executable', 'extension', 'package'].includes(item.kind)),
+    footprint: evidence.some(item => ['config', 'directory'].includes(item.kind)),
+  };
 }
 
 function pathDirectories(context: Pick<ScanContext, 'env' | 'platform'>, windows: boolean): string[] {

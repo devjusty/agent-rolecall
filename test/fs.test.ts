@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createReadonlyFs, installationStatus } from '../src/fs.js';
+import { createReadonlyFs, evidencePresence } from '../src/fs.js';
 import type { Evidence } from '../src/model.js';
 import { makeTempDir } from './helpers.js';
 
@@ -14,12 +14,13 @@ const evidence = (kind: Evidence['kind']): Evidence => ({
   kind,
 });
 
-test('installation requires executable, extension or package evidence', () => {
-  assert.equal(installationStatus([evidence('config')]), 'footprint');
-  assert.equal(installationStatus([evidence('directory')]), 'footprint');
+test('evidence classifies installation and footprint independently', () => {
+  assert.deepEqual(evidencePresence([evidence('config')]), { installed: false, footprint: true });
+  assert.deepEqual(evidencePresence([evidence('directory')]), { installed: false, footprint: true });
   for (const kind of ['package', 'extension', 'executable'] as const) {
-    assert.equal(installationStatus([evidence(kind)]), 'installed');
+    assert.deepEqual(evidencePresence([evidence(kind)]), { installed: true, footprint: false });
   }
+  assert.deepEqual(evidencePresence([evidence('config'), evidence('package')]), { installed: true, footprint: true });
 });
 
 test('missing, unreadable and symlink paths are bounded', async () => {

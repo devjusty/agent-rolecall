@@ -53,7 +53,7 @@ export function renderMarkdown(report: Report): string {
     '| --- | --- | --- | ---: | ---: | ---: |',
     ...report.comparison.tools.map(
       item =>
-        `| ${cell(nameOf(item.id))} | ${item.status} | ${cell(item.capabilities.join(', ') || '—')} | ${item.findings.info} | ${item.findings.warning} | ${item.findings.error} |`,
+        `| ${cell(nameOf(item.id))} | ${cell(statusLabel(item))} | ${cell(item.capabilities.join(', ') || '—')} | ${item.findings.info} | ${item.findings.warning} | ${item.findings.error} |`,
     ),
     '',
     `## Findings (${report.findings.length})`,

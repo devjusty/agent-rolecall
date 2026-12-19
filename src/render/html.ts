@@ -8,7 +8,7 @@ function toolRows(tools: Tool[]): string {
   return tools
     .map(
       tool =>
-        `<tr><td>${escapeHtml(tool.name)}</td><td class="s-${tool.status}">${escapeHtml(statusLabel(tool))}</td><td>${escapeHtml(tool.installSources.join(', ') || '—')}</td></tr>`,
+        `<tr><td>${escapeHtml(tool.name)}</td><td class="s-${tool.installed ? 'installed' : 'not-installed'}">${escapeHtml(statusLabel(tool))}</td><td>${escapeHtml(tool.installSources.join(', ') || '—')}</td></tr>`,
     )
     .join('');
 }
@@ -37,7 +37,7 @@ export function renderHtml(report: Report): string {
   const comparison = report.comparison.tools
     .map(
       item =>
-        `<tr><td>${escapeHtml(nameOf(item.id))}</td><td class="s-${item.status}">${item.status}</td><td>${escapeHtml(item.capabilities.join(', '))}</td><td>${item.findings.info}</td><td>${item.findings.warning}</td><td>${item.findings.error}</td></tr>`,
+        `<tr><td>${escapeHtml(nameOf(item.id))}</td><td class="s-${item.installed ? 'installed' : 'not-installed'}">${escapeHtml(statusLabel(item))}</td><td>${escapeHtml(item.capabilities.join(', '))}</td><td>${item.findings.info}</td><td>${item.findings.warning}</td><td>${item.findings.error}</td></tr>`,
     )
     .join('');
   const findings = report.findings

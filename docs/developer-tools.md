@@ -9,6 +9,7 @@ Agent Inventory recognizes these developer tools:
 | Archon ([coleam00/Archon](https://github.com/coleam00/Archon))                                    | `archon`                            | Homebrew formula `archon` (tap `coleam00/archon`)          |
 | Beads ([gastownhall/beads](https://github.com/gastownhall/beads))                                 | `bd`                                | npm/pnpm `@beads/bd`; Homebrew formula `beads`             |
 | ECC ([affaan-m/ECC](https://github.com/affaan-m/ECC))                                             | `ecc-install`, `ecc-universal`      | npm/pnpm `ecc-universal`                                   |
+| Fallow                                                                                            | `fallow`                            | npm/pnpm `fallow`                                          |
 | GSD Core ([open-gsd/gsd-core](https://github.com/open-gsd/gsd-core))                              | `gsd-core`, `gsd-tools`             | npm/pnpm `@opengsd/gsd-core`                               |
 | Headroom ([headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom))                | `headroom`                          | —                                                          |
 | Headroom Desktop ([gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop))      | `headroom-desktop`                  | Homebrew cask `headroom`; dpkg `headroom`                  |
@@ -24,6 +25,8 @@ An em dash means this scanner has no package mapping or executable check for tha
 Ollama and LM Studio are local model runtimes, reported as developer tools. Ollama is detected from `~/.ollama/`, an absolute `$OLLAMA_MODELS`, or Linux service directory `/usr/share/ollama/.ollama`. LM Studio is detected from `~/.lmstudio/` or the older `~/.cache/lm-studio/`. Model files are never read. LM Studio's `lms` CLI is normally installed under `~/.lmstudio/bin` and may not be on `PATH`, so the footprint is its main signal.
 
 ECC is detected as a footprint from install state (`~/.claude/ecc/install-state.json`, project `.claude/ecc/install-state.json`), `~/.claude/rules/ecc/`, or `~/.ecc/`. The bare `ecc` executable is not checked because the name is too generic.
+
+Fallow is detected by its `fallow` executable or npm/pnpm package, and by project-root `.fallowrc.json`, `.fallowrc.jsonc`, `fallow.toml`, or `.fallow.toml` configuration. The `.fallow/` cache and separate `fallow-mcp` package are not counted.
 
 Oh My OpenAgent is detected as a footprint from `omo.json[c]` in `~/.omo/` or project `.omo/`, or legacy `oh-my-openagent.json[c]` / `oh-my-opencode.json[c]` in `~/.config/opencode/` or project `.opencode/`.
 

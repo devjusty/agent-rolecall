@@ -73,7 +73,7 @@ The HTML report is self-contained and can be opened locally. Markdown and HTML i
 
 Coding agents: Claude Code, OpenCode, Codex, Cursor, Windsurf, Devin, Grok Build, Cline, fx, Crush, Gemini CLI, Antigravity, GitHub Copilot CLI, Goose, Amp, and Kiro. See [Coding agents](docs/agents.md) for detection sources, caveats, and configured MCP coverage.
 
-Developer tools: 9Router, Agent Browser, Archon, Beads, ECC, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, and Ollama. See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
+Developer tools: 9Router, Agent Browser, Archon, Beads, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, and Ollama. See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
 
 The scan checks supported files and directories for configuration, skills, hooks, plugins, MCP declarations, and rules. It reads bounded configuration data to identify _presence and capability_, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding, unless it is a container: directories holding skills one to three levels down (for example `~/.claude/skills/synced/<uuid>/<skill>/` or `~/.codex/skills/.system/<skill>/`) are searched and the skills inside are counted. A dot-prefixed directory is reported only when it holds its own `SKILL.md`. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
 
