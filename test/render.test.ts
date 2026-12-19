@@ -17,7 +17,8 @@ const report: Report = {
       id: 'agent',
       name: 'Agent|`<>&"\'\nBreak',
       category: 'agent',
-      status: 'footprint',
+      installed: false,
+      footprint: true,
       evidence: [source],
       components: [{ kind: 'skill', name: 'Review|`<>&"\'', source, status: 'present' }],
       capabilities: ['skills'],
@@ -27,7 +28,8 @@ const report: Report = {
       id: 'herdr',
       name: 'Herdr',
       category: 'developer-tool',
-      status: 'installed',
+      installed: true,
+      footprint: false,
       evidence: [source],
       components: [],
       capabilities: [],
@@ -37,8 +39,8 @@ const report: Report = {
   findings: [{ code: 'malformed-config', severity: 'warning', message: 'Invalid <config>', toolId: 'agent', path }],
   comparison: {
     tools: [
-      { id: 'agent', status: 'footprint', capabilities: ['skills'], findings: { info: 0, warning: 1, error: 0 } },
-      { id: 'herdr', status: 'installed', capabilities: [], findings: { info: 0, warning: 0, error: 0 } },
+      { id: 'agent', installed: false, footprint: true, capabilities: ['skills'], findings: { info: 0, warning: 1, error: 0 } },
+      { id: 'herdr', installed: true, footprint: false, capabilities: [], findings: { info: 0, warning: 0, error: 0 } },
     ],
   },
 };
@@ -46,8 +48,14 @@ const report: Report = {
 test('terminal separates agents and developer tools; JSON exposes normalized schema', () => {
   assert.match(renderTerminal(report), /Agents/);
   assert.match(renderTerminal(report), /Developer tools/);
-  assert.equal(JSON.parse(renderJson(report)).schemaVersion, 1);
-  assert.deepEqual(JSON.parse(renderJson(report)).tools[1].installSources, ['homebrew']);
+  const json = JSON.parse(renderJson(report));
+  assert.equal(json.schemaVersion, 1);
+  assert.deepEqual(json.tools[0].installed, false);
+  assert.deepEqual(json.tools[0].footprint, true);
+  assert.deepEqual(json.tools[1].installed, true);
+  assert.deepEqual(json.tools[1].footprint, false);
+  assert.deepEqual(json.tools[1].installSources, ['homebrew']);
+  assert.match(renderTerminal(report), /not installed; footprint\)/);
 });
 
 test('terminal falls back to executable path when no package source is known', () => {
@@ -59,7 +67,8 @@ test('terminal falls back to executable path when no package source is known', (
         id: 'antigravity',
         name: 'Antigravity',
         category: 'agent',
-        status: 'installed',
+        installed: true,
+        footprint: false,
         evidence: [execEvidence, execEvidence],
         components: [],
         capabilities: [],
@@ -69,7 +78,8 @@ test('terminal falls back to executable path when no package source is known', (
         id: 'codex',
         name: 'Codex',
         category: 'agent',
-        status: 'installed',
+        installed: true,
+        footprint: false,
         evidence: [{ ...execEvidence, path: '/usr/local/bin/codex' }],
         components: [],
         capabilities: [],
@@ -79,7 +89,8 @@ test('terminal falls back to executable path when no package source is known', (
         id: 'fx',
         name: 'fx',
         category: 'agent',
-        status: 'footprint',
+        installed: false,
+        footprint: true,
         evidence: [source],
         components: [],
         capabilities: [],
@@ -88,9 +99,9 @@ test('terminal falls back to executable path when no package source is known', (
     ],
   };
   const rendered = renderTerminal(sample);
-  assert.match(rendered, /- Antigravity \(installed\) via ~\/\.local\/bin\/agy$/m);
-  assert.match(rendered, /- Codex \(installed\) via npm$/m);
-  assert.match(rendered, /- fx \(footprint\)$/m);
+  assert.match(rendered, /- Antigravity \(installed; no footprint\) via ~\/\.local\/bin\/agy$/m);
+  assert.match(rendered, /- Codex \(installed; no footprint\) via npm$/m);
+  assert.match(rendered, /- fx \(not installed; footprint\)$/m);
 });
 
 test('Markdown escapes untrusted cells and keeps detail sections readable', () => {
@@ -126,7 +137,8 @@ test('--audit terminal output shows skill and hook counts; default does not', ()
     id: 'claude-code',
     name: 'Claude Code',
     category: 'agent' as const,
-    status: 'installed' as const,
+    installed: true,
+    footprint: false,
     evidence: [source],
     components: [
       { kind: 'skill' as const, name: 'a', source },
@@ -144,7 +156,7 @@ test('--audit terminal output shows skill and hook counts; default does not', ()
     findings: [],
     comparison: { tools: [] },
   };
-  assert.match(renderTerminal(report, true), /Claude Code \(installed\)\n {2}Skills: 2, Hooks: 1/);
+  assert.match(renderTerminal(report, true), /Claude Code \(installed; no footprint\)\n {2}Skills: 2, Hooks: 1/);
   assert.doesNotMatch(renderTerminal(report), /Skills:/);
 });
 
@@ -160,7 +172,8 @@ test('--skills terminal section groups skill names by scope and flags missing ma
     id: 'claude-code',
     name: 'Claude Code',
     category: 'agent' as const,
-    status: 'installed' as const,
+    installed: true,
+    footprint: false,
     evidence: [at('user')],
     components: [
       { kind: 'skill' as const, name: 'b', source: at('user') },
@@ -203,7 +216,8 @@ test('terminal shortens home paths, collapses extra executables, counts sections
         id: 'cursor',
         name: 'Cursor',
         category: 'agent',
-        status: 'installed',
+        installed: true,
+        footprint: false,
         evidence: [at('/home/a/.local/bin/cursor'), at('/mnt/c/cursor')],
         components: plugins,
         capabilities: [],
@@ -214,7 +228,7 @@ test('terminal shortens home paths, collapses extra executables, counts sections
   const plain = renderTerminal(sample, true);
   assert.match(
     plain,
-    /Agents \(1\)\n- Cursor \(installed\) via ~\/\.local\/bin\/cursor \(\+1 more\)\n {2}Plugins: alpha-plugin, beta-plugin, delta-plugin, gamma-plugin\n/,
+    /Agents \(1\)\n- Cursor \(installed; no footprint\) via ~\/\.local\/bin\/cursor \(\+1 more\)\n {2}Plugins: alpha-plugin, beta-plugin, delta-plugin, gamma-plugin\n/,
   );
   assert.match(plain, /Developer tools \(0\)/);
   assert.match(plain, /WARNING cursor: w \(~\/\.cursor\/x\)/);
@@ -225,11 +239,12 @@ test('terminal shortens home paths, collapses extra executables, counts sections
 });
 
 test('Markdown and HTML show footprint basis, component scope and tool names', () => {
-  const tool = (id: string, name: string, status: 'installed' | 'footprint', basis: Basis[]): Tool => ({
+  const tool = (id: string, name: string, installed: boolean, footprint: boolean, basis: Basis[]): Tool => ({
     id,
     name,
     category: 'agent',
-    status,
+    installed,
+    footprint,
     evidence: [],
     components: [
       { kind: 'skill', name: 'review', source: { path: '/p', detector: id, confidence: 'confirmed', scope: 'project', kind: 'directory' } },
@@ -241,17 +256,19 @@ test('Markdown and HTML show footprint basis, component scope and tool names', (
   const base = report;
   const withTools: Report = {
     ...base,
-    tools: [tool('devin', 'Devin', 'footprint', ['config']), tool('x', 'X', 'installed', ['executable'])],
-    comparison: { tools: [{ id: 'devin', status: 'footprint', capabilities: [], findings: { info: 0, warning: 0, error: 0 } }] },
+    tools: [tool('devin', 'Devin', false, true, ['config']), tool('x', 'X', true, false, ['executable'])],
+    comparison: {
+      tools: [{ id: 'devin', installed: false, footprint: true, capabilities: [], findings: { info: 0, warning: 0, error: 0 } }],
+    },
     findings: [{ code: 'c', severity: 'info', message: 'm', toolId: 'devin' }],
   };
   const md = renderMarkdown(withTools);
-  assert.ok(md.includes('| Devin | footprint: config only |'));
-  assert.ok(md.includes('| X | installed |'));
+  assert.ok(md.includes('| Devin | not installed; footprint: config only |'));
+  assert.ok(md.includes('| X | installed; no footprint |'));
   assert.ok(md.includes('| Devin | project | skill | review |'));
   assert.ok(md.includes('| info | Devin | m |'));
   const html = renderHtml(withTools);
-  assert.ok(html.includes('footprint: config only'));
+  assert.ok(html.includes('not installed; footprint: config only'));
   assert.ok(html.includes('<summary>Devin (1)</summary>'));
   assert.ok(html.includes('<td>project</td><td>skill</td>'));
 });
@@ -262,7 +279,8 @@ test('Markdown and HTML add counts, a summary, short home paths and a readable t
     id: 'a',
     name: 'A',
     category: 'agent',
-    status: 'installed',
+    installed: true,
+    footprint: false,
     evidence: [],
     components: [
       {

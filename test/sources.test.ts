@@ -161,7 +161,8 @@ test('merges package sources, versions disagreement and agent config evidence', 
             id: 'claude-code',
             name: 'Claude Code',
             category: 'agent',
-            status: 'footprint',
+            installed: false,
+            footprint: true,
             evidence: [],
             components: [],
             capabilities: ['skills'],
@@ -179,7 +180,7 @@ test('merges package sources, versions disagreement and agent config evidence', 
   );
   assert.deepEqual(report.tools.find(tool => tool.id === 'agent-browser')?.installSources, ['homebrew', 'npm', 'pnpm']);
   assert.equal(report.tools.find(tool => tool.id === 'agent-browser')?.version, undefined);
-  assert.equal(report.tools.find(tool => tool.id === 'claude-code')?.status, 'installed');
+  assert.equal(report.tools.find(tool => tool.id === 'claude-code')?.installed, true);
   assert.deepEqual(report.tools.find(tool => tool.id === 'claude-code')?.capabilities, ['skills']);
 });
 
@@ -306,7 +307,8 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
             id: 'codex',
             name: 'Codex',
             category: 'agent',
-            status: 'installed',
+            installed: true,
+            footprint: false,
             evidence: [
               {
                 path: '/home/a/.nvm/versions/node/v22/lib/node_modules/@openai/codex/package.json',
@@ -324,7 +326,8 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
             id: 'agent-browser',
             name: 'Agent Browser',
             category: 'developer-tool',
-            status: 'installed',
+            installed: true,
+            footprint: false,
             evidence: [
               {
                 path: '/home/a/.local/share/pnpm/global/5/package.json',

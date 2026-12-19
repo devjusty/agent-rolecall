@@ -1,5 +1,5 @@
 import { basename, join } from 'node:path';
-import { installationStatus } from '../fs.js';
+import { evidencePresence } from '../fs.js';
 import type { Adapter, Evidence, ScanContext, Tool } from '../model.js';
 import { addMcpServers } from './config-parsers.js';
 import { parseConfigObject } from './shared.js';
@@ -100,7 +100,7 @@ export const vscodeAdapter: Adapter = {
         id: host.id,
         name: host.name,
         category: 'developer-tool',
-        status: installationStatus(sink.evidence),
+        ...evidencePresence(sink.evidence),
         evidence: sink.evidence,
         components: sink.components,
         capabilities: [...sink.capabilities].sort(),

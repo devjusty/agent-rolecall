@@ -27,7 +27,8 @@ function merge(tools: Map<string, Tool>, versions: Map<string, Set<string>>, inc
     tools.set(incoming.id, copyTool(incoming));
     return;
   }
-  existing.status = existing.status === 'installed' || incoming.status === 'installed' ? 'installed' : 'footprint';
+  existing.installed ||= incoming.installed;
+  existing.footprint ||= incoming.footprint;
   existing.evidence.push(...incoming.evidence);
   existing.components.push(...incoming.components);
   existing.capabilities = [...new Set([...existing.capabilities, ...incoming.capabilities])].sort();

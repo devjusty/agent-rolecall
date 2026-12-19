@@ -4,10 +4,12 @@ export function basisText(basis: Basis[] = []): string {
   return basis.length === 1 ? `${basis[0]} only` : basis.join(', ');
 }
 
-// Status with, for footprint-only tools, what the footprint rests on, e.g. "footprint: config only".
-export function statusLabel(tool: Tool): string {
+// Installed and footprint state, including basis for configured footprints when known.
+export function statusLabel(tool: Pick<Tool, 'installed' | 'footprint'> & { basis?: Basis[] }): string {
   const text = basisText(tool.basis);
-  return tool.status === 'footprint' && text ? `${tool.status}: ${text}` : tool.status;
+  const installed = tool.installed ? 'installed' : 'not installed';
+  const footprint = tool.footprint ? `footprint${text ? `: ${text}` : ''}` : 'no footprint';
+  return `${installed}; ${footprint}`;
 }
 
 // Display name for a tool id, falling back to the id for tools that are not in the report.
