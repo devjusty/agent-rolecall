@@ -26,6 +26,7 @@ import { omoAdapter as omo } from './adapters/omo.js';
 import { opencodeAdapter as opencode } from './adapters/opencode.js';
 import { router9Adapter as router9 } from './adapters/router9.js';
 import { windsurfAdapter as windsurf } from './adapters/windsurf.js';
+import { vscodeAdapter as vscode } from './adapters/vscode.js';
 import { createReadonlyFs } from './fs.js';
 import type { Report, ScanContext } from './model.js';
 import { createMetadataProbe } from './probe.js';
@@ -101,6 +102,7 @@ const adapters = [
   codex,
   cursor,
   windsurf,
+  vscode,
   devin,
   grok,
   cline,

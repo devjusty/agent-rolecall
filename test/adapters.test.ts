@@ -26,6 +26,7 @@ import { omoAdapter as omo } from '../src/adapters/omo.js';
 import { opencodeAdapter as opencode } from '../src/adapters/opencode.js';
 import { router9Adapter as router9 } from '../src/adapters/router9.js';
 import { windsurfAdapter as windsurf } from '../src/adapters/windsurf.js';
+import { vscodeAdapter } from '../src/adapters/vscode.js';
 import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
 import type { Report, ScanContext, Tool } from '../src/model.js';
@@ -771,6 +772,84 @@ test('Goose reads its Windows APPDATA MCP config path', async () =>
     const component = report.tools.flatMap(tool => tool.components).find(item => item.kind === 'mcp');
     assert.equal(component?.name, 'windowsGoose');
     assert.equal(component?.source.scope, 'user');
+  }));
+
+test('VS Code reads stable and Insiders default, saved-profile and project MCP config', async () =>
+  fixture(async ctx => {
+    for (const platform of ['darwin', 'win32', 'linux'] as const) {
+      ctx.platform = platform;
+      ctx.env = { PATH: '' };
+      const base =
+        platform === 'darwin'
+          ? join(ctx.home, 'Library', 'Application Support')
+          : platform === 'win32'
+            ? ((ctx.env.APPDATA = join(ctx.home, 'AppData', 'Roaming')), ctx.env.APPDATA)
+            : ((ctx.env.XDG_CONFIG_HOME = join(ctx.home, '.config')), ctx.env.XDG_CONFIG_HOME);
+      const roots = ['Code', 'Code - Insiders'].map(name => join(base, name, 'User'));
+      for (const [index, root] of roots.entries()) {
+        await mkdir(join(root, 'profiles', 'profile-id'), { recursive: true });
+        await writeFile(join(root, 'mcp.json'), JSON.stringify({ servers: { [`default-${platform}-${index}`]: {} } }));
+        await writeFile(
+          join(root, 'profiles', 'profile-id', 'mcp.json'),
+          JSON.stringify({ servers: { [`profile-${platform}-${index}`]: {} } }),
+        );
+      }
+      await mkdir(join(ctx.cwd, '.vscode'), { recursive: true });
+      await writeFile(join(ctx.cwd, '.vscode', 'mcp.json'), JSON.stringify({ servers: { [`project-${platform}`]: {} } }));
+
+      const report = await scan(ctx, [vscodeAdapter]);
+      const components = report.tools.flatMap(tool => tool.components).filter(component => component.kind === 'mcp');
+      assert.deepEqual(
+        components
+          .filter(component => component.name.includes(platform))
+          .map(component => [component.name, component.source.scope, component.profile])
+          .sort(),
+        [
+          [`default-${platform}-0`, 'user', 'default'],
+          [`default-${platform}-1`, 'user', 'default'],
+          [`profile-${platform}-0`, 'user', 'profile-id'],
+          [`profile-${platform}-1`, 'user', 'profile-id'],
+          [`project-${platform}`, 'project', undefined],
+        ],
+      );
+      assert.equal(report.tools.find(tool => tool.id === 'vscode')?.status, 'footprint');
+    }
+  }));
+
+test('VS Code profile enumeration stays bounded and ignores unsupported roots', async () =>
+  fixture(async ctx => {
+    const root = join(ctx.home, 'Library', 'Application Support', 'Code', 'User');
+    const profiles = join(root, 'profiles');
+    await mkdir(join(profiles, 'zzz-overflow'), { recursive: true });
+    await writeFile(join(profiles, 'zzz-overflow', 'mcp.json'), JSON.stringify({ servers: { overflow: {} } }));
+    for (let index = 0; index < 256; index++) await mkdir(join(profiles, `profile-${index.toString().padStart(3, '0')}`));
+    const unsupported = join(ctx.home, 'Library', 'Application Support', 'Code - OSS', 'User');
+    await mkdir(unsupported, { recursive: true });
+    await writeFile(join(unsupported, 'mcp.json'), JSON.stringify({ servers: { unsupported: {} } }));
+
+    const report = await scan(ctx, [vscodeAdapter]);
+    const names = report.tools.flatMap(tool => tool.components).map(component => component.name);
+    assert.equal(names.includes('overflow'), false);
+    assert.equal(names.includes('unsupported'), false);
+  }));
+
+test('Copilot MCP scans COPILOT_HOME and project config without claiming unrelated clients', async () =>
+  fixture(async ctx => {
+    ctx.env.COPILOT_HOME = join(ctx.home, 'copilot-home');
+    await mkdir(ctx.env.COPILOT_HOME, { recursive: true });
+    await writeFile(join(ctx.env.COPILOT_HOME, 'mcp-config.json'), JSON.stringify({ mcpServers: { copilotUser: {} } }));
+    await writeFile(join(ctx.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { copilotProject: {} } }));
+
+    const report = await scan(ctx, [copilot]);
+    const components = report.tools.flatMap(tool => tool.components).filter(component => component.kind === 'mcp');
+    assert.deepEqual(
+      components.map(component => [component.name, component.source.scope]),
+      [
+        ['copilotUser', 'user'],
+        ['copilotProject', 'project'],
+      ],
+    );
+    assert.equal(report.tools.some(tool => tool.id === 'fx'), false);
   }));
 
 test('fx ignores bare executable and shared files without fx-specific evidence', async () =>

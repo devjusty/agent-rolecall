@@ -27,7 +27,7 @@ function addEvidence(sink: Sink, id: string, path: string, scope: Evidence['scop
 }
 
 // Parses JSON(C) or TOML into a plain object; throws when malformed or not an object.
-function parseConfigObject(path: string, text: string): Record<string, unknown> {
+export function parseConfigObject(path: string, text: string): Record<string, unknown> {
   let data: unknown;
   if (path.endsWith('.toml')) data = parseToml(text);
   else if (path.endsWith('.yaml') || path.endsWith('.yml')) data = parseYaml(text);
