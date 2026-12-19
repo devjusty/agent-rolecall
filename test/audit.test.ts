@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { audit, compare } from '../src/audit.js';
-import type { Adapter, Evidence, Report, ScanContext, Tool } from '../src/model.js';
+import type { Adapter, Evidence, Finding, Report, ScanContext, Tool } from '../src/model.js';
 import { sanitizeReport } from '../src/redact.js';
 import { scan } from '../src/scan.js';
 
@@ -96,4 +96,29 @@ test('redacts unknown URL credential parameter names in all report strings', () 
     comparison: { tools: [] },
   };
   assert.equal(JSON.stringify(sanitizeReport(report)).includes('CANARY'), false);
+});
+
+test('mise global-prefix evidence does not imply npm inventory coverage', () => {
+  const miseTool: Tool = {
+    ...agent,
+    id: 'opencode',
+    name: 'OpenCode',
+    components: [],
+    evidence: [
+      {
+        ...source,
+        path: '/home/a/.local/share/mise/installs/npm-opencode-ai/1.0.0/lib/node_modules/opencode-ai/package.json',
+        detector: 'managed',
+        kind: 'package',
+      },
+    ],
+    installSources: ['mise'],
+  };
+  const npmUnavailable: Finding = {
+    code: 'package-source-unavailable',
+    severity: 'info',
+    message: 'npm not probed (not in trusted dirs)',
+  };
+
+  assert.deepEqual(audit([miseTool], [npmUnavailable]), [npmUnavailable]);
 });

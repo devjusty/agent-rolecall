@@ -23,14 +23,16 @@
 ## Review Focus
 
 - `VOLTA_HOME` and `MISE_INSTALLS_DIR` overrides must replace their defaults; test both overrides.
-- Windows Volta and mise roots must use `%LOCALAPPDATA%`; test both platform defaults.
+- Windows Volta and mise roots must use `%LOCALAPPDATA%` unless an explicit override is set; test platform defaults and override precedence.
 - `MISE_DATA_DIR` must take precedence over `XDG_DATA_HOME`; test both data-root choices.
-- Mise must inspect no more than 64 versions per catalog package; test a package after the cap.
+- On Windows, `XDG_DATA_HOME` must take precedence over `%LOCALAPPDATA%` when mise-specific overrides are unset; test this fallback order using distinct roots and decoy package evidence.
+- Mise must inspect the first 64 lexicographically sorted versions per catalog package; `ReadonlyFs.list()` sorts before slicing, and test a package after the cap.
 - Unknown package names must not become tools; test an uncatalogued package in each source.
 - Multiple versions or sources must merge without duplicate tool entries; test both managers contributing one cataloged tool.
 - Malformed or unreadable metadata must not crash scanning or claim an installed package; test invalid and unreadable manifests.
 - Symlinked manager roots or install entries must not be followed; test with `createReadonlyFs()` and a real symlink fixture.
 - Both documented mise npm package layouts must be recognized: `node_modules/<package>/package.json` and `lib/node_modules/<package>/package.json`.
+- Scoped mise package names must use the kebab-cased backend directory while retaining original `@scope/name` beneath `node_modules`; test `npm-openai-codex/.../@openai/codex/package.json`.
 
 ---
 
@@ -56,15 +58,18 @@
 
 Add named tests to `test/managed.test.ts`:
 
-- `Volta package image is reported via volta`: on Linux/macOS, read `~/.volta/tools/image/packages/opencode-ai/package.json`; report `opencode`, version, and `installSources: ['volta']`.
-- `VOLTA_HOME override replaces the Unix default`: find package under `$VOLTA_HOME/tools/image/packages/<name>/package.json` and ignore default home.
-- `Volta Windows default uses LOCALAPPDATA`: with `platform: 'win32'`, use `%LOCALAPPDATA%/Volta/tools/image/packages/<name>/package.json`.
+- `Volta package image is reported via volta`: on Linux/macOS, read `~/.volta/tools/image/packages/opencode-ai/lib/node_modules/opencode-ai/package.json`; report `opencode`, version, and `installSources: ['volta']`.
+- `VOLTA_HOME override replaces the Unix default`: find package under `$VOLTA_HOME/tools/image/packages/<name>/lib/node_modules/<name>/package.json` and ignore default home.
+- `Volta Windows default uses LOCALAPPDATA`: with `platform: 'win32'`, use `%LOCALAPPDATA%/Volta/tools/image/packages/<name>/node_modules/<name>/package.json`.
+- `Volta Windows Yarn layout is reported via volta`: with `platform: 'win32'`, also recognize `%LOCALAPPDATA%/Volta/tools/image/packages/<name>/lib/node_modules/<name>/package.json`.
 - `Volta ignores non-catalog packages`: do not report `lodash`.
 - `mise npm package is reported via mise`: read `installs/npm-opencode-ai/<version>/node_modules/opencode-ai/package.json` and report `installSources: ['mise']`.
+- `mise scoped package path uses kebab-cased backend name`: read `installs/npm-openai-codex/<version>/node_modules/@openai/codex/package.json`.
 - `mise npm global-prefix layout is reported`: read `installs/npm-opencode-ai/<version>/lib/node_modules/opencode-ai/package.json`.
 - `MISE_INSTALLS_DIR override replaces the derived install root`: honor the direct install-root override and ignore defaults.
 - `MISE_DATA_DIR and XDG_DATA_HOME derive the mise install root`: `MISE_DATA_DIR` wins; without it, use `$XDG_DATA_HOME/mise/installs` on Unix.
 - `mise Windows default uses LOCALAPPDATA`: with `platform: 'win32'`, use `%LOCALAPPDATA%/mise/installs`.
+- `mise Windows default honors XDG_DATA_HOME before LOCALAPPDATA`: with no mise-specific override, use `$XDG_DATA_HOME/mise/installs` before `%LOCALAPPDATA%/mise/installs`.
 - `mise package versions are bounded at MAX_VERSIONS`: a recognized package after the first 64 version directories is not read.
 - `mise ignores non-catalog packages`: do not report `npm-lodash`.
 - `Volta and mise evidence merge into one tool`: both sources yield one tool with both install sources and agreed version; conflicting versions retain existing merge behavior.
@@ -79,11 +84,11 @@ Expected: new Volta/mise assertions fail because no Volta/mise evidence is detec
 
 - [ ] **Step 3: Add Volta package-image scanning**
 
-Implement `voltaRoot(context: ScanContext): string` and `scanVolta(context: ScanContext, root: string, result: Result): Promise<void>` in `src/sources/managed.ts`. Use `VOLTA_HOME` when set; otherwise use `~/.volta` on Unix or `${LOCALAPPDATA || <home>/AppData/Local}/Volta` on Windows. For each curated npm name, read `<root>/tools/image/packages/<name>/package.json` through `context.fs`; classify with `classify('npm', name)`, record install source `volta`, and validate version using existing rules.
+Implement `voltaRoot(context: ScanContext): string` and `scanVolta(context: ScanContext, root: string, result: Result): Promise<void>` in `src/sources/managed.ts`. Use `VOLTA_HOME` when set; otherwise use `~/.volta` on Unix or `${LOCALAPPDATA || <home>/AppData/Local}/Volta` on Windows. For each curated npm name, read `<root>/tools/image/packages/<name>/lib/node_modules/<name>/package.json` on Unix; on Windows, try `node_modules` for npm and then `lib/node_modules` for Yarn globals. Read through `context.fs`; classify with `classify('npm', name)`, record install source `volta`, and validate version using existing rules.
 
 - [ ] **Step 4: Add mise standard npm-install scanning**
 
-Implement `miseInstallsRoot(context: ScanContext): string` and `scanMise(context, installsRoot, result): Promise<void>` in `src/sources/managed.ts`. Resolve root in this order: `MISE_INSTALLS_DIR`; otherwise `${MISE_DATA_DIR}/installs`; otherwise `$XDG_DATA_HOME/mise/installs` on Unix or `${LOCALAPPDATA ?? <home>/AppData/Local}/mise/installs` on Windows. Without `XDG_DATA_HOME`, use `~/.local/share/mise/installs` on Unix. For each curated npm name, list `npm-<name>` version directories and inspect at most `MAX_VERSIONS` (64). Read manifests only from `<version>/node_modules/<name>/package.json` or `<version>/lib/node_modules/<name>/package.json`, preserving `/` in scoped package names; prefer the first path if both exist. Classify via npm catalog and record install source `mise`. Do not inspect identity-layout directories.
+Implement `miseInstallsRoot(context: ScanContext): string` and `scanMise(context, installsRoot, result): Promise<void>` in `src/sources/managed.ts`. Resolve root in this order: `MISE_INSTALLS_DIR`; otherwise `${MISE_DATA_DIR}/installs`; otherwise `${XDG_DATA_HOME}/mise/installs` on Unix or Windows; otherwise `${LOCALAPPDATA ?? <home>/AppData/Local}/mise/installs` on Windows or `${<home>/.local/share}/mise/installs` on Unix. For each curated npm name, form backend directory `npm-` + name with leading `@` removed and `/` replaced by `-` (for example, `@openai/codex` becomes `npm-openai-codex`) and inspect at most `MAX_VERSIONS` (64) version directories. `ReadonlyFs.list()` sorts directory names lexicographically before limiting them. Read manifests only from `<version>/node_modules/<original-package-name>/package.json` or `<version>/lib/node_modules/<original-package-name>/package.json`; prefer the first path if both exist. Classify via npm catalog and record install source `mise`. Do not inspect identity-layout directories.
 
 - [ ] **Step 5: Update README and roadmap**
 

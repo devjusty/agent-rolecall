@@ -78,7 +78,9 @@ function voltaRoot(context: ScanContext): string {
 function miseInstallsRoot(context: ScanContext): string {
   if (context.env.MISE_INSTALLS_DIR) return context.env.MISE_INSTALLS_DIR;
   if (context.env.MISE_DATA_DIR) return join(context.env.MISE_DATA_DIR, 'installs');
-  if (context.platform === 'win32') return join(context.env.LOCALAPPDATA || join(context.home, 'AppData/Local'), 'mise/installs');
+  if (context.platform === 'win32') {
+    return join(context.env.XDG_DATA_HOME || context.env.LOCALAPPDATA || join(context.home, 'AppData/Local'), 'mise/installs');
+  }
   return join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'mise/installs');
 }
 
@@ -203,14 +205,22 @@ async function scanPnpm(context: ScanContext, root: string, result: Result): Pro
 
 async function scanVolta(context: ScanContext, root: string, result: Result): Promise<void> {
   for (const name of names('npm')) {
-    const path = join(root, 'tools/image/packages', name, 'package.json');
-    await scanPackage(context, 'npm', 'volta', name, path, result);
+    const packageRoot = join(root, 'tools/image/packages', name);
+    const modulesRoots = context.platform === 'win32' ? ['node_modules', 'lib/node_modules'] : ['lib/node_modules'];
+    for (const modulesRoot of modulesRoots) {
+      const path = join(packageRoot, modulesRoot, name, 'package.json');
+      if (await scanPackage(context, 'npm', 'volta', name, path, result)) break;
+    }
   }
+}
+
+function misePackageDirectory(name: string): string {
+  return `npm-${name.replace(/^@/, '').replaceAll('/', '-')}`;
 }
 
 async function scanMise(context: ScanContext, installsRoot: string, result: Result): Promise<void> {
   for (const name of names('npm')) {
-    const versionsDir = join(installsRoot, `npm-${name}`);
+    const versionsDir = join(installsRoot, misePackageDirectory(name));
     const listed = await context.fs.list(versionsDir);
     if (listed.error) {
       unreadable(result);

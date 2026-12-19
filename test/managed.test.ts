@@ -222,9 +222,11 @@ test('unreadable roots and files are reported as unreadable, not malformed', asy
   assert.ok(result.findings.every(f => f.code === 'package-source-unreadable' && f.severity === 'info'));
 });
 
-const voltaPackage = (root: string, name: string) => `${root}/tools/image/packages/${name}/package.json`;
+const voltaPackage = (root: string, name: string, platform: NodeJS.Platform = 'linux') =>
+  `${root}/tools/image/packages/${name}/${platform === 'win32' ? 'node_modules' : 'lib/node_modules'}/${name}/package.json`;
+const misePackageDirectory = (name: string) => `npm-${name.replace(/^@/, '').replaceAll('/', '-')}`;
 const misePackage = (root: string, name: string, version: string, layout = 'node_modules') =>
-  `${root}/npm-${name}/${version}/${layout}/${name}/package.json`;
+  `${root}/${misePackageDirectory(name)}/${version}/${layout}/${name}/package.json`;
 
 test('Volta package image is reported via volta', async () => {
   const result = await managedAdapter.scan(context({ [voltaPackage('/home/a/.volta', 'opencode-ai')]: '{"version":"1.2.3"}' }));
@@ -253,9 +255,40 @@ test('VOLTA_HOME override replaces the Unix default', async () => {
 });
 
 test('Volta Windows default uses LOCALAPPDATA', async () => {
-  const local = '/home/a/AppData/Local';
+  const local = '/Users/winuser/AppData/Local';
   const result = await managedAdapter.scan(
-    context({ [voltaPackage(`${local}/Volta`, 'opencode-ai')]: '{"version":"1.0.0"}' }, { LOCALAPPDATA: local }, 'win32'),
+    context({ [voltaPackage(`${local}/Volta`, 'opencode-ai', 'win32')]: '{"version":"1.0.0"}' }, { LOCALAPPDATA: local }, 'win32'),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.id),
+    ['opencode'],
+  );
+});
+
+test('Volta Windows Yarn layout is reported via volta', async () => {
+  const root = '/Users/winuser/AppData/Local/Volta';
+  const path = `${root}/tools/image/packages/opencode-ai/lib/node_modules/opencode-ai/package.json`;
+  const result = await managedAdapter.scan(
+    context({ [path]: '{"version":"1.0.0"}' }, { LOCALAPPDATA: '/Users/winuser/AppData/Local' }, 'win32'),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.id),
+    ['opencode'],
+  );
+  assert.deepEqual(result.tools[0].installSources, ['volta']);
+});
+
+test('VOLTA_HOME overrides LOCALAPPDATA on Windows', async () => {
+  const local = '/Users/winuser/AppData/Local';
+  const result = await managedAdapter.scan(
+    context(
+      {
+        [voltaPackage('/opt/volta', 'opencode-ai', 'win32')]: '{"version":"2.0.0"}',
+        [voltaPackage(`${local}/Volta`, '@openai/codex', 'win32')]: '{"version":"1.0.0"}',
+      },
+      { VOLTA_HOME: '/opt/volta', LOCALAPPDATA: local },
+      'win32',
+    ),
   );
   assert.deepEqual(
     result.tools.map(tool => tool.id),
@@ -274,6 +307,14 @@ test('mise npm package is reported via mise', async () => {
   assert.equal(result.tools.length, 1);
   assert.equal(result.tools[0].id, 'opencode');
   assert.equal(result.tools[0].version, '1.2.3');
+  assert.deepEqual(result.tools[0].installSources, ['mise']);
+});
+
+test('mise scoped package path uses kebab-cased backend name', async () => {
+  const path = '/home/a/.local/share/mise/installs/npm-openai-codex/1.0.0/node_modules/@openai/codex/package.json';
+  const result = await managedAdapter.scan(context({ [path]: '{"name":"@openai/codex","version":"1.0.0"}' }));
+  assert.equal(result.tools.length, 1);
+  assert.equal(result.tools[0].id, 'codex');
   assert.deepEqual(result.tools[0].installSources, ['mise']);
 });
 
@@ -324,9 +365,46 @@ test('MISE_DATA_DIR and XDG_DATA_HOME derive the mise install root', async () =>
 });
 
 test('mise Windows default uses LOCALAPPDATA', async () => {
-  const local = '/home/a/AppData/Local';
+  const local = '/Users/winuser/AppData/Local';
   const result = await managedAdapter.scan(
     context({ [misePackage(`${local}/mise/installs`, 'opencode-ai', '1.0.0')]: '{"version":"1.0.0"}' }, { LOCALAPPDATA: local }, 'win32'),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.id),
+    ['opencode'],
+  );
+});
+
+test('mise Windows default honors XDG_DATA_HOME before LOCALAPPDATA', async () => {
+  const xdg = '/Users/winuser/AppData/Roaming';
+  const local = '/Users/winuser/AppData/Local';
+  const result = await managedAdapter.scan(
+    context(
+      {
+        [misePackage(`${xdg}/mise/installs`, 'opencode-ai', '1.0.0')]: '{"version":"1.0.0"}',
+        [misePackage(`${local}/mise/installs`, '@openai/codex', '1.0.0')]: '{"version":"1.0.0"}',
+      },
+      { XDG_DATA_HOME: xdg, LOCALAPPDATA: local },
+      'win32',
+    ),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.id),
+    ['opencode'],
+  );
+});
+
+test('MISE_INSTALLS_DIR overrides LOCALAPPDATA on Windows', async () => {
+  const local = '/Users/winuser/AppData/Local';
+  const result = await managedAdapter.scan(
+    context(
+      {
+        [misePackage('/opt/mise-installs', 'opencode-ai', '2.0.0')]: '{"version":"2.0.0"}',
+        [misePackage(`${local}/mise/installs`, '@openai/codex', '1.0.0')]: '{"version":"1.0.0"}',
+      },
+      { MISE_INSTALLS_DIR: '/opt/mise-installs', LOCALAPPDATA: local },
+      'win32',
+    ),
   );
   assert.deepEqual(
     result.tools.map(tool => tool.id),
@@ -432,8 +510,8 @@ test('Volta and mise skip symlinked roots and package versions', async () => {
   try {
     const voltaTarget = join(temp, 'volta-target');
     const voltaLink = join(temp, 'volta-link');
-    const voltaManifest = join(voltaTarget, 'tools/image/packages/opencode-ai/package.json');
-    await mkdir(join(voltaTarget, 'tools/image/packages/opencode-ai'), { recursive: true });
+    const voltaManifest = join(voltaTarget, 'tools/image/packages/opencode-ai/lib/node_modules/opencode-ai/package.json');
+    await mkdir(join(voltaTarget, 'tools/image/packages/opencode-ai/lib/node_modules/opencode-ai'), { recursive: true });
     await writeFile(voltaManifest, '{"version":"1.0.0"}');
     await symlink(voltaTarget, voltaLink);
 

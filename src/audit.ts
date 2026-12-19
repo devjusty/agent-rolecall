@@ -6,8 +6,8 @@ export function audit(tools: Tool[], findings: Finding[]): Finding[] {
   for (const tool of tools) {
     for (const item of tool.evidence) {
       if (item.detector !== 'managed') continue;
-      if (/[\\/]lib[\\/]node_modules[\\/]/.test(item.path)) managedCovered.add('npm');
-      if (/[\\/]global[\\/]/.test(item.path)) managedCovered.add('pnpm');
+      if (tool.installSources.includes('npm') && /[\\/]lib[\\/]node_modules[\\/]/.test(item.path)) managedCovered.add('npm');
+      if (tool.installSources.includes('pnpm') && /[\\/]global[\\/]/.test(item.path)) managedCovered.add('pnpm');
     }
   }
   const output = findings.filter(finding => {
