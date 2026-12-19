@@ -136,7 +136,11 @@ test('synthetic home and project render all formats without Claude, OpenCode or 
     await writeFile(join(cwd, '.fx.json'), JSON.stringify({ token: 'fx-secret-456' }));
     const bin = resolve('bin/agent-inventory.mjs');
     for (const format of ['terminal', 'json', 'md', 'html']) {
-      const result = spawnSync(process.execPath, [bin, '--format', format], { cwd, env: { HOME: home, PATH: '' }, encoding: 'utf8' });
+      const result = spawnSync(process.execPath, [bin, '--format', format], {
+        cwd,
+        env: { HOME: home, USERPROFILE: home, PATH: '' },
+        encoding: 'utf8',
+      });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout.includes('seeded-secret-123'), false);
       assert.equal(result.stdout.includes('CANARY'), false);
