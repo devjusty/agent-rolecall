@@ -1,6 +1,7 @@
 import { basename, join } from 'node:path';
 import { type ParseError, parse as parseJsonc } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
+import { parse as parseYaml } from 'yaml';
 import { installationStatus } from '../fs.js';
 import type { Adapter, Basis, Evidence, ScanContext, Tool } from '../model.js';
 import { parseConfig } from './config-parsers.js';
@@ -26,9 +27,10 @@ function addEvidence(sink: Sink, id: string, path: string, scope: Evidence['scop
 }
 
 // Parses JSON(C) or TOML into a plain object; throws when malformed or not an object.
-function parseObject(path: string, text: string): Record<string, unknown> {
+export function parseConfigObject(path: string, text: string): Record<string, unknown> {
   let data: unknown;
   if (path.endsWith('.toml')) data = parseToml(text);
+  else if (path.endsWith('.yaml') || path.endsWith('.yml')) data = parseYaml(text);
   else {
     const errors: ParseError[] = [];
     data = parseJsonc(text, errors, { allowTrailingComma: true });
@@ -48,7 +50,7 @@ async function scanConfig(id: string, context: ScanContext, sink: Sink, location
   sink.components.push({ kind: 'config', name: basename(location.path), source });
   if (!text.value.trim()) return void finding('empty-config', 'info', 'Configuration is empty');
   try {
-    parseConfig(id, location.path, parseObject(location.path, text.value), source, sink);
+    parseConfig(id, location.path, parseConfigObject(location.path, text.value), source, sink, context.cwd);
   } catch {
     finding('malformed-config', 'warning', 'Configuration is malformed');
   }

@@ -38,6 +38,21 @@ function footprintBasis(tool: Tool): string {
 
 function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
   const plugins = [...new Set(tool.components.filter(c => c.kind === 'plugin').map(c => c.name))].sort();
+  const mcpGroups = new Map<string, { scope: string; profile?: string; names: Set<string> }>();
+  for (const component of tool.components) {
+    if (component.kind !== 'mcp') continue;
+    const key = `${component.source.scope}\0${component.profile ?? ''}`;
+    const group = mcpGroups.get(key) ?? { scope: component.source.scope, profile: component.profile, names: new Set<string>() };
+    group.names.add(component.name);
+    mcpGroups.set(key, group);
+  }
+  const mcpLines = [...mcpGroups.values()]
+    .sort(
+      (a, b) =>
+        ['user', 'project', 'system'].indexOf(a.scope) - ['user', 'project', 'system'].indexOf(b.scope) ||
+        (a.profile ?? '').localeCompare(b.profile ?? ''),
+    )
+    .flatMap(group => list('  ', `MCP ${group.scope}${group.profile ? ` (${group.profile})` : ''}`, [...group.names].sort(), width));
   const counts = !expanded
     ? []
     : (['skill', 'hook'] as const)
@@ -48,6 +63,7 @@ function entry(tool: Tool, expanded: boolean, home: string, width?: number): str
     `- ${tool.name} (${tool.status}${footprintBasis(tool)})${via(tool, home)}`,
     ...(counts.length ? [`  ${counts.join(', ')}`] : []),
     ...(plugins.length ? list('  ', 'Plugins', plugins, width) : []),
+    ...mcpLines,
   ];
 }
 

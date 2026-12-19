@@ -4,6 +4,8 @@ import { agentAdapter } from './shared.js';
 export const claudeAdapter = agentAdapter('claude-code', 'Claude Code', context => ({
   executable: 'claude',
   config: [
+    { path: join(context.home, '.claude.json'), scope: 'user' },
+    { path: join(context.cwd, '.mcp.json'), scope: 'project' },
     { path: join(context.home, '.claude', 'settings.json'), scope: 'user' },
     { path: join(context.cwd, '.claude', 'settings.json'), scope: 'project' },
     { path: join(context.cwd, '.claude', 'settings.local.json'), scope: 'project' },

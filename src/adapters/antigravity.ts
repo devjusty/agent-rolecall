@@ -11,6 +11,7 @@ export const antigravityAdapter = agentAdapter('antigravity', 'Antigravity', con
       { path: join(cliDir, 'settings.json'), scope: 'user' },
       { path: join(configDir, 'config.json'), scope: 'user' },
       { path: join(configDir, 'mcp_config.json'), scope: 'user' },
+      { path: join(context.cwd, '.agents', 'mcp_config.json'), scope: 'project' },
       { path: join(configDir, 'hooks.json'), scope: 'user' },
       { path: join(legacyDir, 'mcp_config.json'), scope: 'user' },
     ],

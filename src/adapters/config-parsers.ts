@@ -24,6 +24,16 @@ function addPlugin(sink: Sink, source: Evidence, name: string, status: 'present'
   sink.capabilities.add('plugins');
 }
 
+export function addMcpServers(sink: Sink, source: Evidence, servers: Json, profile?: string): void {
+  let found = false;
+  for (const name of Object.keys(servers)) {
+    if (!isObject(servers[name])) continue;
+    sink.components.push({ kind: 'mcp', name, source, ...(profile && { profile }) });
+    found = true;
+  }
+  if (found) sink.capabilities.add('mcp-servers');
+}
+
 // Hook event names under `hooks`, mapped through `normalize` (undefined drops an unknown event).
 function addHooks(object: Json, source: Evidence, sink: Sink, normalize: (key: string) => string | undefined = key => key): void {
   if (!isObject(object.hooks)) return;
@@ -111,8 +121,45 @@ const pluginParsers: Record<string, Parser> = {
 };
 
 // Adds the hooks and plugins an agent's parsed config declares (names only, never values or commands).
-export function parseConfig(id: string, path: string, object: Json, source: Evidence, sink: Sink): void {
+function serverMap(object: Json, key: string): Json | undefined {
+  return isObject(object[key]) ? object[key] : undefined;
+}
+
+function nestedServerMap(object: Json, parent: string, key: string): Json | undefined {
+  const nested = object[parent];
+  return isObject(nested) ? serverMap(nested, key) : undefined;
+}
+
+function currentProjectServers(object: Json, cwd: string): Json | undefined {
+  const projects = object.projects;
+  const project = isObject(projects) ? projects[cwd] : undefined;
+  return isObject(project) ? serverMap(project, 'mcpServers') : undefined;
+}
+
+function mcpServersFor(id: string, path: string, object: Json, cwd: string): Json | undefined {
+  if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json') return currentProjectServers(object, cwd);
+
+  const topLevelKey: Record<string, string> = { goose: 'extensions', codex: 'mcp_servers', grok: 'mcp_servers' };
+  const key = topLevelKey[id];
+  if (key) {
+    const servers = serverMap(object, key);
+    if (servers) return servers;
+  }
+  if (id === 'opencode') return nestedServerMap(object, 'mcp', 'servers');
+  if (id === 'amp') return serverMap(object, 'amp.mcpServers');
+  return serverMap(object, 'mcpServers');
+}
+
+export function parseConfig(id: string, path: string, object: Json, source: Evidence, sink: Sink, cwd: string): void {
   hookParsers[id]?.(object, source, sink, path);
   if (path.endsWith('plugin.json')) addPlugin(sink, source, pluginIdentifier(object.name), 'present');
   pluginParsers[id]?.(object, source, sink, path);
+  const servers = mcpServersFor(id, path, object, cwd);
+  if (servers) {
+    const mcpSource =
+      (id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json' && source.scope === 'user'
+        ? { ...source, scope: 'project' as const }
+        : source;
+    addMcpServers(sink, mcpSource, servers);
+  }
 }

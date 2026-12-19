@@ -9,6 +9,10 @@ export const grokAdapter = agentAdapter('grok', 'Grok Build', context => {
     config: [
       { path: join(user, 'config.toml'), scope: 'user' },
       { path: join(project, 'config.toml'), scope: 'project' },
+      { path: join(context.home, '.claude.json'), scope: 'user' },
+      { path: join(context.home, '.cursor', 'mcp.json'), scope: 'user' },
+      { path: join(context.cwd, '.cursor', 'mcp.json'), scope: 'project' },
+      { path: join(context.cwd, '.mcp.json'), scope: 'project' },
     ],
     skills: [
       { path: join(user, 'skills'), scope: 'user' },

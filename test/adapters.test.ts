@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
 import { archonAdapter as archon } from '../src/adapters/archon.js';
@@ -25,6 +25,7 @@ import { ollamaAdapter as ollama } from '../src/adapters/ollama.js';
 import { omoAdapter as omo } from '../src/adapters/omo.js';
 import { opencodeAdapter as opencode } from '../src/adapters/opencode.js';
 import { router9Adapter as router9 } from '../src/adapters/router9.js';
+import { vscodeAdapter } from '../src/adapters/vscode.js';
 import { windsurfAdapter as windsurf } from '../src/adapters/windsurf.js';
 import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
@@ -616,6 +617,286 @@ test('empty config emits info finding instead of malformed-config warning', asyn
     assert.ok(malformedFindings[0].path.endsWith('config.json'));
     const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
     assert.ok(antigravity?.components.some((component: { name: string }) => component.name === 'mcp_config.json'));
+  }));
+
+test('agent MCP adapters report documented server names by scope without config values', async () =>
+  fixture(async ctx => {
+    ctx.env.CODEX_HOME = join(ctx.home, 'codex-profile');
+    await mkdir(join(ctx.cwd, '.agents'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.cursor'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.gemini'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.kiro', 'settings'), { recursive: true });
+    await mkdir(join(ctx.home, '.claude'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.claude'), { recursive: true });
+    await mkdir(ctx.env.CODEX_HOME, { recursive: true });
+    await mkdir(join(ctx.cwd, '.codex'), { recursive: true });
+    await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.opencode'), { recursive: true });
+    await mkdir(join(ctx.home, '.config', 'goose'), { recursive: true });
+    await mkdir(join(ctx.home, '.cursor'), { recursive: true });
+    await mkdir(join(ctx.home, '.cline', 'data', 'settings'), { recursive: true });
+    await mkdir(join(ctx.home, '.gemini'), { recursive: true });
+    await mkdir(join(ctx.home, '.kiro', 'settings'), { recursive: true });
+    await mkdir(join(ctx.home, '.config', 'amp'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.amp'), { recursive: true });
+    await mkdir(join(ctx.home, '.codeium', 'windsurf'), { recursive: true });
+    await mkdir(join(ctx.home, '.gemini', 'config'), { recursive: true });
+    await mkdir(join(ctx.home, '.config', 'devin'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.devin'), { recursive: true });
+    await mkdir(join(ctx.home, '.grok'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.grok'), { recursive: true });
+
+    await writeFile(join(ctx.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { projectClaude: { command: 'secret-cmd' } } }));
+    await writeFile(join(ctx.home, '.claude.json'), JSON.stringify({ projects: { [ctx.cwd]: { mcpServers: { claudeUser: {} } } } }));
+    await writeFile(join(ctx.env.CODEX_HOME, 'config.toml'), '[mcp_servers.codexUser]\ncommand = "secret-cmd"');
+    await writeFile(join(ctx.cwd, '.codex', 'config.toml'), '[mcp_servers.codexProject]\nurl = "https://secret.invalid"');
+    await writeFile(
+      join(ctx.home, '.config', 'opencode', 'opencode.jsonc'),
+      '{ "mcp": { "servers": { "openCodeUser": { "command": "secret-cmd" } } } }',
+    );
+    await writeFile(
+      join(ctx.cwd, '.opencode', 'opencode.json'),
+      JSON.stringify({ mcp: { servers: { openCodeProject: { url: 'https://secret.invalid' } } } }),
+    );
+    await writeFile(
+      join(ctx.home, '.config', 'goose', 'config.yaml'),
+      'extensions:\n  gooseUser:\n    enabled: false\n    cmd: secret-cmd\n    envs:\n      TOKEN: secret-value\n',
+    );
+    await writeFile(join(ctx.home, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { cursorUser: {} } }));
+    await writeFile(join(ctx.cwd, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { cursorProject: {} } }));
+    await writeFile(
+      join(ctx.home, '.cline', 'data', 'settings', 'cline_mcp_settings.json'),
+      JSON.stringify({ mcpServers: { clineUser: { command: 'secret-cmd' } } }),
+    );
+    await writeFile(join(ctx.home, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { geminiUser: {} } }));
+    await writeFile(join(ctx.cwd, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { geminiProject: {} } }));
+    await writeFile(join(ctx.home, '.kiro', 'settings', 'mcp.json'), JSON.stringify({ mcpServers: { kiroUser: {} } }));
+    await writeFile(join(ctx.cwd, '.kiro', 'settings', 'mcp.json'), JSON.stringify({ mcpServers: { kiroProject: {} } }));
+    await writeFile(join(ctx.home, '.config', 'amp', 'settings.json'), JSON.stringify({ 'amp.mcpServers': { ampUser: {}, sameName: {} } }));
+    await writeFile(
+      join(ctx.cwd, '.amp', 'settings.json'),
+      JSON.stringify({ 'amp.mcpServers': { ampProject: { command: 'secret-cmd' }, sameName: {} } }),
+    );
+    await writeFile(
+      join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'),
+      JSON.stringify({ mcpServers: { windsurfUser: { serverUrl: 'https://secret.invalid' } } }),
+    );
+    await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({ mcpServers: { antigravityUser: {} } }));
+    await writeFile(join(ctx.cwd, '.agents', 'mcp_config.json'), JSON.stringify({ mcpServers: { antigravityProject: {} } }));
+    await writeFile(join(ctx.home, '.config', 'devin', 'mcp_config.json'), JSON.stringify({ mcpServers: { devinUser: {} } }));
+    await writeFile(join(ctx.cwd, '.devin', 'mcp_config.local.json'), JSON.stringify({ mcpServers: { devinProject: {} } }));
+    await writeFile(join(ctx.home, '.grok', 'config.toml'), '[mcp_servers.grokUser]\ncommand = "secret-cmd"');
+    await writeFile(join(ctx.cwd, '.grok', 'config.toml'), '[mcp_servers.grokProject]\nurl = "https://secret.invalid"');
+
+    const report = await scan(ctx, [
+      claude,
+      codex,
+      opencode,
+      goose,
+      cursor,
+      cline,
+      gemini,
+      kiro,
+      amp,
+      windsurf,
+      devin,
+      grok,
+      (await import('../src/adapters/antigravity.js')).antigravityAdapter,
+    ]);
+    const mcpComponents = report.tools.flatMap(tool => tool.components.filter(component => (component.kind as string) === 'mcp'));
+    assert.deepEqual(mcpComponents.map(component => [component.name, component.source.detector, component.source.scope]).sort(), [
+      ['ampProject', 'amp', 'project'],
+      ['ampUser', 'amp', 'user'],
+      ['antigravityProject', 'antigravity', 'project'],
+      ['antigravityUser', 'antigravity', 'user'],
+      ['claudeUser', 'claude-code', 'project'],
+      ['claudeUser', 'grok', 'project'],
+      ['clineUser', 'cline', 'user'],
+      ['codexProject', 'codex', 'project'],
+      ['codexUser', 'codex', 'user'],
+      ['cursorProject', 'cursor', 'project'],
+      ['cursorProject', 'grok', 'project'],
+      ['cursorUser', 'cursor', 'user'],
+      ['cursorUser', 'grok', 'user'],
+      ['devinProject', 'devin', 'project'],
+      ['devinUser', 'devin', 'user'],
+      ['geminiProject', 'gemini-cli', 'project'],
+      ['geminiUser', 'gemini-cli', 'user'],
+      ['gooseUser', 'goose', 'user'],
+      ['grokProject', 'grok', 'project'],
+      ['grokUser', 'grok', 'user'],
+      ['kiroProject', 'kiro', 'project'],
+      ['kiroUser', 'kiro', 'user'],
+      ['openCodeProject', 'opencode', 'project'],
+      ['openCodeUser', 'opencode', 'user'],
+      ['projectClaude', 'claude-code', 'project'],
+      ['projectClaude', 'grok', 'project'],
+      ['sameName', 'amp', 'project'],
+      ['sameName', 'amp', 'user'],
+      ['windsurfUser', 'windsurf', 'user'],
+    ]);
+    assert.ok(report.tools.every(tool => tool.capabilities.includes('mcp-servers')));
+    assert.equal(JSON.stringify(report).includes('secret-'), false);
+    assert.equal(JSON.stringify(report).includes('secret.invalid'), false);
+    assert.equal(JSON.stringify(report).includes('secret-value'), false);
+  }));
+
+test('malformed, oversized, symlinked and invalid MCP configs produce no leaked values or capability', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.codex'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.claude'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), '{ "mcp": { "servers": "not-an-object" } }');
+    await writeFile(join(ctx.cwd, '.codex', 'config.toml'), '[mcp_servers.bad\ncommand = "MALFORMED_CANARY"');
+    await writeFile(join(ctx.cwd, '.claude', 'settings.json'), JSON.stringify({ mcpServers: { invalid: false } }));
+    await writeFile(join(ctx.cwd, '.claude', 'settings.local.json'), 'x'.repeat(300_000));
+    const linkedConfig = join(ctx.home, 'linked-config.json');
+    await writeFile(linkedConfig, JSON.stringify({ mcpServers: { linked: {} } }));
+    await symlink(linkedConfig, join(ctx.cwd, '.mcp.json'));
+    const report = await scan(ctx, [claude, codex, opencode]);
+    assert.equal(
+      report.tools.some(tool => tool.capabilities.includes('mcp-servers')),
+      false,
+    );
+    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'codex'));
+    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'claude-code'));
+    assert.equal(JSON.stringify(report).includes('MALFORMED_CANARY'), false);
+    assert.equal(JSON.stringify(report).includes('linked'), false);
+  }));
+
+test('Goose reads its Windows APPDATA MCP config path', async () =>
+  fixture(async ctx => {
+    ctx.env.APPDATA = join(ctx.home, 'app-data');
+    const config = join(ctx.env.APPDATA, 'Block', 'goose', 'config', 'config.yaml');
+    await mkdir(dirname(config), { recursive: true });
+    await writeFile(config, 'extensions:\n  windowsGoose: {}\n');
+
+    const report = await scan(ctx, [goose]);
+    const component = report.tools.flatMap(tool => tool.components).find(item => item.kind === 'mcp');
+    assert.equal(component?.name, 'windowsGoose');
+    assert.equal(component?.source.scope, 'user');
+  }));
+
+test('VS Code reads stable and Insiders default, saved-profile and project MCP config', async () =>
+  fixture(async ctx => {
+    for (const platform of ['darwin', 'win32', 'linux'] as const) {
+      ctx.platform = platform;
+      ctx.env = { PATH: '' };
+      let base: string;
+      if (platform === 'darwin') {
+        base = join(ctx.home, 'Library', 'Application Support');
+      } else if (platform === 'win32') {
+        ctx.env.APPDATA = join(ctx.home, 'AppData', 'Roaming');
+        base = ctx.env.APPDATA;
+      } else {
+        ctx.env.XDG_CONFIG_HOME = join(ctx.home, '.config');
+        base = ctx.env.XDG_CONFIG_HOME;
+      }
+      const roots = ['Code', 'Code - Insiders'].map(name => join(base, name, 'User'));
+      for (const [index, root] of roots.entries()) {
+        await mkdir(join(root, 'profiles', 'profile-id'), { recursive: true });
+        await writeFile(join(root, 'mcp.json'), JSON.stringify({ servers: { [`default-${platform}-${index}`]: {} } }));
+        await writeFile(
+          join(root, 'profiles', 'profile-id', 'mcp.json'),
+          JSON.stringify({ servers: { [`profile-${platform}-${index}`]: {} } }),
+        );
+      }
+      await mkdir(join(ctx.cwd, '.vscode'), { recursive: true });
+      await writeFile(join(ctx.cwd, '.vscode', 'mcp.json'), JSON.stringify({ servers: { [`project-${platform}`]: {} } }));
+
+      const report = await scan(ctx, [vscodeAdapter]);
+      const components = report.tools.flatMap(tool => tool.components).filter(component => component.kind === 'mcp');
+      assert.deepEqual(
+        components
+          .filter(component => component.name.includes(platform))
+          .map(component => [component.name, component.source.scope, component.profile])
+          .sort(),
+        [
+          [`default-${platform}-0`, 'user', 'default'],
+          [`default-${platform}-1`, 'user', 'default'],
+          [`profile-${platform}-0`, 'user', 'profile-id'],
+          [`profile-${platform}-1`, 'user', 'profile-id'],
+          [`project-${platform}`, 'project', undefined],
+        ],
+      );
+      assert.equal(report.tools.find(tool => tool.id === 'vscode')?.status, 'footprint');
+    }
+  }));
+
+test('VS Code profile enumeration stays bounded and ignores unsupported roots', async () =>
+  fixture(async ctx => {
+    const root = join(ctx.home, 'Library', 'Application Support', 'Code', 'User');
+    const profiles = join(root, 'profiles');
+    await mkdir(join(profiles, 'zzz-overflow'), { recursive: true });
+    await writeFile(join(profiles, 'zzz-overflow', 'mcp.json'), JSON.stringify({ servers: { overflow: {} } }));
+    for (let index = 0; index < 256; index++) await mkdir(join(profiles, `profile-${index.toString().padStart(3, '0')}`));
+    const unsupported = join(ctx.home, 'Library', 'Application Support', 'Code - OSS', 'User');
+    await mkdir(unsupported, { recursive: true });
+    await writeFile(join(unsupported, 'mcp.json'), JSON.stringify({ servers: { unsupported: {} } }));
+
+    const report = await scan(ctx, [vscodeAdapter]);
+    const names = report.tools.flatMap(tool => tool.components).map(component => component.name);
+    assert.equal(names.includes('overflow'), false);
+    assert.equal(names.includes('unsupported'), false);
+  }));
+
+test('VS Code reports unreadable MCP config even without other evidence', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'darwin';
+    const root = join(ctx.home, 'Library', 'Application Support', 'Code', 'User');
+    const configPath = join(root, 'mcp.json');
+    const readText = ctx.fs.readText.bind(ctx.fs);
+    ctx.fs = {
+      ...ctx.fs,
+      async readText(path) {
+        if (path === configPath) return { error: 'unreadable' };
+        return readText(path);
+      },
+    };
+
+    const report = await scan(ctx, [vscodeAdapter]);
+
+    assert.ok(report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'unreadable-config'));
+  }));
+
+test('VS Code reports empty MCP config as informational', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'darwin';
+    const path = join(ctx.home, 'Library', 'Application Support', 'Code', 'User', 'mcp.json');
+    await mkdir(join(path, '..'), { recursive: true });
+    await writeFile(path, '');
+
+    const report = await scan(ctx, [vscodeAdapter]);
+
+    assert.ok(
+      report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'empty-config' && finding.severity === 'info'),
+    );
+    assert.equal(
+      report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'malformed-config'),
+      false,
+    );
+  }));
+
+test('Copilot MCP scans COPILOT_HOME and project config without claiming unrelated clients', async () =>
+  fixture(async ctx => {
+    ctx.env.COPILOT_HOME = join(ctx.home, 'copilot-home');
+    await mkdir(ctx.env.COPILOT_HOME, { recursive: true });
+    await writeFile(join(ctx.env.COPILOT_HOME, 'mcp-config.json'), JSON.stringify({ mcpServers: { copilotUser: {} } }));
+    await writeFile(join(ctx.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { copilotProject: {} } }));
+
+    const report = await scan(ctx, [copilot]);
+    const components = report.tools.flatMap(tool => tool.components).filter(component => component.kind === 'mcp');
+    assert.deepEqual(
+      components.map(component => [component.name, component.source.scope]),
+      [
+        ['copilotUser', 'user'],
+        ['copilotProject', 'project'],
+      ],
+    );
+    assert.equal(
+      report.tools.some(tool => tool.id === 'fx'),
+      false,
+    );
   }));
 
 test('fx ignores bare executable and shared files without fx-specific evidence', async () =>
