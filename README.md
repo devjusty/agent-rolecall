@@ -38,9 +38,9 @@ Findings: 1
 Summary: 2 agents, 1 developer tool, 1 finding
 ```
 
-Terminal output shortens your home directory to `~` (the `Scope:` line keeps the full paths), collapses several executable paths to the first one plus `(+N more)`, and, when stdout is a terminal, wraps long plugin and skill lists to the terminal width. Piped output and `--output` files are never wrapped. Wrapping and path shortening apply to the terminal format only.
+Terminal output shortens your home directory to `~` (the `Scope:` line keeps the full paths), collapses several executable paths to the first one plus `(+N more)`, and, when stdout is a terminal, wraps long plugin, MCP server, and skill lists to the terminal width. Piped output and `--output` files are never wrapped. Wrapping and path shortening apply to the terminal format only.
 
-Plugins found in configuration or plugin directories are listed under their tool (names only; local-path entries show as `[unverified plugin]`).
+Plugins found in configuration or plugin directories are listed under their tool (names only; local-path entries show as `[unverified plugin]`). Configured MCP server names are also listed under their owning tool; this reports declarations, not installed or running servers.
 
 `installed` means an executable on `PATH` or a recognized installed package was detected. Cline has no executable or package mapping, so it can only appear as `footprint`. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. A footprint entry says what it rests on, e.g. `footprint: config only` or `footprint: skills only` (JSON: `basis`, a list drawn from `executable`, `package`, `extension`, `config`, `instructions`, `skills`, `plugins`, `hooks`, `rules`, `data`; additive, `schemaVersion` stays 1). A product missing from the report is not proof that it is absent from the computer.
 
@@ -129,12 +129,36 @@ Beads is also detected as a project footprint from `.beads/` in the working dire
 
 GSD Core is also detected as a footprint from the `gsd-file-manifest.json` its installer writes into a runtime config directory (`~/.claude`, `~/.codex`, `~/.config/opencode`, `~/.opencode`, `~/.config/kilo`, `~/.kilo`, `~/.copilot`, or project `.claude`/`.codex`/`.opencode`). A project `.planning/` directory is not used as evidence. Custom config dirs (`CLAUDE_CONFIG_DIR` and similar) are not followed.
 
-The scan checks supported files and directories for configuration, skills, hooks, plugins, and rules. It reads bounded configuration data to identify _presence and capability_, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding, unless it is a container: directories holding skills one to three levels down (for example `~/.claude/skills/synced/<uuid>/<skill>/` or `~/.codex/skills/.system/<skill>/`) are searched and the skills inside are counted. A dot-prefixed directory is reported only when it holds its own `SKILL.md`. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
+The scan checks supported files and directories for configuration, skills, hooks, plugins, MCP declarations, and rules. It reads bounded configuration data to identify _presence and capability_, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding, unless it is a container: directories holding skills one to three levels down (for example `~/.claude/skills/synced/<uuid>/<skill>/` or `~/.codex/skills/.system/<skill>/`) are searched and the skills inside are counted. A dot-prefixed directory is reported only when it holds its own `SKILL.md`. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
+
+### Configured MCP servers
+
+MCP components report **configured server names only**. They do not show whether packages are installed, servers are running, or declarations work at runtime. The scanner never starts a server, runs its configured command, contacts a remote endpoint, or reports command arguments, URLs, headers, or environment values. Components retain the source scope; VS Code saved profiles also retain their profile label. JSON, Markdown, and HTML use the common component output; terminal output groups names by host, scope, and profile. `--skills` remains a skills-only view.
+
+Supported configuration includes:
+
+- **Claude Code:** `~/.claude.json` current-project entry and project `.mcp.json` (`mcpServers`).
+- **Codex:** `$CODEX_HOME/config.toml` or `~/.codex/config.toml`, plus project `.codex/config.toml` (`mcp_servers`).
+- **OpenCode:** user `~/.config/opencode/opencode.json` / `opencode.jsonc` and project-root or `.opencode/` `opencode.json` / `opencode.jsonc` (`mcp.servers`).
+- **Goose:** `~/.config/goose/config.yaml` or `%APPDATA%/Block/goose/config/config.yaml` (`extensions`).
+- **Cursor:** user `~/.cursor/mcp.json` and project `.cursor/mcp.json` (`mcpServers`).
+- **Cline:** `CLINE_MCP_SETTINGS_PATH`, `~/.cline/data/settings/cline_mcp_settings.json`, and project `.cline/settings.json` (`mcpServers`).
+- **Gemini CLI:** `~/.gemini/settings.json` and project `.gemini/settings.json` (`mcpServers`).
+- **Kiro:** `~/.kiro/settings/mcp.json` and project `.kiro/settings/mcp.json` (`mcpServers`).
+- **Amp:** user `~/.config/amp/settings.json` or `settings.jsonc` and project `.amp/settings.json` or `settings.jsonc` (`amp.mcpServers`).
+- **Windsurf:** user `~/.codeium/windsurf/mcp_config.json` (`mcpServers`).
+- **Devin:** user `~/.config/devin/mcp_config.json` or `%APPDATA%/devin/mcp_config.json`; project `.devin/mcp_config.json` and `.devin/mcp_config.local.json` (`mcpServers`).
+- **Grok Build:** `$GROK_HOME/config.toml` or `~/.grok/config.toml`, project `.grok/config.toml` (`mcp_servers`), plus documented Claude/Cursor-compatible files.
+- **Antigravity:** user `~/.gemini/config/mcp_config.json` (also the legacy `~/.gemini/antigravity/mcp_config.json`) and project `.agents/mcp_config.json` (`mcpServers`).
+- **GitHub Copilot CLI:** `$COPILOT_HOME/mcp-config.json` or `~/.copilot/mcp-config.json`, plus project `.mcp.json` (`mcpServers`).
+- **VS Code:** stable and Insiders `User/mcp.json`, saved profiles' `mcp.json`, and current-project `.vscode/mcp.json` (`servers`).
+
+JSONC, TOML, and Goose YAML are parsed only at these client-specific locations. VS Code profile discovery is bounded. Other clients, custom roots, formats, and server registries are not covered. These documented paths were not verified against every client version or a real installation.
 
 ## Reading a report
 
 - **Evidence** (shown in JSON output only, except terminal output falls back to executable path(s) after `via` when `installSources` is empty; Markdown and HTML omit it) records where a signal came from, its detector, scope (`user`, `project`, or `system`), kind, and confidence (`confirmed` or `inferred`). Package evidence and executable evidence can combine with an agent's configuration footprint.
-- **Components** are named skills, hooks, plugins, or configuration artifacts. A component marked `unverified` is a reference or declaration, not proof it will run.
+- **Components** are named skills, hooks, plugins, configured MCP servers, or configuration artifacts. An MCP component is only a declaration name; a component marked `unverified` is not proof it will run.
 - **Findings** carry `info`, `warning`, or `error` severity. Examples include malformed or unreadable configuration, missing skill references, unavailable package sources, and detector failures. Inspect the message and path rather than treating a count alone as a verdict.
 - **Comparison** summarizes each detected tool's presence, capabilities, and counts of its findings by severity; it does not compare raw configuration values.
 - **JSON** has `schemaVersion: 1` and top-level `generatedAt`, `scope`, `tools`, `findings`, and `comparison` fields. Use the schema version when consuming it programmatically.

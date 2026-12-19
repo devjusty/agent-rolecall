@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type CliIo, run } from '../src/cli.js';
 import type { ScanContext } from '../src/model.js';
+import { renderTerminal } from '../src/render/terminal.js';
 import { makeTempDir } from './helpers.js';
 
 function io(): { io: CliIo; output: string[]; errors: string[]; files: { path: string; text: string }[] } {
@@ -151,6 +152,53 @@ test('synthetic home and project render all formats without Claude, OpenCode or 
         assert.equal(result.stdout.includes('<script src='), false);
       }
     }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('MCP components render across formats and terminal scopes, profiles, sorting and wrapping', async () => {
+  const root = await makeTempDir('inventory-mcp-output-');
+  try {
+    const home = join(root, 'home'),
+      cwd = join(root, 'project'),
+      vscode = join(home, 'Library', 'Application Support', 'Code', 'User');
+    await mkdir(join(vscode, 'profiles', 'profile-id'), { recursive: true });
+    await mkdir(join(cwd, '.vscode'), { recursive: true });
+    await writeFile(join(vscode, 'mcp.json'), JSON.stringify({ servers: { 'zeta-mcp': {}, 'alpha-mcp': {} } }));
+    await writeFile(join(vscode, 'profiles', 'profile-id', 'mcp.json'), JSON.stringify({ servers: { 'profile-mcp': {} } }));
+    await writeFile(join(cwd, '.vscode', 'mcp.json'), JSON.stringify({ servers: { 'project-mcp': {} } }));
+
+    const bin = resolve('bin/agent-inventory.mjs');
+    for (const format of ['terminal', 'json', 'md', 'html']) {
+      const result = spawnSync(process.execPath, [bin, '--format', format], {
+        cwd,
+        env: { HOME: home, PATH: '' },
+        encoding: 'utf8',
+      });
+      assert.equal(result.status, 0, result.stderr);
+      for (const name of ['alpha-mcp', 'zeta-mcp', 'profile-mcp', 'project-mcp']) {
+        assert.ok(result.stdout.includes(name), `${name} missing from ${format}`);
+      }
+      if (format === 'terminal') {
+        assert.match(result.stdout, /MCP user \(default\): alpha-mcp, zeta-mcp/);
+        assert.match(result.stdout, /MCP user \(profile-id\): profile-mcp/);
+        assert.match(result.stdout, /MCP project: project-mcp/);
+        const json = spawnSync(process.execPath, [bin, '--format', 'json'], {
+          cwd,
+          env: { HOME: home, PATH: '' },
+          encoding: 'utf8',
+        });
+        const report = JSON.parse(json.stdout);
+        const wrapped = renderTerminal(report, false, false, 38);
+        assert.match(wrapped, /MCP user \(default\): alpha-mcp,\n {22}zeta-mcp/);
+      }
+    }
+
+    const skills = spawnSync(process.execPath, [bin, '--skills'], { cwd, env: { HOME: home, PATH: '' }, encoding: 'utf8' });
+    assert.equal(skills.status, 0, skills.stderr);
+    assert.match(skills.stdout, /\nSkills\n/);
+    assert.doesNotMatch(skills.stdout, /alpha-mcp|zeta-mcp|profile-mcp|project-mcp/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

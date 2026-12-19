@@ -24,7 +24,7 @@ function addPlugin(sink: Sink, source: Evidence, name: string, status: 'present'
   sink.capabilities.add('plugins');
 }
 
-function addMcpServers(sink: Sink, source: Evidence, servers: Json, profile?: string): void {
+export function addMcpServers(sink: Sink, source: Evidence, servers: Json, profile?: string): void {
   let found = false;
   for (const name of Object.keys(servers)) {
     if (!isObject(servers[name])) continue;
@@ -137,8 +137,7 @@ function currentProjectServers(object: Json, cwd: string): Json | undefined {
 }
 
 function mcpServersFor(id: string, path: string, object: Json, cwd: string): Json | undefined {
-  if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json')
-    return currentProjectServers(object, cwd);
+  if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json') return currentProjectServers(object, cwd);
 
   const topLevelKey: Record<string, string> = { goose: 'extensions', codex: 'mcp_servers', grok: 'mcp_servers' };
   const key = topLevelKey[id];
@@ -157,9 +156,10 @@ export function parseConfig(id: string, path: string, object: Json, source: Evid
   pluginParsers[id]?.(object, source, sink, path);
   const servers = mcpServersFor(id, path, object, cwd);
   if (servers) {
-    const mcpSource = (id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json' && source.scope === 'user'
-      ? { ...source, scope: 'project' as const }
-      : source;
+    const mcpSource =
+      (id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json' && source.scope === 'user'
+        ? { ...source, scope: 'project' as const }
+        : source;
     addMcpServers(sink, mcpSource, servers);
   }
 }

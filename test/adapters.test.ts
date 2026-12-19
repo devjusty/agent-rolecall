@@ -25,8 +25,8 @@ import { ollamaAdapter as ollama } from '../src/adapters/ollama.js';
 import { omoAdapter as omo } from '../src/adapters/omo.js';
 import { opencodeAdapter as opencode } from '../src/adapters/opencode.js';
 import { router9Adapter as router9 } from '../src/adapters/router9.js';
-import { windsurfAdapter as windsurf } from '../src/adapters/windsurf.js';
 import { vscodeAdapter } from '../src/adapters/vscode.js';
+import { windsurfAdapter as windsurf } from '../src/adapters/windsurf.js';
 import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
 import type { Report, ScanContext, Tool } from '../src/model.js';
@@ -684,59 +684,62 @@ test('agent MCP adapters report documented server names by scope without config 
       join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'),
       JSON.stringify({ mcpServers: { windsurfUser: { serverUrl: 'https://secret.invalid' } } }),
     );
-    await writeFile(
-      join(ctx.home, '.gemini', 'config', 'mcp_config.json'),
-      JSON.stringify({ mcpServers: { antigravityUser: {} } }),
-    );
+    await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({ mcpServers: { antigravityUser: {} } }));
     await writeFile(join(ctx.cwd, '.agents', 'mcp_config.json'), JSON.stringify({ mcpServers: { antigravityProject: {} } }));
     await writeFile(join(ctx.home, '.config', 'devin', 'mcp_config.json'), JSON.stringify({ mcpServers: { devinUser: {} } }));
     await writeFile(join(ctx.cwd, '.devin', 'mcp_config.local.json'), JSON.stringify({ mcpServers: { devinProject: {} } }));
     await writeFile(join(ctx.home, '.grok', 'config.toml'), '[mcp_servers.grokUser]\ncommand = "secret-cmd"');
     await writeFile(join(ctx.cwd, '.grok', 'config.toml'), '[mcp_servers.grokProject]\nurl = "https://secret.invalid"');
 
-    const report = await scan(ctx, [claude, codex, opencode, goose, cursor, cline, gemini, kiro, amp, windsurf, devin, grok, (await import('../src/adapters/antigravity.js')).antigravityAdapter]);
-    const mcpComponents = report.tools.flatMap(tool =>
-      tool.components.filter(component => (component.kind as string) === 'mcp'),
-    );
-    assert.deepEqual(
-      mcpComponents.map(component => [component.name, component.source.detector, component.source.scope]).sort(),
-      [
-        ['ampProject', 'amp', 'project'],
-        ['ampUser', 'amp', 'user'],
-        ['antigravityProject', 'antigravity', 'project'],
-        ['antigravityUser', 'antigravity', 'user'],
-        ['claudeUser', 'claude-code', 'project'],
-        ['claudeUser', 'grok', 'project'],
-        ['clineUser', 'cline', 'user'],
-        ['codexProject', 'codex', 'project'],
-        ['codexUser', 'codex', 'user'],
-        ['cursorProject', 'cursor', 'project'],
-        ['cursorProject', 'grok', 'project'],
-        ['cursorUser', 'cursor', 'user'],
-        ['cursorUser', 'grok', 'user'],
-        ['devinProject', 'devin', 'project'],
-        ['devinUser', 'devin', 'user'],
-        ['geminiProject', 'gemini-cli', 'project'],
-        ['geminiUser', 'gemini-cli', 'user'],
-        ['gooseUser', 'goose', 'user'],
-        ['grokProject', 'grok', 'project'],
-        ['grokUser', 'grok', 'user'],
-        ['kiroProject', 'kiro', 'project'],
-        ['kiroUser', 'kiro', 'user'],
-        ['openCodeProject', 'opencode', 'project'],
-        ['openCodeUser', 'opencode', 'user'],
-        ['projectClaude', 'claude-code', 'project'],
-        ['projectClaude', 'grok', 'project'],
-        ['sameName', 'amp', 'project'],
-        ['sameName', 'amp', 'user'],
-        ['windsurfUser', 'windsurf', 'user'],
-      ],
-    );
+    const report = await scan(ctx, [
+      claude,
+      codex,
+      opencode,
+      goose,
+      cursor,
+      cline,
+      gemini,
+      kiro,
+      amp,
+      windsurf,
+      devin,
+      grok,
+      (await import('../src/adapters/antigravity.js')).antigravityAdapter,
+    ]);
+    const mcpComponents = report.tools.flatMap(tool => tool.components.filter(component => (component.kind as string) === 'mcp'));
+    assert.deepEqual(mcpComponents.map(component => [component.name, component.source.detector, component.source.scope]).sort(), [
+      ['ampProject', 'amp', 'project'],
+      ['ampUser', 'amp', 'user'],
+      ['antigravityProject', 'antigravity', 'project'],
+      ['antigravityUser', 'antigravity', 'user'],
+      ['claudeUser', 'claude-code', 'project'],
+      ['claudeUser', 'grok', 'project'],
+      ['clineUser', 'cline', 'user'],
+      ['codexProject', 'codex', 'project'],
+      ['codexUser', 'codex', 'user'],
+      ['cursorProject', 'cursor', 'project'],
+      ['cursorProject', 'grok', 'project'],
+      ['cursorUser', 'cursor', 'user'],
+      ['cursorUser', 'grok', 'user'],
+      ['devinProject', 'devin', 'project'],
+      ['devinUser', 'devin', 'user'],
+      ['geminiProject', 'gemini-cli', 'project'],
+      ['geminiUser', 'gemini-cli', 'user'],
+      ['gooseUser', 'goose', 'user'],
+      ['grokProject', 'grok', 'project'],
+      ['grokUser', 'grok', 'user'],
+      ['kiroProject', 'kiro', 'project'],
+      ['kiroUser', 'kiro', 'user'],
+      ['openCodeProject', 'opencode', 'project'],
+      ['openCodeUser', 'opencode', 'user'],
+      ['projectClaude', 'claude-code', 'project'],
+      ['projectClaude', 'grok', 'project'],
+      ['sameName', 'amp', 'project'],
+      ['sameName', 'amp', 'user'],
+      ['windsurfUser', 'windsurf', 'user'],
+    ]);
     assert.ok(report.tools.every(tool => tool.capabilities.includes('mcp-servers')));
-    assert.equal(
-      JSON.stringify(report).includes('secret-'),
-      false,
-    );
+    assert.equal(JSON.stringify(report).includes('secret-'), false);
     assert.equal(JSON.stringify(report).includes('secret.invalid'), false);
     assert.equal(JSON.stringify(report).includes('secret-value'), false);
   }));
@@ -754,7 +757,10 @@ test('malformed, oversized, symlinked and invalid MCP configs produce no leaked 
     await writeFile(linkedConfig, JSON.stringify({ mcpServers: { linked: {} } }));
     await symlink(linkedConfig, join(ctx.cwd, '.mcp.json'));
     const report = await scan(ctx, [claude, codex, opencode]);
-    assert.equal(report.tools.some(tool => tool.capabilities.includes('mcp-servers')), false);
+    assert.equal(
+      report.tools.some(tool => tool.capabilities.includes('mcp-servers')),
+      false,
+    );
     assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'codex'));
     assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'claude-code'));
     assert.equal(JSON.stringify(report).includes('MALFORMED_CANARY'), false);
@@ -779,12 +785,16 @@ test('VS Code reads stable and Insiders default, saved-profile and project MCP c
     for (const platform of ['darwin', 'win32', 'linux'] as const) {
       ctx.platform = platform;
       ctx.env = { PATH: '' };
-      const base =
-        platform === 'darwin'
-          ? join(ctx.home, 'Library', 'Application Support')
-          : platform === 'win32'
-            ? ((ctx.env.APPDATA = join(ctx.home, 'AppData', 'Roaming')), ctx.env.APPDATA)
-            : ((ctx.env.XDG_CONFIG_HOME = join(ctx.home, '.config')), ctx.env.XDG_CONFIG_HOME);
+      let base: string;
+      if (platform === 'darwin') {
+        base = join(ctx.home, 'Library', 'Application Support');
+      } else if (platform === 'win32') {
+        ctx.env.APPDATA = join(ctx.home, 'AppData', 'Roaming');
+        base = ctx.env.APPDATA;
+      } else {
+        ctx.env.XDG_CONFIG_HOME = join(ctx.home, '.config');
+        base = ctx.env.XDG_CONFIG_HOME;
+      }
       const roots = ['Code', 'Code - Insiders'].map(name => join(base, name, 'User'));
       for (const [index, root] of roots.entries()) {
         await mkdir(join(root, 'profiles', 'profile-id'), { recursive: true });
@@ -849,7 +859,10 @@ test('Copilot MCP scans COPILOT_HOME and project config without claiming unrelat
         ['copilotProject', 'project'],
       ],
     );
-    assert.equal(report.tools.some(tool => tool.id === 'fx'), false);
+    assert.equal(
+      report.tools.some(tool => tool.id === 'fx'),
+      false,
+    );
   }));
 
 test('fx ignores bare executable and shared files without fx-specific evidence', async () =>

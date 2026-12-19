@@ -1,7 +1,7 @@
 import { basename, join } from 'node:path';
-import { addMcpServers } from './config-parsers.js';
-import type { Adapter, Evidence, ScanContext, Tool } from '../model.js';
 import { installationStatus } from '../fs.js';
+import type { Adapter, Evidence, ScanContext, Tool } from '../model.js';
+import { addMcpServers } from './config-parsers.js';
 import { parseConfigObject } from './shared.js';
 import type { Sink } from './sink.js';
 
@@ -56,7 +56,13 @@ export const vscodeAdapter: Adapter = {
             addMcpServers(sink, source, servers as Record<string, unknown>, profile);
           }
         } catch {
-          sink.findings.push({ code: 'malformed-config', severity: 'warning', message: 'Configuration is malformed', path, toolId: host.id });
+          sink.findings.push({
+            code: 'malformed-config',
+            severity: 'warning',
+            message: 'Configuration is malformed',
+            path,
+            toolId: host.id,
+          });
         }
       };
 
