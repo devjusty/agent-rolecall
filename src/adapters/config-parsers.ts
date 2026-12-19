@@ -146,7 +146,7 @@ function mcpServersFor(id: string, path: string, object: Json, cwd: string): Jso
     if (servers) return servers;
   }
   if (id === 'opencode') return nestedServerMap(object, 'mcp', 'servers');
-  if (id === 'amp') return nestedServerMap(object, 'amp', 'mcpServers');
+  if (id === 'amp') return serverMap(object, 'amp.mcpServers');
   return serverMap(object, 'mcpServers');
 }
 

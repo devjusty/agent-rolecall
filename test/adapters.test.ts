@@ -672,13 +672,10 @@ test('agent MCP adapters report documented server names by scope without config 
     await writeFile(join(ctx.cwd, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { geminiProject: {} } }));
     await writeFile(join(ctx.home, '.kiro', 'settings', 'mcp.json'), JSON.stringify({ mcpServers: { kiroUser: {} } }));
     await writeFile(join(ctx.cwd, '.kiro', 'settings', 'mcp.json'), JSON.stringify({ mcpServers: { kiroProject: {} } }));
-    await writeFile(
-      join(ctx.home, '.config', 'amp', 'settings.json'),
-      JSON.stringify({ amp: { mcpServers: { ampUser: {}, sameName: {} } } }),
-    );
+    await writeFile(join(ctx.home, '.config', 'amp', 'settings.json'), JSON.stringify({ 'amp.mcpServers': { ampUser: {}, sameName: {} } }));
     await writeFile(
       join(ctx.cwd, '.amp', 'settings.json'),
-      JSON.stringify({ amp: { mcpServers: { ampProject: { command: 'secret-cmd' }, sameName: {} } } }),
+      JSON.stringify({ 'amp.mcpServers': { ampProject: { command: 'secret-cmd' }, sameName: {} } }),
     );
     await writeFile(
       join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'),

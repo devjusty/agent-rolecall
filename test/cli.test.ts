@@ -160,9 +160,20 @@ test('synthetic home and project render all formats without Claude, OpenCode or 
 test('MCP components render across formats and terminal scopes, profiles, sorting and wrapping', async () => {
   const root = await makeTempDir('inventory-mcp-output-');
   try {
-    const home = join(root, 'home'),
-      cwd = join(root, 'project'),
-      vscode = join(home, 'Library', 'Application Support', 'Code', 'User');
+    const home = join(root, 'home');
+    const cwd = join(root, 'project');
+    let vscodeBase: string;
+    const platformEnv: NodeJS.ProcessEnv = {};
+    if (process.platform === 'darwin') vscodeBase = join(home, 'Library', 'Application Support');
+    else if (process.platform === 'win32') {
+      vscodeBase = join(home, 'AppData', 'Roaming');
+      platformEnv.APPDATA = vscodeBase;
+    } else if (process.platform === 'linux') {
+      vscodeBase = join(home, '.config');
+      platformEnv.XDG_CONFIG_HOME = vscodeBase;
+    } else throw new Error(`unsupported test platform: ${process.platform}`);
+    const vscode = join(vscodeBase, 'Code', 'User');
+    const env = { ...platformEnv, HOME: home, USERPROFILE: home, PATH: '' };
     await mkdir(join(vscode, 'profiles', 'profile-id'), { recursive: true });
     await mkdir(join(cwd, '.vscode'), { recursive: true });
     await writeFile(join(vscode, 'mcp.json'), JSON.stringify({ servers: { 'zeta-mcp': {}, 'alpha-mcp': {} } }));
@@ -173,7 +184,7 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
     for (const format of ['terminal', 'json', 'md', 'html']) {
       const result = spawnSync(process.execPath, [bin, '--format', format], {
         cwd,
-        env: { HOME: home, PATH: '' },
+        env,
         encoding: 'utf8',
       });
       assert.equal(result.status, 0, result.stderr);
@@ -186,7 +197,7 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
         assert.match(result.stdout, /MCP project: project-mcp/);
         const json = spawnSync(process.execPath, [bin, '--format', 'json'], {
           cwd,
-          env: { HOME: home, PATH: '' },
+          env,
           encoding: 'utf8',
         });
         const report = JSON.parse(json.stdout);
@@ -195,7 +206,7 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
       }
     }
 
-    const skills = spawnSync(process.execPath, [bin, '--skills'], { cwd, env: { HOME: home, PATH: '' }, encoding: 'utf8' });
+    const skills = spawnSync(process.execPath, [bin, '--skills'], { cwd, env, encoding: 'utf8' });
     assert.equal(skills.status, 0, skills.stderr);
     assert.match(skills.stdout, /\nSkills\n/);
     assert.doesNotMatch(skills.stdout, /alpha-mcp|zeta-mcp|profile-mcp|project-mcp/);
