@@ -49,6 +49,16 @@ export const vscodeAdapter: Adapter = {
         const source: Evidence = { path, scope, kind: 'config', role: 'config', detector: host.id, confidence: 'confirmed' };
         sink.evidence.push(source);
         sink.components.push({ kind: 'config', name: basename(path), source });
+        if (!result.value.trim()) {
+          sink.findings.push({
+            code: 'empty-config',
+            severity: 'info',
+            message: 'Configuration is empty',
+            path,
+            toolId: host.id,
+          });
+          return;
+        }
         try {
           const object = parseConfigObject(path, result.value);
           const servers = object.servers;

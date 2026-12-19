@@ -862,6 +862,24 @@ test('VS Code reports unreadable MCP config even without other evidence', async 
     assert.ok(report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'unreadable-config'));
   }));
 
+test('VS Code reports empty MCP config as informational', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'darwin';
+    const path = join(ctx.home, 'Library', 'Application Support', 'Code', 'User', 'mcp.json');
+    await mkdir(join(path, '..'), { recursive: true });
+    await writeFile(path, '');
+
+    const report = await scan(ctx, [vscodeAdapter]);
+
+    assert.ok(
+      report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'empty-config' && finding.severity === 'info'),
+    );
+    assert.equal(
+      report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'malformed-config'),
+      false,
+    );
+  }));
+
 test('Copilot MCP scans COPILOT_HOME and project config without claiming unrelated clients', async () =>
   fixture(async ctx => {
     ctx.env.COPILOT_HOME = join(ctx.home, 'copilot-home');
