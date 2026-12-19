@@ -71,89 +71,11 @@ The HTML report is self-contained and can be opened locally. Markdown and HTML i
 
 ## What it recognizes
 
-Agent adapters inspect known user and project configuration locations and, where applicable, an executable on `PATH`. Package-source detection recognizes **only** the identifiers in this curated catalog:
+Coding agents: Claude Code, OpenCode, Codex, Cursor, Windsurf, Devin, Grok Build, Cline, fx, Crush, Gemini CLI, Antigravity, GitHub Copilot CLI, Goose, Amp, and Kiro. See [Coding agents](docs/agents.md) for detection sources, caveats, and configured MCP coverage.
 
-| Coding agent       | Executable checked | Recognized installed package metadata                                                      |
-| ------------------ | ------------------ | ------------------------------------------------------------------------------------------ |
-| Claude Code        | `claude`           | npm/pnpm `@anthropic-ai/claude-code`                                                       |
-| OpenCode           | `opencode`         | npm/pnpm `opencode-ai`; Homebrew formula `opencode`                                        |
-| Codex              | `codex`            | npm/pnpm `@openai/codex`; Homebrew cask `codex`                                            |
-| Cursor             | `cursor`           | Homebrew cask `cursor`; dpkg/rpm `cursor`                                                  |
-| Windsurf           | `windsurf`         | Homebrew cask `windsurf`; dpkg/rpm `windsurf`                                              |
-| Devin              | `devin`            | —                                                                                          |
-| Grok Build         | `grok`             | —                                                                                          |
-| Cline              | —                  | —                                                                                          |
-| fx                 | `fx`               | Homebrew formula `fx-agent`                                                                |
-| Crush              | `crush`            | npm/pnpm `@charmland/crush`; Homebrew formula `crush`                                      |
-| Gemini CLI         | `gemini`           | npm/pnpm `@google/gemini-cli`; Homebrew formula `gemini-cli`                               |
-| Antigravity        | `agy`              | Homebrew casks `antigravity`, `antigravity-cli`, `antigravity-ide`; dpkg/rpm `antigravity` |
-| GitHub Copilot CLI | — (see note)       | npm/pnpm `@github/copilot`; Homebrew cask `copilot-cli`                                    |
-| Goose              | — (see note)       | Homebrew formula `block-goose-cli`                                                         |
-| Amp                | `amp`              | npm/pnpm `@sourcegraph/amp`, `@ampcode/cli`                                                |
-| Kiro               | `kiro-cli`         | —                                                                                          |
-
-| Developer tool                                                                                    | Executable checked                  | Recognized installed package metadata                      |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |
-| 9Router ([decolua/9router](https://github.com/decolua/9router))                                   | `9router`                           | npm/pnpm `9router`                                         |
-| Agent Browser ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser))         | `agent-browser`                     | npm/pnpm `agent-browser`; Homebrew formula `agent-browser` |
-| Archon ([coleam00/Archon](https://github.com/coleam00/Archon))                                    | `archon`                            | Homebrew formula `archon` (tap `coleam00/archon`)          |
-| Beads ([gastownhall/beads](https://github.com/gastownhall/beads))                                 | `bd`                                | npm/pnpm `@beads/bd`; Homebrew formula `beads`             |
-| ECC ([affaan-m/ECC](https://github.com/affaan-m/ECC))                                             | `ecc-install`, `ecc-universal`      | npm/pnpm `ecc-universal`                                   |
-| GSD Core ([open-gsd/gsd-core](https://github.com/open-gsd/gsd-core))                              | `gsd-core`, `gsd-tools`             | npm/pnpm `@opengsd/gsd-core`                               |
-| Headroom ([headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom))                | `headroom`                          | —                                                          |
-| Headroom Desktop ([gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop))      | `headroom-desktop`                  | Homebrew cask `headroom`; dpkg `headroom`                  |
-| Herdr ([herdrdev/herdr](https://github.com/herdrdev/herdr))                                       | `herdr`                             | Homebrew formula `herdr`                                   |
-| LM Studio                                                                                         | `lms`                               | Homebrew cask `lm-studio`                                  |
-| Oh My OpenAgent ([code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)) | `oh-my-openagent`, `oh-my-opencode` | npm/pnpm `oh-my-openagent`, `oh-my-opencode`               |
-| Ollama                                                                                            | `ollama`                            | Homebrew formula `ollama`; Homebrew cask `ollama-app`      |
-
-An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI, and the `fx` Homebrew/npm packages (the `antonmedv/fx` JSON viewer) are excluded. A bare `fx` executable on `PATH` or shared-convention files (`AGENTS.md`, `.mcp.json`, `~/.agents/skills`, `.agents/skills`) only corroborate `fx` when fx-specific configuration (`~/.fx/` or `$FX_HOME`, `.fx.json`, or `.fx/skills`) or the `fx-agent` Homebrew formula is present; otherwise a bare `fx` executable emits an `info` finding (`ambiguous-executable`) without claiming the coding agent. Configuration-only detection still applies where an agent adapter has known paths. Shared skill roots (`~/.agents/skills`, `~/.config/agents/skills`, and a project `.agents/skills`) appear separately as one **inferred** "Unattributed agent resources" entry, because several agents read them; it is not an identified agent installation. Skills there are scanned like any skills directory (containers and symlinks included), and a skill linked into an agent's own directory is counted once in the `--skills` unique total. Antigravity checks `~/.gemini/antigravity-cli/`, `~/.gemini/config/`, and `~/.gemini/antigravity/` (rather than claiming shared `.agents/` project directories) to avoid attributing shared workspace files solely to Antigravity.
-
-GitHub Copilot CLI and Goose have no executable check because the bare names collide with unrelated tools (the AWS Copilot CLI `copilot`; the pressly `goose` database-migration tool, whose Homebrew formula is also `goose`). They are found by package metadata or configuration (`~/.copilot/`; `~/.config/goose/config.yaml` and `recipes/`, project `.goose/`). Goose's YAML config is checked for existence only. Amp checks `~/.config/amp/` and project `.amp/` and does not claim the shared `.agents/skills`, `~/.config/agents/skills` or `.claude/skills` roots. Kiro checks `~/.kiro/` and project `.kiro/` (settings, skills, hooks, steering) and the `kiro-cli` executable; the `kiro` IDE launcher is not probed.
-
-Ollama and LM Studio (local model runtimes, reported as developer tools) are also detected as footprints: `~/.ollama/` (or an absolute `$OLLAMA_MODELS`, or the Linux service directory `/usr/share/ollama/.ollama`) and `~/.lmstudio/` (or the older `~/.cache/lm-studio/`). Model files are never read. LM Studio's `lms` CLI is normally installed under `~/.lmstudio/bin` and may not be on `PATH`, so the footprint is the main signal there.
-
-ECC is also detected as a footprint from its install state (`~/.claude/ecc/install-state.json`, project `.claude/ecc/install-state.json`), `~/.claude/rules/ecc/`, or `~/.ecc/`. The bare `ecc` executable is not checked because the name is too generic.
-
-Oh My OpenAgent is also detected as a footprint from `omo.json[c]` in `~/.omo/` or project `.omo/`, or legacy `oh-my-openagent.json[c]` / `oh-my-opencode.json[c]` in `~/.config/opencode/` or project `.opencode/`.
-
-9Router is also detected as a footprint from `~/.9router/` (a custom `DATA_DIR` is not followed).
-
-Headroom is a Python (`pip`) tool and this scanner has no pip source, so it is detected by the `headroom` executable or the `~/.headroom/` footprint (a custom `HEADROOM_WORKSPACE_DIR` is not followed). The `headroom-ai` npm package is the TypeScript SDK only (no CLI) and is deliberately not mapped.
-
-Headroom Desktop (the tray app) is a separate entry from the Headroom CLI. It is also detected as a footprint from `<data dir>/Headroom` (`~/.local/share` or an absolute `$XDG_DATA_HOME` on Linux; `~/Library/Application Support` on macOS; Windows is not checked). The app also writes `~/.headroom/`, which this scanner attributes to the Headroom CLI, so that directory cannot tell the two apart. The `headroom-desktop` executable name and the dpkg name `headroom` come from the app's Tauri build config and were not verified against a real install.
-
-Archon is also detected as a footprint from `$ARCHON_HOME` (absolute only; default `~/.archon/`) or a project `.archon/` directory. The unrelated npm package `archon` is deliberately not mapped, and the Homebrew formula name is not verified against an install.
-
-Beads is also detected as a project footprint from `.beads/` in the working directory (or an absolute `$BEADS_DIR`). A cloned repository can ship `.beads/`, so this shows as `footprint`, not `installed`.
-
-GSD Core is also detected as a footprint from the `gsd-file-manifest.json` its installer writes into a runtime config directory (`~/.claude`, `~/.codex`, `~/.config/opencode`, `~/.opencode`, `~/.config/kilo`, `~/.kilo`, `~/.copilot`, or project `.claude`/`.codex`/`.opencode`). A project `.planning/` directory is not used as evidence. Custom config dirs (`CLAUDE_CONFIG_DIR` and similar) are not followed.
+Developer tools: 9Router, Agent Browser, Archon, Beads, ECC, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, and Ollama. See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
 
 The scan checks supported files and directories for configuration, skills, hooks, plugins, MCP declarations, and rules. It reads bounded configuration data to identify _presence and capability_, not to reproduce settings or command bodies. A skill directory without its expected `SKILL.md` may produce a missing-reference finding, unless it is a container: directories holding skills one to three levels down (for example `~/.claude/skills/synced/<uuid>/<skill>/` or `~/.codex/skills/.system/<skill>/`) are searched and the skills inside are counted. A dot-prefixed directory is reported only when it holds its own `SKILL.md`. Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
-
-### Configured MCP servers
-
-MCP components report **configured server names only**. They do not show whether packages are installed, servers are running, or declarations work at runtime. The scanner never starts a server, runs its configured command, contacts a remote endpoint, or reports command arguments, URLs, headers, or environment values. Components retain the source scope; VS Code saved profiles also retain their profile label. JSON, Markdown, and HTML use the common component output; terminal output groups names by host, scope, and profile. `--skills` remains a skills-only view.
-
-Supported configuration includes:
-
-- **Claude Code:** `~/.claude.json` current-project entry and project `.mcp.json` (`mcpServers`).
-- **Codex:** `$CODEX_HOME/config.toml` or `~/.codex/config.toml`, plus project `.codex/config.toml` (`mcp_servers`).
-- **OpenCode:** user `~/.config/opencode/opencode.json` / `opencode.jsonc` and project-root or `.opencode/` `opencode.json` / `opencode.jsonc` (`mcp.servers`).
-- **Goose:** `~/.config/goose/config.yaml` or `%APPDATA%/Block/goose/config/config.yaml` (`extensions`).
-- **Cursor:** user `~/.cursor/mcp.json` and project `.cursor/mcp.json` (`mcpServers`).
-- **Cline:** `CLINE_MCP_SETTINGS_PATH`, `~/.cline/data/settings/cline_mcp_settings.json`, and project `.cline/settings.json` (`mcpServers`).
-- **Gemini CLI:** `~/.gemini/settings.json` and project `.gemini/settings.json` (`mcpServers`).
-- **Kiro:** `~/.kiro/settings/mcp.json` and project `.kiro/settings/mcp.json` (`mcpServers`).
-- **Amp:** user `~/.config/amp/settings.json` or `settings.jsonc` and project `.amp/settings.json` or `settings.jsonc` (`amp.mcpServers`).
-- **Windsurf:** user `~/.codeium/windsurf/mcp_config.json` (`mcpServers`).
-- **Devin:** user `~/.config/devin/mcp_config.json` or `%APPDATA%/devin/mcp_config.json`; project `.devin/mcp_config.json` and `.devin/mcp_config.local.json` (`mcpServers`).
-- **Grok Build:** `$GROK_HOME/config.toml` or `~/.grok/config.toml`, project `.grok/config.toml` (`mcp_servers`), plus documented Claude/Cursor-compatible files.
-- **Antigravity:** user `~/.gemini/config/mcp_config.json` (also the legacy `~/.gemini/antigravity/mcp_config.json`) and project `.agents/mcp_config.json` (`mcpServers`).
-- **GitHub Copilot CLI:** `$COPILOT_HOME/mcp-config.json` or `~/.copilot/mcp-config.json`, plus project `.mcp.json` (`mcpServers`).
-- **VS Code:** stable and Insiders `User/mcp.json`, saved profiles' `mcp.json`, and current-project `.vscode/mcp.json` (`servers`).
-
-JSONC, TOML, and Goose YAML are parsed only at these client-specific locations. VS Code profile discovery is bounded. Other clients, custom roots, formats, and server registries are not covered. These documented paths were not verified against every client version or a real installation.
 
 ## Reading a report
 

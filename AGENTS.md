@@ -2,6 +2,10 @@
 
 Read-only, offline CLI that inventories coding agents/dev tools (TypeScript, ESM, Node >=22). No linter/formatter configured. `.fallowrc.json` marks `test/**/*.test.ts` as support entries so `npx fallow` does not report the tests (run from `dist/` by `node --test`) as unused files.
 
+## Pre-release status
+
+This project is not yet published to npm. Its report schema, repository structure, and coding conventions are not public compatibility commitments; change them when product needs justify it.
+
 ## Commands
 
 - `npm test` = `tsc` build then `node --test dist/test/*.test.js`. Tests run from compiled `dist/`, so always build first; never edit `dist/` (gitignored).
