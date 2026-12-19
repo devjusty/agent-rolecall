@@ -30,10 +30,10 @@ function via(tool: Tool, home: string): string {
   return ` via ${tilde(executables[0], home)}${executables.length > 1 ? ` (+${executables.length - 1} more)` : ''}`;
 }
 
-// What a footprint-only tool rests on, e.g. ": config, skills" or ": skills only".
+// What a configured tool rests on, e.g. ": config, skills" or ": skills only".
 function footprintBasis(tool: Tool): string {
   const text = basisText(tool.basis);
-  return tool.status === 'footprint' && text ? `: ${text}` : '';
+  return tool.footprint && text ? `: ${text}` : '';
 }
 
 function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
@@ -60,7 +60,7 @@ function entry(tool: Tool, expanded: boolean, home: string, width?: number): str
         .filter(([, n]) => n)
         .map(([kind, n]) => `${kind[0].toUpperCase()}${kind.slice(1)}s: ${n}`);
   return [
-    `- ${tool.name} (${tool.status}${footprintBasis(tool)})${via(tool, home)}`,
+    `- ${tool.name} (${tool.installed ? 'installed' : 'not installed'}; ${tool.footprint ? `footprint${footprintBasis(tool)}` : 'no footprint'})${via(tool, home)}`,
     ...(counts.length ? [`  ${counts.join(', ')}`] : []),
     ...(plugins.length ? list('  ', 'Plugins', plugins, width) : []),
     ...mcpLines,

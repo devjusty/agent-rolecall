@@ -59,7 +59,7 @@ test('nvm install is reported via npm', async () => {
   assert.equal(result.tools.length, 1);
   const [tool] = result.tools;
   assert.equal(tool.id, 'claude-code');
-  assert.equal(tool.status, 'installed');
+  assert.equal(tool.installed, true);
   assert.deepEqual(tool.installSources, ['npm']);
   assert.equal(tool.version, '1.0.5');
   assert.equal(tool.evidence[0].kind, 'package');

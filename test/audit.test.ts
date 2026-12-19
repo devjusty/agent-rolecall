@@ -16,7 +16,8 @@ const agent: Tool = {
   id: 'claude-code',
   name: 'Claude Code',
   category: 'agent',
-  status: 'footprint',
+  installed: false,
+  footprint: true,
   evidence: [source],
   components: [
     { kind: 'skill', name: 'review', source, status: 'missing', referencedPath: '/home/a/.claude/skills/review' },
@@ -33,7 +34,7 @@ test('audits missing references, deduplicates components, and compares without c
   );
   assert.ok(findings.some(item => item.code === 'missing-reference'));
   const comparison = compare(
-    [agent, { ...agent, id: 'herdr', category: 'developer-tool', capabilities: [], status: 'installed' }],
+    [agent, { ...agent, id: 'herdr', category: 'developer-tool', capabilities: [], installed: true, footprint: false }],
     findings,
   );
   assert.deepEqual(
@@ -41,6 +42,8 @@ test('audits missing references, deduplicates components, and compares without c
     ['claude-code', 'herdr'],
   );
   assert.deepEqual(comparison.tools[0].capabilities, ['hooks', 'skills']);
+  assert.equal(comparison.tools[0].installed, false);
+  assert.equal(comparison.tools[0].footprint, true);
   assert.equal(comparison.tools[0].findings.warning, 2);
   const context = { home: '/home/a', cwd: '/work', platform: 'linux', env: {}, fs: {}, probe: {} } as ScanContext;
   const adapter: Adapter = {

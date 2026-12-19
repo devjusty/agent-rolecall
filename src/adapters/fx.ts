@@ -58,7 +58,8 @@ export const fxAdapter: Adapter = {
       tool.evidence.push(...extra.evidence);
       tool.components.push(...extra.components);
       tool.capabilities = [...new Set([...tool.capabilities, ...extra.capabilities])].sort();
-      if (extra.status === 'installed') tool.status = 'installed';
+      tool.installed ||= extra.installed;
+      tool.footprint ||= extra.footprint;
     }
     return { tools: [tool], findings: [...primary.findings, ...corroborated.findings] };
   },

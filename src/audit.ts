@@ -46,7 +46,8 @@ export function compare(tools: Tool[], findings: Finding[]): Comparison {
     tools: tools
       .map(tool => ({
         id: tool.id,
-        status: tool.status,
+        installed: tool.installed,
+        footprint: tool.footprint,
         capabilities: [...tool.capabilities].sort(),
         findings: {
           info: findings.filter(finding => finding.toolId === tool.id && finding.severity === 'info').length,

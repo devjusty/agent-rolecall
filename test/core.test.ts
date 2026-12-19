@@ -22,7 +22,8 @@ test('merges overlapping evidence and survives a failing adapter', async () => {
               id: 'herdr',
               name: 'Herdr',
               category: 'developer-tool',
-              status: 'footprint',
+              installed: false,
+              footprint: true,
               evidence: [{ path: '/home/example/.herdr', detector: 'first', confidence: 'inferred', scope: 'user', kind: 'config' }],
               components: [],
               capabilities: [],
@@ -48,7 +49,8 @@ test('merges overlapping evidence and survives a failing adapter', async () => {
               id: 'herdr',
               name: 'Herdr',
               category: 'developer-tool',
-              status: 'installed',
+              installed: true,
+              footprint: false,
               evidence: [{ path: '/usr/bin/herdr', detector: 'second', confidence: 'confirmed', scope: 'system', kind: 'executable' }],
               components: [],
               capabilities: ['CLI'],
@@ -66,7 +68,8 @@ test('merges overlapping evidence and survives a failing adapter', async () => {
     report.tools.map(tool => tool.id),
     ['herdr'],
   );
-  assert.equal(report.tools[0].status, 'installed');
+  assert.equal(report.tools[0].installed, true);
+  assert.equal(report.tools[0].footprint, true);
   assert.deepEqual(report.tools[0].installSources, ['homebrew']);
   assert.equal(report.tools[0].evidence.length, 2);
   assert.equal(report.findings[0].code, 'adapter-error');
