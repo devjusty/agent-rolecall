@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
 import { archonAdapter as archon } from '../src/adapters/archon.js';
@@ -616,6 +616,161 @@ test('empty config emits info finding instead of malformed-config warning', asyn
     assert.ok(malformedFindings[0].path.endsWith('config.json'));
     const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
     assert.ok(antigravity?.components.some((component: { name: string }) => component.name === 'mcp_config.json'));
+  }));
+
+test('agent MCP adapters report documented server names by scope without config values', async () =>
+  fixture(async ctx => {
+    ctx.env.CODEX_HOME = join(ctx.home, 'codex-profile');
+    await mkdir(join(ctx.cwd, '.agents'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.cursor'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.gemini'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.kiro', 'settings'), { recursive: true });
+    await mkdir(join(ctx.home, '.claude'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.claude'), { recursive: true });
+    await mkdir(ctx.env.CODEX_HOME, { recursive: true });
+    await mkdir(join(ctx.cwd, '.codex'), { recursive: true });
+    await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.opencode'), { recursive: true });
+    await mkdir(join(ctx.home, '.config', 'goose'), { recursive: true });
+    await mkdir(join(ctx.home, '.cursor'), { recursive: true });
+    await mkdir(join(ctx.home, '.cline', 'data', 'settings'), { recursive: true });
+    await mkdir(join(ctx.home, '.gemini'), { recursive: true });
+    await mkdir(join(ctx.home, '.kiro', 'settings'), { recursive: true });
+    await mkdir(join(ctx.home, '.config', 'amp'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.amp'), { recursive: true });
+    await mkdir(join(ctx.home, '.codeium', 'windsurf'), { recursive: true });
+    await mkdir(join(ctx.home, '.gemini', 'config'), { recursive: true });
+    await mkdir(join(ctx.home, '.config', 'devin'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.devin'), { recursive: true });
+    await mkdir(join(ctx.home, '.grok'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.grok'), { recursive: true });
+
+    await writeFile(join(ctx.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { projectClaude: { command: 'secret-cmd' } } }));
+    await writeFile(join(ctx.home, '.claude.json'), JSON.stringify({ projects: { [ctx.cwd]: { mcpServers: { claudeUser: {} } } } }));
+    await writeFile(join(ctx.env.CODEX_HOME, 'config.toml'), '[mcp_servers.codexUser]\ncommand = "secret-cmd"');
+    await writeFile(join(ctx.cwd, '.codex', 'config.toml'), '[mcp_servers.codexProject]\nurl = "https://secret.invalid"');
+    await writeFile(
+      join(ctx.home, '.config', 'opencode', 'opencode.jsonc'),
+      '{ "mcp": { "servers": { "openCodeUser": { "command": "secret-cmd" } } } }',
+    );
+    await writeFile(
+      join(ctx.cwd, '.opencode', 'opencode.json'),
+      JSON.stringify({ mcp: { servers: { openCodeProject: { url: 'https://secret.invalid' } } } }),
+    );
+    await writeFile(
+      join(ctx.home, '.config', 'goose', 'config.yaml'),
+      'extensions:\n  gooseUser:\n    enabled: false\n    cmd: secret-cmd\n    envs:\n      TOKEN: secret-value\n',
+    );
+    await writeFile(join(ctx.home, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { cursorUser: {} } }));
+    await writeFile(join(ctx.cwd, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { cursorProject: {} } }));
+    await writeFile(
+      join(ctx.home, '.cline', 'data', 'settings', 'cline_mcp_settings.json'),
+      JSON.stringify({ mcpServers: { clineUser: { command: 'secret-cmd' } } }),
+    );
+    await writeFile(join(ctx.home, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { geminiUser: {} } }));
+    await writeFile(join(ctx.cwd, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { geminiProject: {} } }));
+    await writeFile(join(ctx.home, '.kiro', 'settings', 'mcp.json'), JSON.stringify({ mcpServers: { kiroUser: {} } }));
+    await writeFile(join(ctx.cwd, '.kiro', 'settings', 'mcp.json'), JSON.stringify({ mcpServers: { kiroProject: {} } }));
+    await writeFile(
+      join(ctx.home, '.config', 'amp', 'settings.json'),
+      JSON.stringify({ amp: { mcpServers: { ampUser: {}, sameName: {} } } }),
+    );
+    await writeFile(
+      join(ctx.cwd, '.amp', 'settings.json'),
+      JSON.stringify({ amp: { mcpServers: { ampProject: { command: 'secret-cmd' }, sameName: {} } } }),
+    );
+    await writeFile(
+      join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'),
+      JSON.stringify({ mcpServers: { windsurfUser: { serverUrl: 'https://secret.invalid' } } }),
+    );
+    await writeFile(
+      join(ctx.home, '.gemini', 'config', 'mcp_config.json'),
+      JSON.stringify({ mcpServers: { antigravityUser: {} } }),
+    );
+    await writeFile(join(ctx.cwd, '.agents', 'mcp_config.json'), JSON.stringify({ mcpServers: { antigravityProject: {} } }));
+    await writeFile(join(ctx.home, '.config', 'devin', 'mcp_config.json'), JSON.stringify({ mcpServers: { devinUser: {} } }));
+    await writeFile(join(ctx.cwd, '.devin', 'mcp_config.local.json'), JSON.stringify({ mcpServers: { devinProject: {} } }));
+    await writeFile(join(ctx.home, '.grok', 'config.toml'), '[mcp_servers.grokUser]\ncommand = "secret-cmd"');
+    await writeFile(join(ctx.cwd, '.grok', 'config.toml'), '[mcp_servers.grokProject]\nurl = "https://secret.invalid"');
+
+    const report = await scan(ctx, [claude, codex, opencode, goose, cursor, cline, gemini, kiro, amp, windsurf, devin, grok, (await import('../src/adapters/antigravity.js')).antigravityAdapter]);
+    const mcpComponents = report.tools.flatMap(tool =>
+      tool.components.filter(component => (component.kind as string) === 'mcp'),
+    );
+    assert.deepEqual(
+      mcpComponents.map(component => [component.name, component.source.detector, component.source.scope]).sort(),
+      [
+        ['ampProject', 'amp', 'project'],
+        ['ampUser', 'amp', 'user'],
+        ['antigravityProject', 'antigravity', 'project'],
+        ['antigravityUser', 'antigravity', 'user'],
+        ['claudeUser', 'claude-code', 'project'],
+        ['claudeUser', 'grok', 'project'],
+        ['clineUser', 'cline', 'user'],
+        ['codexProject', 'codex', 'project'],
+        ['codexUser', 'codex', 'user'],
+        ['cursorProject', 'cursor', 'project'],
+        ['cursorProject', 'grok', 'project'],
+        ['cursorUser', 'cursor', 'user'],
+        ['cursorUser', 'grok', 'user'],
+        ['devinProject', 'devin', 'project'],
+        ['devinUser', 'devin', 'user'],
+        ['geminiProject', 'gemini-cli', 'project'],
+        ['geminiUser', 'gemini-cli', 'user'],
+        ['gooseUser', 'goose', 'user'],
+        ['grokProject', 'grok', 'project'],
+        ['grokUser', 'grok', 'user'],
+        ['kiroProject', 'kiro', 'project'],
+        ['kiroUser', 'kiro', 'user'],
+        ['openCodeProject', 'opencode', 'project'],
+        ['openCodeUser', 'opencode', 'user'],
+        ['projectClaude', 'claude-code', 'project'],
+        ['projectClaude', 'grok', 'project'],
+        ['sameName', 'amp', 'project'],
+        ['sameName', 'amp', 'user'],
+        ['windsurfUser', 'windsurf', 'user'],
+      ],
+    );
+    assert.ok(report.tools.every(tool => tool.capabilities.includes('mcp-servers')));
+    assert.equal(
+      JSON.stringify(report).includes('secret-'),
+      false,
+    );
+    assert.equal(JSON.stringify(report).includes('secret.invalid'), false);
+    assert.equal(JSON.stringify(report).includes('secret-value'), false);
+  }));
+
+test('malformed, oversized, symlinked and invalid MCP configs produce no leaked values or capability', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.codex'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.claude'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), '{ "mcp": { "servers": "not-an-object" } }');
+    await writeFile(join(ctx.cwd, '.codex', 'config.toml'), '[mcp_servers.bad\ncommand = "MALFORMED_CANARY"');
+    await writeFile(join(ctx.cwd, '.claude', 'settings.json'), JSON.stringify({ mcpServers: { invalid: false } }));
+    await writeFile(join(ctx.cwd, '.claude', 'settings.local.json'), 'x'.repeat(300_000));
+    const linkedConfig = join(ctx.home, 'linked-config.json');
+    await writeFile(linkedConfig, JSON.stringify({ mcpServers: { linked: {} } }));
+    await symlink(linkedConfig, join(ctx.cwd, '.mcp.json'));
+    const report = await scan(ctx, [claude, codex, opencode]);
+    assert.equal(report.tools.some(tool => tool.capabilities.includes('mcp-servers')), false);
+    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'codex'));
+    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'claude-code'));
+    assert.equal(JSON.stringify(report).includes('MALFORMED_CANARY'), false);
+    assert.equal(JSON.stringify(report).includes('linked'), false);
+  }));
+
+test('Goose reads its Windows APPDATA MCP config path', async () =>
+  fixture(async ctx => {
+    ctx.env.APPDATA = join(ctx.home, 'app-data');
+    const config = join(ctx.env.APPDATA, 'Block', 'goose', 'config', 'config.yaml');
+    await mkdir(dirname(config), { recursive: true });
+    await writeFile(config, 'extensions:\n  windowsGoose: {}\n');
+
+    const report = await scan(ctx, [goose]);
+    const component = report.tools.flatMap(tool => tool.components).find(item => item.kind === 'mcp');
+    assert.equal(component?.name, 'windowsGoose');
+    assert.equal(component?.source.scope, 'user');
   }));
 
 test('fx ignores bare executable and shared files without fx-specific evidence', async () =>

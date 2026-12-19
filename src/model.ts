@@ -11,9 +11,10 @@ export type Evidence = {
 };
 
 export type Component = {
-  kind: 'skill' | 'hook' | 'plugin' | 'cli' | 'config';
+  kind: 'skill' | 'hook' | 'plugin' | 'cli' | 'config' | 'mcp';
   name: string;
   source: Evidence;
+  profile?: string;
   referencedPath?: string;
   status?: 'present' | 'missing' | 'unverified';
   linkTarget?: string;

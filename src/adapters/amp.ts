@@ -7,10 +7,12 @@ export const ampAdapter = agentAdapter('amp', 'Amp', context => {
   const project = join(context.cwd, '.amp');
   return {
     executable: 'amp',
-    config: [
-      { path: join(user, 'settings.json'), scope: 'user' },
-      { path: join(project, 'settings.json'), scope: 'project' },
-    ],
+    config: [user, project].flatMap((root, index) =>
+      ['settings.json', 'settings.jsonc'].map(file => ({
+        path: join(root, file),
+        scope: index === 0 ? ('user' as const) : ('project' as const),
+      })),
+    ),
     skills: [{ path: join(user, 'skills'), scope: 'user' }],
     plugins: [
       { path: join(user, 'plugins'), scope: 'user' },
