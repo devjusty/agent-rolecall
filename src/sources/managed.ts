@@ -97,7 +97,12 @@ async function scanPackage(
   }
   if (file.value === undefined) return false;
   try {
-    const version = (JSON.parse(file.value) as { version?: unknown })?.version;
+    const manifest: unknown = JSON.parse(file.value);
+    if (!isObject(manifest) || (manifest.name !== undefined && manifest.name !== name)) {
+      malformed(result);
+      return true;
+    }
+    const version = manifest.version;
     if (!validVersion(version)) malformed(result);
     else addTool(result, classificationSource, installSource, name, version, path);
   } catch {
@@ -140,7 +145,7 @@ function lockfileVersion(lock: string, name: string): string | undefined {
   return match && validVersion(match[1]) ? match[1] : undefined;
 }
 
-function isObject(value: unknown): value is object {
+function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { test } from 'node:test';
 import { createReadonlyFs } from '../src/fs.js';
 import type { ScanContext } from '../src/model.js';
@@ -8,10 +8,11 @@ import { scan } from '../src/scan.js';
 import { managedAdapter } from '../src/sources/managed.js';
 import { makeTempDir } from './helpers.js';
 
+const normalizePath = (path: string) => path.replaceAll('\\', '/');
+
 function context(files: Record<string, string>, env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = 'linux'): ScanContext {
-  const normalize = (path: string) => path.replaceAll('\\', '/');
   const children = (path: string): string[] => {
-    path = normalize(path);
+    path = normalizePath(path);
     const prefix = path.endsWith('/') ? path : `${path}/`;
     return [
       ...new Set(
@@ -28,15 +29,15 @@ function context(files: Record<string, string>, env: NodeJS.ProcessEnv = {}, pla
     env,
     fs: {
       async stat(path) {
-        path = normalize(path);
+        path = normalizePath(path);
         return path in files ? { value: 'file' } : children(path).length ? { value: 'directory' } : {};
       },
       async readText(path) {
-        path = normalize(path);
+        path = normalizePath(path);
         return path in files ? { value: files[path] } : {};
       },
       async list(path) {
-        path = normalize(path);
+        path = normalizePath(path);
         const names = children(path);
         return names.length ? { value: names } : {};
       },
@@ -388,16 +389,42 @@ test('malformed and unreadable Volta or mise manifests are handled', async () =>
     fs: {
       ...base.fs,
       async readText(path) {
-        return path === misePath ? { error: 'unreadable' as const } : base.fs.readText(path);
+        return normalizePath(path) === normalizePath(misePath) ? { error: 'unreadable' as const } : base.fs.readText(path);
       },
     },
   };
+  assert.deepEqual(
+    await unreadableContext.fs.readText(
+      win32.join('/home/a/.local/share/mise/installs/npm-opencode-ai/1.0.0/node_modules/opencode-ai/package.json'),
+    ),
+    {
+      error: 'unreadable',
+    },
+  );
   const unreadableResult = await managedAdapter.scan(unreadableContext);
   assert.deepEqual(unreadableResult.tools, []);
   assert.deepEqual(
     unreadableResult.findings.map(finding => finding.code),
     ['package-source-unreadable'],
   );
+});
+
+test('Volta and mise reject non-object and mismatched package manifests', async () => {
+  const manifests = ['null', '[]', '{"name":"lodash"}'];
+  const sources = [
+    (manifest: string) => context({ [voltaPackage('/home/a/.volta', 'opencode-ai')]: manifest }),
+    (manifest: string) => context({ [misePackage('/home/a/.local/share/mise/installs', 'opencode-ai', '1.0.0')]: manifest }),
+  ];
+  for (const source of sources) {
+    for (const manifest of manifests) {
+      const result = await managedAdapter.scan(source(manifest));
+      assert.deepEqual(result.tools, []);
+      assert.deepEqual(
+        result.findings.map(finding => finding.code),
+        ['malformed-package-metadata'],
+      );
+    }
+  }
 });
 
 test('Volta and mise skip symlinked roots and package versions', async () => {
