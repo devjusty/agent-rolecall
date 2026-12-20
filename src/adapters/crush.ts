@@ -1,10 +1,16 @@
 import { isAbsolute, join } from 'node:path';
+import type { ScanContext } from '../model.js';
 import { agentAdapter } from './shared.js';
 
-export const crushAdapter = agentAdapter('crush', 'Crush', context => {
+// Crush user config dir: absolute $XDG_CONFIG_HOME, else ~/.config.
+export function crushUserDir(context: ScanContext): string {
   const configHome =
     context.env.XDG_CONFIG_HOME && isAbsolute(context.env.XDG_CONFIG_HOME) ? context.env.XDG_CONFIG_HOME : join(context.home, '.config');
-  const user = join(configHome, 'crush');
+  return join(configHome, 'crush');
+}
+
+export const crushAdapter = agentAdapter('crush', 'Crush', context => {
+  const user = crushUserDir(context);
   return {
     executable: 'crush',
     config: [

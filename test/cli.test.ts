@@ -338,3 +338,78 @@ test('terminal output ends with a summary and accepts io.columns', async () => {
   });
   assert.match(files[0], /Agents \(0\)/);
 });
+
+test('--lsp is accepted and listed in usage', async () => {
+  const help = io();
+  assert.equal(await run(['--help'], help.io), 0);
+  assert.match(help.output[0], /\[--lsp\]/);
+  const lsp = io();
+  assert.equal(await run(['--lsp'], lsp.io), 0);
+});
+
+async function lspFixture(check: (cli: (argv: string[]) => Promise<string>) => Promise<void>) {
+  const root = await makeTempDir('inventory-lsp-cli-');
+  try {
+    const home = join(root, 'home'),
+      cwd = join(root, 'work');
+    await mkdir(join(home, '.config', 'opencode'), { recursive: true });
+    await mkdir(join(cwd, '.kiro', 'settings'), { recursive: true });
+    await writeFile(
+      join(home, '.config', 'opencode', 'opencode.json'),
+      JSON.stringify({ lsp: { gopls: { command: ['gopls'], env: { TOKEN: 'sk-secret' } } } }),
+    );
+    await writeFile(join(cwd, '.kiro', 'settings', 'lsp.json'), JSON.stringify({ languages: { typescript: {} } }));
+    await check(async argv => {
+      const fixture = io();
+      fixture.io.context = {
+        ...(fixture.io.context as NonNullable<typeof fixture.io.context>),
+        home,
+        cwd,
+        fs: (await import('../src/fs.js')).createReadonlyFs(),
+      };
+      assert.equal(await run(argv, fixture.io), 0);
+      return fixture.output[0];
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+type JsonTool = { id: string; capabilities: string[]; evidence: { path: string }[]; components: { kind: string; name: string }[] };
+
+test('default run has no LSP data, --lsp adds it without leaking values', async () =>
+  lspFixture(async cli => {
+    const plain = JSON.parse(await cli(['--format', 'json'])).tools as JsonTool[];
+    assert.equal(
+      plain.flatMap(t => t.components).some(c => c.kind === 'lsp'),
+      false,
+    );
+    assert.equal(
+      plain.flatMap(t => t.evidence).some(e => e.path.endsWith('lsp.json')),
+      false,
+    );
+    assert.equal(
+      plain.some(t => t.capabilities.includes('lsp-servers')),
+      false,
+    );
+
+    const withLsp = JSON.parse(await cli(['--lsp', '--format', 'json'])).tools as JsonTool[];
+    const opencode = withLsp.find(t => t.id === 'opencode');
+    assert.deepEqual(
+      opencode?.components.filter(c => c.kind === 'lsp').map(c => c.name),
+      ['gopls'],
+    );
+    for (const format of ['json', 'md', 'html']) {
+      const text = await cli(['--lsp', '--format', format]);
+      assert.ok(text.includes('gopls'), `gopls missing from ${format}`);
+      assert.ok(!text.includes('sk-secret') && !text.includes('TOKEN'), `value leaked in ${format}`);
+    }
+    assert.match(await cli(['--lsp']), /LSP user: gopls/);
+  }));
+
+test('--lsp --skills keeps the skills view', async () =>
+  lspFixture(async cli => {
+    const text = await cli(['--lsp', '--skills']);
+    assert.match(text, /\nSkills\n/);
+    assert.doesNotMatch(text, /LSP /);
+  }));

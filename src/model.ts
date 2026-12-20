@@ -11,7 +11,7 @@ export type Evidence = {
 };
 
 export type Component = {
-  kind: 'skill' | 'hook' | 'plugin' | 'cli' | 'config' | 'mcp';
+  kind: 'skill' | 'hook' | 'plugin' | 'cli' | 'config' | 'mcp' | 'lsp';
   name: string;
   source: Evidence;
   profile?: string;
