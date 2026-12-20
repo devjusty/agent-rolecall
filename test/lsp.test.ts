@@ -3,6 +3,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { lspAdapter } from '../src/adapters/lsp.js';
+import { enabledClaudePlugins } from '../src/adapters/lsp-claude.js';
 import { opencodeAdapter } from '../src/adapters/opencode.js';
 import { createReadonlyFs } from '../src/fs.js';
 import type { ScanContext, Tool } from '../src/model.js';
@@ -108,5 +109,142 @@ test('malformed shared file gives one finding with --lsp', async () =>
         .map(f => f.path)
         .sort(),
       [shared, kiro].sort(),
+    );
+  }));
+
+test('enabledClaudePlugins applies settings precedence', () => {
+  const resolved = enabledClaudePlugins([
+    { scope: 'user', object: { enabledPlugins: { 'a@m': true, 'b@m': true } } },
+    { scope: 'project', object: { enabledPlugins: { 'b@m': false, 'c@m': true } } },
+    { scope: 'project', object: {} },
+  ]);
+  assert.deepEqual(
+    [...resolved.entries()].sort(),
+    [
+      ['a@m', 'user'],
+      ['c@m', 'project'],
+    ],
+  );
+});
+
+async function claudePlugin(ctx: ScanContext, record: Record<string, unknown>, files: Record<string, unknown>) {
+  await put(join(ctx.home, '.claude', 'plugins', 'installed_plugins.json'), {
+    version: 2,
+    plugins: { 'pyright-lsp@official': [record] },
+  });
+  for (const [path, value] of Object.entries(files)) await put(path, value);
+}
+
+const cacheDir = (ctx: ScanContext, ...parts: string[]) => join(ctx.home, '.claude', 'plugins', 'cache', ...parts);
+
+test('Claude plugin LSP servers come from the active install', async () =>
+  fixture(async ctx => {
+    const install = cacheDir(ctx, 'official', 'pyright-lsp', '1.0.0');
+    await claudePlugin(
+      ctx,
+      { scope: 'user', installPath: install, version: '1.0.0' },
+      {
+        [join(install, '.claude-plugin', 'plugin.json')]: {
+          name: 'pyright-lsp',
+          lspServers: { pyright: { command: 'pyright-langserver' } },
+        },
+        [join(install, '.lsp.json')]: { basedpyright: { command: 'x' } },
+        [cacheDir(ctx, 'official', 'pyright-lsp', '0.9.0', '.lsp.json')]: { old: {} },
+        [join(ctx.home, '.claude', 'settings.json')]: { enabledPlugins: { 'pyright-lsp@official': true } },
+      },
+    );
+    const { tools } = await lspAdapter.scan(ctx);
+    const tool = find(tools, 'claude-code');
+    assert.deepEqual(lsp(tool).sort(), [
+      ['basedpyright', 'user'],
+      ['pyright', 'user'],
+    ]);
+    assert.equal(tool?.name, 'Claude Code');
+    assert.ok(!JSON.stringify(tools).includes('pyright-langserver'));
+  }));
+
+test('Claude plugin lspServers array form is merged', async () =>
+  fixture(async ctx => {
+    const install = cacheDir(ctx, 'official', 'pyright-lsp', '1.0.0');
+    await claudePlugin(
+      ctx,
+      { scope: 'user', installPath: install },
+      {
+        [join(install, '.claude-plugin', 'plugin.json')]: { lspServers: ['./lsp.json', { a: {} }, { b: {} }] },
+        [join(ctx.home, '.claude', 'settings.json')]: { enabledPlugins: { 'pyright-lsp@official': true } },
+      },
+    );
+    assert.deepEqual(lsp(find((await lspAdapter.scan(ctx)).tools, 'claude-code')).sort(), [
+      ['a', 'user'],
+      ['b', 'user'],
+    ]);
+  }));
+
+test('Claude plugin disabled in project settings yields nothing', async () =>
+  fixture(async ctx => {
+    const install = cacheDir(ctx, 'official', 'pyright-lsp', '1.0.0');
+    await claudePlugin(
+      ctx,
+      { scope: 'user', installPath: install },
+      {
+        [join(install, '.lsp.json')]: { pyright: {} },
+        [join(ctx.home, '.claude', 'settings.json')]: { enabledPlugins: { 'pyright-lsp@official': true } },
+        [join(ctx.cwd, '.claude', 'settings.json')]: { enabledPlugins: { 'pyright-lsp@official': false } },
+      },
+    );
+    assert.deepEqual(lsp(find((await lspAdapter.scan(ctx)).tools, 'claude-code')), []);
+  }));
+
+test('Claude plugin enabled only in project settings is project scope', async () =>
+  fixture(async ctx => {
+    const install = cacheDir(ctx, 'official', 'pyright-lsp', '1.0.0');
+    await claudePlugin(
+      ctx,
+      { scope: 'user', installPath: install },
+      {
+        [join(install, '.lsp.json')]: { pyright: {} },
+        [join(ctx.cwd, '.claude', 'settings.local.json')]: { enabledPlugins: { 'pyright-lsp@official': true } },
+      },
+    );
+    assert.deepEqual(lsp(find((await lspAdapter.scan(ctx)).tools, 'claude-code')), [['pyright', 'project']]);
+  }));
+
+test('Claude plugin installPath outside the cache is ignored', async () =>
+  fixture(async ctx => {
+    const evil = join(ctx.home, 'evil');
+    await claudePlugin(
+      ctx,
+      { scope: 'user', installPath: `${cacheDir(ctx)}/../../../evil` },
+      {
+        [join(evil, '.lsp.json')]: { pyright: {} },
+        [join(ctx.home, '.claude', 'settings.json')]: { enabledPlugins: { 'pyright-lsp@official': true } },
+      },
+    );
+    assert.deepEqual(lsp(find((await lspAdapter.scan(ctx)).tools, 'claude-code')), []);
+  }));
+
+test('Claude project-scoped install for another project is ignored', async () =>
+  fixture(async ctx => {
+    const install = cacheDir(ctx, 'official', 'pyright-lsp', '1.0.0');
+    await claudePlugin(
+      ctx,
+      { scope: 'project', projectPath: '/other', installPath: install },
+      {
+        [join(install, '.lsp.json')]: { pyright: {} },
+        [join(ctx.home, '.claude', 'settings.json')]: { enabledPlugins: { 'pyright-lsp@official': true } },
+      },
+    );
+    assert.deepEqual(lsp(find((await lspAdapter.scan(ctx)).tools, 'claude-code')), []);
+  }));
+
+test('malformed installed_plugins.json gives one malformed-config finding', async () =>
+  fixture(async ctx => {
+    const index = join(ctx.home, '.claude', 'plugins', 'installed_plugins.json');
+    await put(index, '{');
+    await put(join(ctx.home, '.claude', 'settings.json'), { enabledPlugins: { 'x@m': true } });
+    const { findings } = await lspAdapter.scan(ctx);
+    assert.deepEqual(
+      findings.map(f => [f.code, f.path, f.toolId]),
+      [['malformed-config', index, 'claude-code']],
     );
   }));

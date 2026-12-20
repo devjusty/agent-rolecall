@@ -2,12 +2,13 @@ import { join } from 'node:path';
 import type { Adapter, Evidence, ScanContext, Tool } from '../model.js';
 import { copilotHome } from './copilot.js';
 import { crushUserDir } from './crush.js';
+import { claudeLspFiles } from './lsp-claude.js';
 import { parseConfigObject } from './shared.js';
 import type { Sink } from './sink.js';
 
 // Opt-in (--lsp) inventory of the language servers an agent's config declares. Names only, never commands or env.
 // Emits tools under the agent's own id so scan() merges the components onto the agent entry.
-type LspFile = {
+export type LspFile = {
   toolId: string;
   toolName: string;
   path: string;
@@ -93,14 +94,13 @@ export const lspAdapter: Adapter = {
   async scan(context) {
     const sinks = new Map<string, { name: string; sink: Sink }>();
     const findings: Sink['findings'] = [];
-    for (const file of lspFiles(context)) {
-      const entry = sinks.get(file.toolId) ?? {
-        name: file.toolName,
-        sink: { evidence: [], components: [], capabilities: new Set<string>(), findings },
-      };
-      sinks.set(file.toolId, entry);
-      await readLspFile(context, file, entry.sink);
-    }
+    const sinkFor = (id: string, name: string): Sink => {
+      const entry = sinks.get(id) ?? { name, sink: { evidence: [], components: [], capabilities: new Set<string>(), findings } };
+      sinks.set(id, entry);
+      return entry.sink;
+    };
+    const files = [...lspFiles(context), ...(await claudeLspFiles(context, sinkFor('claude-code', 'Claude Code')))];
+    for (const file of files) await readLspFile(context, file, sinkFor(file.toolId, file.toolName));
     const tools = [...sinks.entries()]
       .filter(([, { sink }]) => sink.evidence.length || sink.components.length)
       .map(([id, { name, sink }]) => toTool(id, name, sink));
