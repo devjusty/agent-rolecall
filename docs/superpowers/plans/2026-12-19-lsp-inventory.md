@@ -35,12 +35,14 @@
 ### Task 1: `lsp` component kind and the LSP adapter for OpenCode, Crush, Copilot CLI and Kiro
 
 **Files:**
+
 - Modify: `src/model.ts:14` (add `'lsp'` to `Component['kind']`)
 - Modify: `src/adapters/crush.ts` (export `crushUserDir`), `src/adapters/copilot.ts` (export `copilotHome`)
 - Create: `src/adapters/lsp.ts`
 - Test: `test/lsp.test.ts` (copy the `fixture()` helper pattern from `test/adapters.test.ts:46-68`)
 
 **Interfaces:**
+
 - Produces:
   - `export function crushUserDir(context: ScanContext): string` – `<XDG_CONFIG_HOME if absolute, else ~/.config>/crush`; `crushAdapter` uses it.
   - `export function copilotHome(context: ScanContext): string` – `COPILOT_HOME || ~/.copilot`; `copilotAdapter` uses it.
@@ -51,15 +53,15 @@
 
 File table (values from the spec):
 
-| toolId / toolName | path | scope | shared | servers |
-|---|---|---|---|---|
-| `opencode` / `OpenCode` | `~/.config/opencode/opencode.json`, `opencode.jsonc` | user | true | `o.lsp` |
-| same | `<cwd>/opencode.json(c)`, `<cwd>/.opencode/opencode.json(c)` | project | true (all six OpenCode paths are already in `opencode.ts` config) | `o.lsp` |
-| `crush` / `Crush` | `crushUserDir()/crush.json` | user | true | `o.lsp` |
-| same | `<cwd>/.crush.json`, `<cwd>/crush.json` | project | true | `o.lsp` |
-| `copilot-cli` / `GitHub Copilot CLI` | `copilotHome()/lsp-config.json` | user | true | `o.lspServers` |
-| same | `<cwd>/.github/lsp.json` | project | false | `o.lspServers` |
-| `kiro` / `Kiro` | `<cwd>/.kiro/settings/lsp.json` | project | false | `o.languages` |
+| toolId / toolName                    | path                                                         | scope   | shared                                                            | servers        |
+| ------------------------------------ | ------------------------------------------------------------ | ------- | ----------------------------------------------------------------- | -------------- |
+| `opencode` / `OpenCode`              | `~/.config/opencode/opencode.json`, `opencode.jsonc`         | user    | true                                                              | `o.lsp`        |
+| same                                 | `<cwd>/opencode.json(c)`, `<cwd>/.opencode/opencode.json(c)` | project | true (all six OpenCode paths are already in `opencode.ts` config) | `o.lsp`        |
+| `crush` / `Crush`                    | `crushUserDir()/crush.json`                                  | user    | true                                                              | `o.lsp`        |
+| same                                 | `<cwd>/.crush.json`, `<cwd>/crush.json`                      | project | true                                                              | `o.lsp`        |
+| `copilot-cli` / `GitHub Copilot CLI` | `copilotHome()/lsp-config.json`                              | user    | true                                                              | `o.lspServers` |
+| same                                 | `<cwd>/.github/lsp.json`                                     | project | false                                                             | `o.lspServers` |
+| `kiro` / `Kiro`                      | `<cwd>/.kiro/settings/lsp.json`                              | project | false                                                             | `o.languages`  |
 
 `opencode.lsp` set to a boolean yields no components.
 
@@ -92,17 +94,20 @@ git commit -m "feat: add LSP adapter for OpenCode, Crush, Copilot CLI and Kiro"
 ### Task 2: Claude Code plugin LSP servers
 
 **Files:**
+
 - Create: `src/adapters/lsp-claude.ts`
 - Modify: `src/adapters/lsp.ts` (call it from `lspAdapter.scan`)
 - Test: `test/lsp.test.ts`
 
 **Interfaces:**
+
 - Consumes: `LspFile`, `readLspFile`, `addLspServers` from Task 1.
 - Produces:
   - `export function enabledClaudePlugins(settings: { scope: Evidence['scope']; object: Record<string, unknown> }[]): Map<string, Evidence['scope']>` – input ordered lowest to highest precedence (`~/.claude/settings.json` user, `.claude/settings.json` project, `.claude/settings.local.json` project); the last file whose `enabledPlugins` has the key with a boolean value decides; returns keys resolved to `true` with that file's scope.
   - `export async function claudeLspFiles(context: ScanContext, sink: Sink): Promise<LspFile[]>` – reads the three settings files silently (they are shared), reads `<pluginsRoot>/installed_plugins.json` (LSP-only: evidence + generic findings; missing file gives nothing), and returns, for each enabled key, one `.lsp.json` file and one `.claude-plugin/plugin.json` file per accepted install record, with `toolId: 'claude-code'`, `toolName: 'Claude Code'`, `shared: false`, `scope` from `enabledClaudePlugins`.
 
 Rules:
+
 - `pluginsRoot` = `~/.claude/plugins`; cache root = absolute `CLAUDE_CODE_PLUGIN_CACHE_DIR` if set, else `<pluginsRoot>/cache`.
 - Index shape (verified, `version: 2`): `{ plugins: { "<plugin>@<marketplace>": [{ scope: 'user'|'project', installPath, projectPath?, version, ... }] } }`.
 - Accept a record when `scope === 'user'`, or `scope === 'project'` and `projectPath === context.cwd`. Accept `installPath` only when `isAbsolute(installPath)` and `relative(cacheRoot, normalize(installPath))` neither starts with `..` nor is absolute nor is empty.
@@ -139,11 +144,13 @@ git commit -m "feat: report LSP servers from enabled Claude Code plugins"
 ### Task 3: `--lsp` flag, terminal rendering, and default-run invariance
 
 **Files:**
+
 - Modify: `src/cli.ts:46` (`usage`), `:57` (`Options.lsp`), `:64` (`toggles['--lsp'] = { lsp: true }`), `:77` (default `lsp: false`), and the `scan()` call site (pass `options.lsp ? [...adapters, lspAdapter] : adapters`)
 - Modify: `src/render/terminal.ts:39-68` (`entry()`)
 - Test: `test/cli.test.ts`, `test/render.test.ts`
 
 **Interfaces:**
+
 - Consumes: `lspAdapter` from Task 1.
 - Produces: terminal lines `  LSP <scope>: <names>` after the MCP lines, one per scope (order user, project, system), names sorted and de-duplicated, wrapped with the existing `list()`. Reuse the MCP grouping by parametrizing it on kind and label rather than copying it.
 
@@ -180,6 +187,7 @@ git commit -m "feat: add opt-in --lsp flag for agent LSP server inventory"
 ### Task 4: Docs
 
 **Files:**
+
 - Modify: `README.md` (options table row for `--lsp`; short "LSP servers" section: supported agents OpenCode, Crush, GitHub Copilot CLI, Kiro CLI, Claude Code plugins; entries are configured servers, not installed or running ones; names only)
 - Modify: `docs/ROADMAP.md` (rewrite the language-server Planned item to the machine-level half only; add a Done entry for agent LSP config; add a "Not covered" bullet with the spec's gap list: OpenCode/Crush/Grok built-in and auto-downloaded servers, `crushrc` LSP config, Grok CLI (`~/.grok/user-settings.json` `lsp`, adapter target unclear), Copilot root `lsp.json` and plugin LSP files, Claude `lspServers` string-path form and project-level plugin settings beyond the three settings files, Kiro IDE)
 

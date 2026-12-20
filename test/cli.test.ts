@@ -380,9 +380,18 @@ type JsonTool = { id: string; capabilities: string[]; evidence: { path: string }
 test('default run has no LSP data, --lsp adds it without leaking values', async () =>
   lspFixture(async cli => {
     const plain = JSON.parse(await cli(['--format', 'json'])).tools as JsonTool[];
-    assert.equal(plain.flatMap(t => t.components).some(c => c.kind === 'lsp'), false);
-    assert.equal(plain.flatMap(t => t.evidence).some(e => e.path.endsWith('lsp.json')), false);
-    assert.equal(plain.some(t => t.capabilities.includes('lsp-servers')), false);
+    assert.equal(
+      plain.flatMap(t => t.components).some(c => c.kind === 'lsp'),
+      false,
+    );
+    assert.equal(
+      plain.flatMap(t => t.evidence).some(e => e.path.endsWith('lsp.json')),
+      false,
+    );
+    assert.equal(
+      plain.some(t => t.capabilities.includes('lsp-servers')),
+      false,
+    );
 
     const withLsp = JSON.parse(await cli(['--lsp', '--format', 'json'])).tools as JsonTool[];
     const opencode = withLsp.find(t => t.id === 'opencode');

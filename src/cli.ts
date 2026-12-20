@@ -22,6 +22,7 @@ import { headroomAdapter as headroom } from './adapters/headroom.js';
 import { headroomDesktopAdapter as headroomDesktop } from './adapters/headroom-desktop.js';
 import { kiroAdapter as kiro } from './adapters/kiro.js';
 import { lmstudioAdapter as lmstudio } from './adapters/lmstudio.js';
+import { lspAdapter as lsp } from './adapters/lsp.js';
 import { ollamaAdapter as ollama } from './adapters/ollama.js';
 import { omoAdapter as omo } from './adapters/omo.js';
 import { opencodeAdapter as opencode } from './adapters/opencode.js';
@@ -40,7 +41,6 @@ import { dpkgAdapter as dpkg } from './sources/dpkg.js';
 import { homebrewAdapter as homebrew } from './sources/homebrew.js';
 import { managedAdapter as managed } from './sources/managed.js';
 import { npmAdapter as npm } from './sources/npm.js';
-import { lspAdapter as lsp } from './adapters/lsp.js';
 import { pnpmAdapter as pnpm } from './sources/pnpm.js';
 import { rpmAdapter as rpm } from './sources/rpm.js';
 

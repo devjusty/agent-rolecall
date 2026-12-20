@@ -20,16 +20,19 @@ export type LspFile = {
   servers: (object: Record<string, unknown>) => unknown;
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
-function addLspServers(sink: Sink, source: Evidence, servers: unknown): void {
-  if (!isObject(servers)) return;
+// Adds each enabled server once per tool and scope; returns how many enabled servers the file declares.
+function addLspServers(sink: Sink, source: Evidence, servers: unknown): number {
+  if (!isObject(servers)) return 0;
+  let declared = 0;
   for (const [name, entry] of Object.entries(servers)) {
     if (!isObject(entry) || entry.disabled === true) continue;
+    declared++;
     const duplicate = sink.components.some(c => c.kind === 'lsp' && c.name === name && c.source.scope === source.scope);
     if (!duplicate) sink.components.push({ kind: 'lsp', name, source });
   }
+  return declared;
 }
 
 async function readLspFile(context: ScanContext, file: LspFile, sink: Sink): Promise<void> {
@@ -58,14 +61,20 @@ async function readLspFile(context: ScanContext, file: LspFile, sink: Sink): Pro
   } catch {
     return void finding('malformed-config', 'warning', 'Configuration is malformed');
   }
-  const before = sink.components.length;
-  addLspServers(sink, source, file.servers(object));
-  if (file.evidenceOnlyWithServers && sink.components.length > before) record();
+  const declared = addLspServers(sink, source, file.servers(object));
+  if (file.evidenceOnlyWithServers && declared) record();
 }
 
 function lspFiles(context: ScanContext): LspFile[] {
   const files: LspFile[] = [];
-  const add = (toolId: string, toolName: string, servers: LspFile['servers'], shared: boolean, scope: Evidence['scope'], paths: string[]) => {
+  const add = (
+    toolId: string,
+    toolName: string,
+    servers: LspFile['servers'],
+    shared: boolean,
+    scope: Evidence['scope'],
+    paths: string[],
+  ) => {
     for (const path of paths) files.push({ toolId, toolName, path, scope, shared, servers });
   };
   const jsonAndC = (root: string) => [join(root, 'opencode.json'), join(root, 'opencode.jsonc')];

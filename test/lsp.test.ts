@@ -39,8 +39,7 @@ async function put(path: string, value: unknown): Promise<void> {
   await writeFile(path, typeof value === 'string' ? value : JSON.stringify(value));
 }
 
-const lsp = (tool: Tool | undefined) =>
-  (tool?.components ?? []).filter(c => c.kind === 'lsp').map(c => [c.name, c.source.scope]);
+const lsp = (tool: Tool | undefined) => (tool?.components ?? []).filter(c => c.kind === 'lsp').map(c => [c.name, c.source.scope]);
 
 const find = (tools: Tool[], id: string) => tools.find(tool => tool.id === id);
 
@@ -118,13 +117,10 @@ test('enabledClaudePlugins applies settings precedence', () => {
     { scope: 'project', object: { enabledPlugins: { 'b@m': false, 'c@m': true } } },
     { scope: 'project', object: {} },
   ]);
-  assert.deepEqual(
-    [...resolved.entries()].sort(),
-    [
-      ['a@m', 'user'],
-      ['c@m', 'project'],
-    ],
-  );
+  assert.deepEqual([...resolved.entries()].sort(), [
+    ['a@m', 'user'],
+    ['c@m', 'project'],
+  ]);
 });
 
 async function claudePlugin(ctx: ScanContext, record: Record<string, unknown>, files: Record<string, unknown>) {
@@ -318,4 +314,22 @@ test('malformed shared file gives one finding without --lsp too', async () =>
     await put(join(ctx.home, '.config', 'opencode', 'opencode.json'), '{');
     const report = await scan(ctx, [opencodeAdapter]);
     assert.equal(report.findings.filter(f => f.code === 'malformed-config').length, 1);
+  }));
+
+test('each Claude plugin manifest declaring servers is evidence, even with a repeated name', async () =>
+  fixture(async ctx => {
+    const first = cacheDir(ctx, 'official', 'a', '1.0.0');
+    const second = cacheDir(ctx, 'official', 'b', '1.0.0');
+    await put(join(ctx.home, '.claude', 'plugins', 'installed_plugins.json'), {
+      version: 2,
+      plugins: {
+        'a@official': [{ scope: 'user', installPath: first }],
+        'b@official': [{ scope: 'user', installPath: second }],
+      },
+    });
+    for (const dir of [first, second]) await put(join(dir, '.claude-plugin', 'plugin.json'), { lspServers: { pyright: {} } });
+    await put(join(ctx.home, '.claude', 'settings.json'), { enabledPlugins: { 'a@official': true, 'b@official': true } });
+    const tool = find((await lspAdapter.scan(ctx)).tools, 'claude-code');
+    assert.deepEqual(lsp(tool), [['pyright', 'user']]);
+    for (const dir of [first, second]) assert.ok(tool?.evidence.some(e => e.path === join(dir, '.claude-plugin', 'plugin.json')));
   }));
