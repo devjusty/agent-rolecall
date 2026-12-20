@@ -58,8 +58,12 @@ type Format = (typeof formats)[number];
 type Options = { format: Format; output?: string; expanded: boolean; skills: boolean; lsp: boolean };
 type Exit = { code: number; stdout?: string; stderr?: string };
 
+const help: Exit = { code: 0, stdout: `${usage}\n` };
+// `-help` and `-H` are aliases of `--help`.
 const exits: Record<string, Exit> = {
-  '--help': { code: 0, stdout: `${usage}\n` },
+  '--help': help,
+  '-help': help,
+  '-H': help,
   '--version': { code: 0, stdout: '0.0.1\n' },
 };
 const toggles: Record<string, Partial<Options>> = { '--audit': { expanded: true }, '--skills': { skills: true }, '--lsp': { lsp: true } };

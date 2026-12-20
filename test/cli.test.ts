@@ -413,3 +413,16 @@ test('--lsp --skills keeps the skills view', async () =>
     assert.match(text, /\nSkills\n/);
     assert.doesNotMatch(text, /LSP /);
   }));
+
+test('-help and -H print the same usage as --help without scanning', async () => {
+  const outputs: string[] = [];
+  for (const flag of ['--help', '-help', '-H']) {
+    const help = io();
+    help.io.context = undefined;
+    assert.equal(await run([flag], help.io), 0, flag);
+    assert.deepEqual(help.errors, [], flag);
+    outputs.push(help.output.join(''));
+  }
+  assert.equal(outputs[1], outputs[0]);
+  assert.equal(outputs[2], outputs[0]);
+});
