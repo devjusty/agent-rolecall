@@ -2,7 +2,8 @@
 
 ## Planned
 
-- [ ] Add language server detection (e.g. typescript-language-server, gopls, rust-analyzer, pyright): decide the tool category and how they appear in the report, add catalog entries and detection (filesystem and trusted-dir only, no exec of home-directory binaries), tests, and a README row.
+- [ ] Machine-level language server detection (e.g. typescript-language-server, gopls, rust-analyzer, pyright on `PATH`, Mason, VS Code extension bundles, Zed, rustup): decide the tool category, add catalog entries and detection (filesystem and trusted-dir only, no exec of home-directory binaries), tests, and a README row. The agent-config half is done (`--lsp`, see Done); a later step could join the two (configured server vs binary present).
+- [ ] Decide how much LSP detail the default run and `--audit` show, and whether `--lsp` folds into a future `--verbose` flag for the main audit and targeted scans.
 - [ ] Make CLI usage more interactive (needs design first): keep the default non-interactive path unchanged for scripts and pipes, and add an opt-in layer (TTY or `--interactive`), e.g. a guided menu for format/output/audit, a browse view for per-tool evidence and findings, and scan progress on stderr. Decide scope and whether to add a dependency (`readline` + ANSI vs a prompt/TUI library).
 - [ ] Honor custom data/config roots for footprint-only tools: 9Router `DATA_DIR`, Headroom `HEADROOM_WORKSPACE_DIR`/`HEADROOM_CONFIG_DIR` (`src/adapters/router9.ts`), ECC and Oh My OpenAgent installs under non-default homes. Needs a safe rule (absolute path only, as `FX_HOME` in `src/adapters/fx.ts`) since `DATA_DIR` is a generic name.
 - [ ] Extend ECC detection (`src/adapters/ecc.ts`) beyond Claude: it also writes install state for other harnesses (e.g. `~/.grok/ecc/install-state.json`, `~/.qwen/ecc-install-state.json`, Codex/Antigravity plugin dirs). Confirm exact paths against the ECC repo before adding. The bare `ecc` executable is intentionally unchecked (too generic).
@@ -69,6 +70,8 @@
 
 Known coverage gaps remain for these additions; most detections have fixture coverage, not real-install verification.
 
+- **Agent LSP servers (`--lsp`):** built-in and auto-downloaded servers are not listed (OpenCode built-ins and `~/.cache/opencode/bin`, Crush root-marker auto-start, Grok's `~/.grok/cache/lsp`); Crush `crushrc` is not parsed (format unverified); Grok CLI is skipped because its LSP settings (`~/.grok/user-settings.json` `lsp`, from `superagent-ai/grok-cli`) may belong to a different Grok CLI than the adapter's `config.toml`; Copilot root `lsp.json` and plugin LSP files are unverified; Claude `lspServers` file-path form is ignored; Kiro IDE uses VS Code extensions instead. Only the Claude Code `pyright-lsp` plugin was checked on a real install.
+
 - **All footprint-only tools** (`footprintAdapter()` in `src/adapters/shared.ts`): evidence is path existence only. No version, no components, no capabilities, no config parsing. Custom data roots (`DATA_DIR`, `HEADROOM_WORKSPACE_DIR`) are not followed.
 - **No pip/pipx, curl-installer or Windows detection:** Python- and script-installed tools (Headroom, Archon curl install, Beads install script) are found only via `PATH` or footprint. Windows paths are not checked for any of them.
 - **ECC:** Claude-only footprint; other harness install-state files (Grok, Qwen, Codex, Antigravity) not checked; bare `ecc` executable skipped on purpose; plugin-only (`ecc@ecc`) installs appear only as a Claude plugin component.
@@ -96,6 +99,7 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 
 ## Done
 
+- [x] Agent LSP server inventory behind opt-in `--lsp` (`src/adapters/lsp.ts`, `src/adapters/lsp-claude.ts`): configured server names as `lsp` components for OpenCode, Crush, GitHub Copilot CLI, Kiro CLI and enabled Claude Code plugins; the adapter is registered only with the flag, so default reports are unchanged. Design: `docs/superpowers/specs/2026-12-19-lsp-inventory-design.md`.
 - [x] Health score 96 to 98: split the 203-line `agentAdapter().scan` into `scanConfig`/`scanDirectory` plus `config-parsers.ts`, `skills.ts` and `sink.ts` (JSON report byte-identical before and after on the dev machine). Remaining health targets (fallow health): `scanDirectory`, `agentAdapter().scan`, `findSkills`, `run` in `src/cli.ts`, `packages` in `src/sources/shared.ts`, `findOnPath`, `skillSection`, `scan` in `src/scan.ts`, `audit`.
 - [x] Shared user-level skill roots: `~/.agents/skills` and `~/.config/agents/skills` (plus project `.agents/skills`) are reported by `src/adapters/generic.ts` as an inferred "Unattributed agent resources" entry using the shared skill scan (containers and links), so their skills show in `--skills`/JSON/Markdown/HTML and in the unique total.
 - [x] Symlink-aware skill surfacing: `ReadonlyFs.links()` (`src/fs.ts`) reads symlink names and raw targets without following them; `src/adapters/shared.ts` lists linked skills with a `linkTarget`, resolving targets textually inside known skill roots and reporting dangling links (missing), out-of-root links (`skill-link-outside-roots`) and chained links (unverified); `--skills` marks linked/broken skills, shows per-tool linked counts and a unique total. On the dev machine Claude Code went from 22 to 85 skills (63 linked).
