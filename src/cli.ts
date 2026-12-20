@@ -40,10 +40,11 @@ import { dpkgAdapter as dpkg } from './sources/dpkg.js';
 import { homebrewAdapter as homebrew } from './sources/homebrew.js';
 import { managedAdapter as managed } from './sources/managed.js';
 import { npmAdapter as npm } from './sources/npm.js';
+import { lspAdapter as lsp } from './adapters/lsp.js';
 import { pnpmAdapter as pnpm } from './sources/pnpm.js';
 import { rpmAdapter as rpm } from './sources/rpm.js';
 
-const usage = 'Usage: agent-inventory [--format terminal|json|md|html] [--output PATH] [--audit] [--skills] [--help] [--version]';
+const usage = 'Usage: agent-inventory [--format terminal|json|md|html] [--output PATH] [--audit] [--skills] [--lsp] [--help] [--version]';
 export type CliIo = {
   stdout(text: string): void;
   stderr(text: string): void;
@@ -54,14 +55,14 @@ export type CliIo = {
 
 const formats = ['terminal', 'json', 'md', 'html'] as const;
 type Format = (typeof formats)[number];
-type Options = { format: Format; output?: string; expanded: boolean; skills: boolean };
+type Options = { format: Format; output?: string; expanded: boolean; skills: boolean; lsp: boolean };
 type Exit = { code: number; stdout?: string; stderr?: string };
 
 const exits: Record<string, Exit> = {
   '--help': { code: 0, stdout: `${usage}\n` },
   '--version': { code: 0, stdout: '0.0.1\n' },
 };
-const toggles: Record<string, Partial<Options>> = { '--audit': { expanded: true }, '--skills': { skills: true } };
+const toggles: Record<string, Partial<Options>> = { '--audit': { expanded: true }, '--skills': { skills: true }, '--lsp': { lsp: true } };
 // A value flag returns the options it sets, or undefined when its value is missing or invalid.
 const valueFlags: Record<string, (value: string | undefined) => Partial<Options> | undefined> = {
   '--format': value => ((formats as readonly (string | undefined)[]).includes(value) ? { format: value as Format } : undefined),
@@ -74,7 +75,7 @@ const usageError = (arg: string): string =>
   Object.hasOwn(valueHints, arg) ? `${arg} requires ${valueHints[arg]}` : `Unknown option: ${arg}`;
 
 function parseArgs(argv: string[]): Options | Exit {
-  const options: Options = { format: 'terminal', expanded: false, skills: false };
+  const options: Options = { format: 'terminal', expanded: false, skills: false, lsp: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (Object.hasOwn(exits, arg)) return exits[arg];
@@ -152,7 +153,8 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
       fs: createReadonlyFs(),
       probe: createMetadataProbe(process.env),
     };
-    const report = await scan(context, adapters);
+    // --lsp is opt-in: without it the LSP adapter never runs, so default reports are unchanged.
+    const report = await scan(context, parsed.lsp ? [...adapters, lsp] : adapters);
     const text = render(report, parsed, io.columns);
     if (parsed.output) await io.writeFile(parsed.output, text);
     else io.stdout(text);

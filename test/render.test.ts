@@ -315,3 +315,18 @@ test('Markdown and HTML add counts, a summary, short home paths and a readable t
     assert.ok(html.includes(text), text);
   assert.equal(html.includes(`${home}/.a`), false);
 });
+
+test('terminal shows LSP lines per scope', () => {
+  const at = (scope: 'user' | 'project', path: string) => ({ ...source, scope, path });
+  const tool: Tool = {
+    ...report.tools[0],
+    name: 'Agent',
+    components: [
+      { kind: 'lsp', name: 'gopls', source: at('user', '/a') },
+      { kind: 'lsp', name: 'pyright', source: at('project', '/b') },
+      { kind: 'lsp', name: 'gopls', source: at('user', '/c') },
+    ],
+  };
+  const text = renderTerminal({ ...report, tools: [tool] });
+  assert.match(text, /\n {2}LSP user: gopls\n {2}LSP project: pyright\n/);
+});

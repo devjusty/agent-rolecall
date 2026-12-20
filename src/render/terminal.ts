@@ -36,23 +36,29 @@ function footprintBasis(tool: Tool): string {
   return tool.footprint && text ? `: ${text}` : '';
 }
 
-function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
-  const plugins = [...new Set(tool.components.filter(c => c.kind === 'plugin').map(c => c.name))].sort();
-  const mcpGroups = new Map<string, { scope: string; profile?: string; names: Set<string> }>();
+// `<label> <scope>[ (profile)]: names` per scope and profile, for name-only components such as MCP and LSP servers.
+function scopedLines(tool: Tool, kind: Component['kind'], label: string, width?: number): string[] {
+  const groups = new Map<string, { scope: string; profile?: string; names: Set<string> }>();
   for (const component of tool.components) {
-    if (component.kind !== 'mcp') continue;
+    if (component.kind !== kind) continue;
     const key = `${component.source.scope}\0${component.profile ?? ''}`;
-    const group = mcpGroups.get(key) ?? { scope: component.source.scope, profile: component.profile, names: new Set<string>() };
+    const group = groups.get(key) ?? { scope: component.source.scope, profile: component.profile, names: new Set<string>() };
     group.names.add(component.name);
-    mcpGroups.set(key, group);
+    groups.set(key, group);
   }
-  const mcpLines = [...mcpGroups.values()]
+  return [...groups.values()]
     .sort(
       (a, b) =>
         ['user', 'project', 'system'].indexOf(a.scope) - ['user', 'project', 'system'].indexOf(b.scope) ||
         (a.profile ?? '').localeCompare(b.profile ?? ''),
     )
-    .flatMap(group => list('  ', `MCP ${group.scope}${group.profile ? ` (${group.profile})` : ''}`, [...group.names].sort(), width));
+    .flatMap(group => list('  ', `${label} ${group.scope}${group.profile ? ` (${group.profile})` : ''}`, [...group.names].sort(), width));
+}
+
+function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
+  const plugins = [...new Set(tool.components.filter(c => c.kind === 'plugin').map(c => c.name))].sort();
+  const mcpLines = scopedLines(tool, 'mcp', 'MCP', width);
+  const lspLines = scopedLines(tool, 'lsp', 'LSP', width);
   const counts = !expanded
     ? []
     : (['skill', 'hook'] as const)
@@ -64,6 +70,7 @@ function entry(tool: Tool, expanded: boolean, home: string, width?: number): str
     ...(counts.length ? [`  ${counts.join(', ')}`] : []),
     ...(plugins.length ? list('  ', 'Plugins', plugins, width) : []),
     ...mcpLines,
+    ...lspLines,
   ];
 }
 
