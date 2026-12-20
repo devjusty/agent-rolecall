@@ -248,3 +248,74 @@ test('malformed installed_plugins.json gives one malformed-config finding', asyn
       [['malformed-config', index, 'claude-code']],
     );
   }));
+
+test('Claude plugin manifest is evidence only when it declares servers', async () =>
+  fixture(async ctx => {
+    const lspPlugin = cacheDir(ctx, 'official', 'pyright-lsp', '1.0.0');
+    const other = cacheDir(ctx, 'official', 'other', '1.0.0');
+    await put(join(ctx.home, '.claude', 'plugins', 'installed_plugins.json'), {
+      version: 2,
+      plugins: {
+        'pyright-lsp@official': [{ scope: 'user', installPath: lspPlugin }],
+        'other@official': [{ scope: 'local', projectPath: ctx.cwd, installPath: other }],
+      },
+    });
+    await put(join(lspPlugin, '.claude-plugin', 'plugin.json'), { lspServers: { pyright: {} } });
+    await put(join(other, '.claude-plugin', 'plugin.json'), { name: 'other' });
+    await put(join(other, '.lsp.json'), { gopls: {} });
+    await put(join(ctx.home, '.claude', 'settings.json'), {
+      enabledPlugins: { 'pyright-lsp@official': true, 'other@official': true },
+    });
+    const tool = find((await lspAdapter.scan(ctx)).tools, 'claude-code');
+    assert.deepEqual(lsp(tool).sort(), [
+      ['gopls', 'user'],
+      ['pyright', 'user'],
+    ]);
+    assert.deepEqual(
+      tool?.evidence.map(e => e.path).sort(),
+      [
+        join(ctx.home, '.claude', 'plugins', 'installed_plugins.json'),
+        join(lspPlugin, '.claude-plugin', 'plugin.json'),
+        join(other, '.lsp.json'),
+      ].sort(),
+    );
+  }));
+
+test('missing installed_plugins.json gives no findings or components', async () =>
+  fixture(async ctx => {
+    await put(join(ctx.home, '.claude', 'settings.json'), { enabledPlugins: { 'x@m': true } });
+    const result = await lspAdapter.scan(ctx);
+    assert.deepEqual(result, { tools: [], findings: [] });
+  }));
+
+test('malformed or empty Claude LSP files give one finding each', async () =>
+  fixture(async ctx => {
+    const install = cacheDir(ctx, 'official', 'pyright-lsp', '1.0.0');
+    await claudePlugin(
+      ctx,
+      { scope: 'user', installPath: install },
+      {
+        [join(install, '.lsp.json')]: '{',
+        [join(install, '.claude-plugin', 'plugin.json')]: '{',
+        [join(ctx.home, '.claude', 'settings.json')]: { enabledPlugins: { 'pyright-lsp@official': true } },
+      },
+    );
+    const { findings } = await lspAdapter.scan(ctx);
+    assert.deepEqual(findings.map(f => [f.code, f.path]).sort(), [
+      ['malformed-config', join(install, '.claude-plugin', 'plugin.json')],
+      ['malformed-config', join(install, '.lsp.json')],
+    ]);
+    await put(join(ctx.home, '.claude', 'plugins', 'installed_plugins.json'), ' ');
+    const empty = await lspAdapter.scan(ctx);
+    assert.deepEqual(
+      empty.findings.map(f => [f.code, f.severity]),
+      [['empty-config', 'info']],
+    );
+  }));
+
+test('malformed shared file gives one finding without --lsp too', async () =>
+  fixture(async ctx => {
+    await put(join(ctx.home, '.config', 'opencode', 'opencode.json'), '{');
+    const report = await scan(ctx, [opencodeAdapter]);
+    assert.equal(report.findings.filter(f => f.code === 'malformed-config').length, 1);
+  }));

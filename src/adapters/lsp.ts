@@ -15,6 +15,8 @@ export type LspFile = {
   scope: Evidence['scope'];
   // True when the agent adapter already reads this file: no evidence or findings here, so nothing is reported twice.
   shared: boolean;
+  // Evidence only when the file declares at least one server (Claude plugin manifests, which every plugin has).
+  evidenceOnlyWithServers?: boolean;
   servers: (object: Record<string, unknown>) => unknown;
 };
 
@@ -45,7 +47,10 @@ async function readLspFile(context: ScanContext, file: LspFile, sink: Sink): Pro
     detector: 'lsp',
     confidence: 'confirmed',
   };
-  if (!file.shared) sink.evidence.push(source);
+  const record = () => {
+    if (!file.shared) sink.evidence.push(source);
+  };
+  if (!file.evidenceOnlyWithServers) record();
   if (!text.value.trim()) return void finding('empty-config', 'info', 'Configuration is empty');
   let object: Record<string, unknown>;
   try {
@@ -53,7 +58,9 @@ async function readLspFile(context: ScanContext, file: LspFile, sink: Sink): Pro
   } catch {
     return void finding('malformed-config', 'warning', 'Configuration is malformed');
   }
+  const before = sink.components.length;
   addLspServers(sink, source, file.servers(object));
+  if (file.evidenceOnlyWithServers && sink.components.length > before) record();
 }
 
 function lspFiles(context: ScanContext): LspFile[] {

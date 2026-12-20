@@ -1,4 +1,4 @@
-import { isAbsolute, join, normalize, relative } from 'node:path';
+import { isAbsolute, join, normalize, relative, sep } from 'node:path';
 import type { Evidence, ScanContext } from '../model.js';
 import type { LspFile } from './lsp.js';
 import { parseConfigObject } from './shared.js';
@@ -34,31 +34,32 @@ async function readSettings(context: ScanContext, path: string, scope: Evidence[
 // installed_plugins.json is read only here: evidence plus the generic config findings.
 async function readIndex(context: ScanContext, path: string, sink: Sink): Promise<Json | undefined> {
   const text = await context.fs.readText(path);
-  const finding = (code: string, message: string) =>
-    sink.findings.push({ code, severity: 'warning', message, path, toolId: 'claude-code' });
-  if (text.error) return void finding('unreadable-config', 'Configuration cannot be read');
+  const finding = (code: string, severity: 'warning' | 'info', message: string) =>
+    sink.findings.push({ code, severity, message, path, toolId: 'claude-code' });
+  if (text.error) return void finding('unreadable-config', 'warning', 'Configuration cannot be read');
   if (text.value === undefined) return undefined;
   sink.evidence.push({ path, scope: 'user', kind: 'config', role: 'config', detector: 'lsp', confidence: 'confirmed' });
+  if (!text.value.trim()) return void finding('empty-config', 'info', 'Configuration is empty');
   try {
     const index = parseConfigObject(path, text.value);
     return isObject(index.plugins) ? index.plugins : undefined;
   } catch {
-    return void finding('malformed-config', 'Configuration is malformed');
+    return void finding('malformed-config', 'warning', 'Configuration is malformed');
   }
 }
 
 function insideCache(cacheRoot: string, installPath: unknown): installPath is string {
   if (typeof installPath !== 'string' || !isAbsolute(installPath)) return false;
   const rel = relative(cacheRoot, normalize(installPath));
-  return !!rel && !rel.startsWith('..') && !isAbsolute(rel);
+  return !!rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-// Active install dirs for one plugin key: user installs, and project installs for the current cwd only.
+// Active install dirs for one plugin key: user installs, and project or local installs for the current cwd only.
 function installPaths(context: ScanContext, cacheRoot: string, records: unknown): string[] {
   if (!Array.isArray(records)) return [];
   return records
     .filter(isObject)
-    .filter(r => r.scope === 'user' || (r.scope === 'project' && r.projectPath === context.cwd))
+    .filter(r => r.scope === 'user' || ((r.scope === 'project' || r.scope === 'local') && r.projectPath === context.cwd))
     .map(r => r.installPath)
     .filter(path => insideCache(cacheRoot, path))
     .map(path => normalize(path as string));
@@ -86,19 +87,20 @@ export async function claudeLspFiles(context: ScanContext, sink: Sink): Promise<
   const index = await readIndex(context, join(pluginsRoot, 'installed_plugins.json'), sink);
   if (!index) return [];
   const files: LspFile[] = [];
-  const file = (path: string, scope: Evidence['scope'], shared: boolean, servers: LspFile['servers']): LspFile => ({
+  const file = (path: string, scope: Evidence['scope'], servers: LspFile['servers'], manifest = false): LspFile => ({
     toolId: 'claude-code',
     toolName: 'Claude Code',
     path,
     scope,
-    shared,
+    shared: false,
+    evidenceOnlyWithServers: manifest,
     servers,
   });
   for (const [key, scope] of enabled) {
     for (const dir of installPaths(context, cacheRoot, index[key])) {
-      files.push(file(join(dir, '.lsp.json'), scope, false, object => object));
-      // Every plugin has a manifest; treat it as shared so manifests without LSP servers add no evidence or findings.
-      files.push(file(join(dir, '.claude-plugin', 'plugin.json'), scope, true, manifestServers));
+      files.push(file(join(dir, '.lsp.json'), scope, object => object));
+      // Every plugin has a manifest: it becomes evidence only when it declares LSP servers.
+      files.push(file(join(dir, '.claude-plugin', 'plugin.json'), scope, manifestServers, true));
     }
   }
   return files;
