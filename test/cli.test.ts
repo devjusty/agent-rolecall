@@ -105,6 +105,9 @@ test('the status line is cut to fit the terminal and never wraps', () => {
   const cells = [...wide].reduce((sum, ch) => sum + ((ch.codePointAt(0) ?? 0) < 0x80 ? 1 : 2), 0);
   assert.ok(cells < 16, `${wide} uses ${cells} cells`);
   assert.ok(wide.endsWith('...'));
+  // A newline or tab in a folder name must not break the line.
+  assert.equal(fitStatusLine('in ~/a\nb\tc\u001b[2J', 80), 'in ~/a?b?c?[2J');
+  assert.equal(fitStatusLine('in ~/a\nb'), 'in ~/a?b');
 });
 
 test('the bin shows no scanning line when stderr is not a terminal', () => {

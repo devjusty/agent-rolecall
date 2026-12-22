@@ -200,10 +200,13 @@ function render(report: Report, options: Options, columns?: number): string {
 
 // Cuts the status line so it never wraps (a wrapped line would leave its first rows behind when erased). Non-ASCII
 // characters count as two cells, which may cut early but never overflows; too narrow a terminal gets no line.
-export function fitStatusLine(text: string, columns?: number): string {
+export function fitStatusLine(status: string, columns?: number): string {
+  // Control characters (a newline or tab in a folder name) would break the single-line status: show them as '?'.
+  const isControl = (code: number): boolean => code < 0x20 || (code >= 0x7f && code < 0xa0);
+  const chars = [...status].map(ch => (isControl(ch.codePointAt(0) ?? 0) ? '?' : ch));
+  const text = chars.join('');
   if (!columns) return text;
   const cells = (ch: string): number => ((ch.codePointAt(0) ?? 0) < 0x80 ? 1 : 2);
-  const chars = [...text];
   if (chars.reduce((sum, ch) => sum + cells(ch), 0) < columns) return text;
   if (columns < 8) return '';
   let out = '';
