@@ -40,7 +40,7 @@ Summary: 2 agents, 1 developer tool, 1 finding
 
 Terminal output shortens your home directory to `~` (the `Scope:` line keeps the full paths), collapses several executable paths to the first one plus `(+N more)`, and, when stdout is a terminal, wraps long plugin, MCP server, and skill lists to the terminal width. Piped output and `--output` files are never wrapped. Wrapping and path shortening apply to the terminal format only.
 
-Plugins found in configuration or plugin directories are listed under their tool (names only; local-path entries show as `[unverified plugin]`). Configured MCP server names are also listed under their owning tool; this reports declarations, not installed or running servers. With `--lsp`, configured language-server names are listed the same way.
+Plugins found in configuration or plugin directories are listed under their tool (names only; local-path entries show as `[unverified plugin]`). Configured MCP server names are also listed under their owning tool; this reports declarations, not installed or running servers. `--lsp` lists configured language-server names in an LSP-only view.
 
 `installed` means an executable on `PATH` or a recognized installed package was detected. Cline has no executable or package mapping, so it can only appear as `footprint`. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. A footprint entry says what it rests on, e.g. `footprint: config only` or `footprint: skills only` (JSON: `basis`, a list drawn from `executable`, `package`, `extension`, `config`, `instructions`, `skills`, `plugins`, `hooks`, `rules`, `data`; additive, `schemaVersion` stays 1). A product missing from the report is not proof that it is absent from the computer.
 
@@ -49,6 +49,9 @@ Plugins found in configuration or plugin directories are listed under their tool
 ```sh
 # Show findings beneath the terminal overview
 node bin/agent-inventory.mjs --audit
+
+# Focus on part of the inventory (combinable)
+node bin/agent-inventory.mjs --agents --skills
 
 # Save reports instead of printing to stdout
 node bin/agent-inventory.mjs --format json --output inventory.json
@@ -59,14 +62,33 @@ node bin/agent-inventory.mjs --help
 node bin/agent-inventory.mjs --version
 ```
 
-| Option                              | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--format terminal\|json\|md\|html` | Choose the output format; `terminal` is the default.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `--output PATH`                     | Write the report to one file instead of stdout.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `--audit`                           | Expand findings in terminal output and add per-tool `Skills: N, Hooks: N` counts (zero counts omitted; counted per scope, not deduplicated). JSON, Markdown, and HTML include findings and components without it.                                                                                                                                                                                                                                                                            |
-| `--skills`                          | Replace the terminal agent and developer-tool lists with a "Skills" section listing each tool's skill names grouped by scope (`user`, `project`), with linked, broken-link and missing-`SKILL.md` skills flagged, per-tool linked counts, and a closing total of skill entries versus unique skill sources. The findings count is kept (add `--audit` to expand them); the closing `Summary:` line is omitted. Other formats already list every skill as a component, so they are unchanged. |
-| `--lsp`                             | Opt in to language-server (LSP) inventory: add each supported agent's configured LSP server names as `lsp` components in every format, and `LSP <scope>: ...` lines in the terminal view (not in `--skills`). Without it, no LSP configuration is read and reports are unchanged. See [Configured LSP servers](docs/agents.md#configured-lsp-servers-opt-in---lsp).                                                                                                                          |
-| `--help` / `--version`              | Print information without scanning. `-help` and `-H` are aliases of `--help`.                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Option                              | Behavior                                                                                                                                                                                                                   |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--format terminal\|json\|md\|html` | Choose the output format; `terminal` is the default.                                                                                                                                                                       |
+| `--output PATH`                     | Write the report (focused, if a focus flag is given) to one file instead of stdout.                                                                                                                                        |
+| `--audit`                           | Expand findings in terminal output and add per-tool `Skills: N, Hooks: N` counts (zero counts omitted; counted per scope, not deduplicated). JSON, Markdown, and HTML include findings and components without it.          |
+| `--agents`                          | Focus: only coding agents.                                                                                                                                                                                                 |
+| `--developer-tools`                 | Focus: only developer tools.                                                                                                                                                                                               |
+| `--skills`                          | Focus: only skills. The terminal lists each tool's skill names grouped by scope, flags linked, broken-link and missing-`SKILL.md` skills, shows per-tool linked counts and a total of skill entries versus unique sources. |
+| `--plugins`                         | Focus: only plugins, grouped by tool and scope.                                                                                                                                                                            |
+| `--hooks`                           | Focus: only hooks, grouped by tool and scope.                                                                                                                                                                              |
+| `--mcp`                             | Focus: only configured MCP server names, grouped by tool, scope and VS Code profile.                                                                                                                                       |
+| `--lsp`                             | Focus: only configured LSP server names. Also the only way LSP configuration is read; see [Configured LSP servers](docs/agents.md#configured-lsp-servers-opt-in---lsp).                                                    |
+| `--help` / `--version`              | Print information without scanning. `--help` lists every option, the exit codes and examples; `-help` and `-H` are aliases.                                                                                                |
+
+### Focus flags
+
+Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear; component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
+
+```sh
+node bin/agent-inventory.mjs --agents --skills                    # agents' skills only
+node bin/agent-inventory.mjs --skills --mcp                       # skills and MCP servers, any tool
+node bin/agent-inventory.mjs --mcp --format md --output mcp.md    # save a focused Markdown report
+```
+
+A focused report says so: the terminal, Markdown and HTML show a `View: ...` line, and JSON gets a `view` array (for example `["agents", "skills"]`; absent for a full report, `schemaVersion` stays 1). Findings follow the view: scan-wide findings always show, a tool's findings show in tool views, and in component views only findings about those components show (JSON `kinds` on each finding). A tool whose config cannot be read stays visible in a component view with its warning. Markdown and HTML leave out tables the view excludes; component views show only the Components and Findings tables. The exit code always comes from the full scan, so a focus never hides an incomplete scan. `--audit` expands findings within the active view.
+
+Changed in this version: `--skills` now narrows JSON, Markdown and HTML too and keeps the closing `Summary:` line; `--lsp` is now an LSP-only view instead of adding LSP lines to the full report.
 
 The HTML report is self-contained and can be opened locally. Markdown and HTML include tool, component, comparison, and finding tables. JSON is the machine-readable format. Unknown or incomplete options exit with code `2`; a globally incomplete scan exits with code `1` while still producing a report when possible. Exit code `1` also results when the `--output` file cannot be written (for example, a missing parent directory): the CLI prints `Inventory could not complete.` and no report. `--output` overwrites an existing file without prompting. Individual detector warnings need not make the whole scan fail.
 

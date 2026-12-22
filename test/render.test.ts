@@ -4,6 +4,7 @@ import type { Basis, Report, Tool } from '../src/model.js';
 import { renderHtml } from '../src/render/html.js';
 import { renderJson } from '../src/render/json.js';
 import { renderMarkdown } from '../src/render/markdown.js';
+import { visibleSections } from '../src/render/shared.js';
 import { renderTerminal } from '../src/render/terminal.js';
 
 const path = '/tmp/a|`<>&"\'';
@@ -193,13 +194,14 @@ test('--skills terminal section groups skill names by scope and flags missing ma
     findings: [],
     comparison: { tools: [] },
   };
-  const out = renderTerminal(report, false, true);
+  const out = renderTerminal({ ...report, view: ['skills'] });
   assert.match(
     out,
     /\nSkills\n- Claude Code \(4\)\n {2}user \(2\): a, b\n {2}project \(2\): bad \(missing SKILL\.md\), p\nTotal: 4 skill entries, 4 unique\n\nFindings: 0/,
   );
   assert.doesNotMatch(renderTerminal(report), /\nSkills\n/);
-  assert.doesNotMatch(out, /Agents|Developer tools|Summary:/);
+  assert.doesNotMatch(out, /Agents|Developer tools/);
+  assert.match(out, /\nSummary: /);
 });
 
 test('terminal shortens home paths, collapses extra executables, counts sections and wraps long lists', () => {
@@ -233,7 +235,7 @@ test('terminal shortens home paths, collapses extra executables, counts sections
   assert.match(plain, /Developer tools \(0\)/);
   assert.match(plain, /WARNING cursor: w \(~\/\.cursor\/x\)/);
   assert.match(plain, /Summary: 1 agent, 0 developer tools, 2 findings \(1 warning\)\n$/);
-  const wrapped = renderTerminal(sample, false, false, 40);
+  const wrapped = renderTerminal(sample, false, 40);
   assert.match(wrapped, / {2}Plugins: alpha-plugin, beta-plugin,\n {11}delta-plugin, gamma-plugin\n/);
   assert.ok(wrapped.split('\n').every(l => l.length <= 40 || !l.includes('Plugins')));
 });
@@ -329,4 +331,62 @@ test('terminal shows LSP lines per scope', () => {
   };
   const text = renderTerminal({ ...report, tools: [tool] });
   assert.match(text, /\n {2}LSP user: gopls\n {2}LSP project: pyright\n/);
+});
+
+test('visibleSections follows the view', () => {
+  const at = (view?: string[]) => visibleSections({ ...report, view });
+  assert.deepEqual(at(), { agents: true, developerTools: true, components: [] });
+  assert.deepEqual(at(['agents']), { agents: true, developerTools: false, components: [] });
+  assert.deepEqual(at(['agents', 'mcp']), { agents: false, developerTools: false, components: ['mcp'] });
+  assert.deepEqual(at(['mcp', 'skills']), { agents: false, developerTools: false, components: ['skill', 'mcp'] });
+});
+
+test('terminal component views list each kind by tool and scope', () => {
+  const at = (scope: 'user' | 'project') => ({ ...source, scope });
+  const tool: Tool = {
+    ...report.tools[0],
+    name: 'Agent',
+    components: [
+      { kind: 'hook', name: 'PreToolUse', source: at('user') },
+      { kind: 'mcp', name: 'fallow', source: at('project') },
+    ],
+  };
+  const text = renderTerminal({ ...report, tools: [tool], view: ['hooks', 'mcp'] });
+  assert.match(text, /\nView: hooks, mcp\n/);
+  assert.match(text, /\nHooks\n- Agent\n {2}user: PreToolUse\n\nMCP servers\n- Agent\n {2}project: fallow\n\nFindings: 1\n/);
+  assert.doesNotMatch(text, /Agents \(|Developer tools \(/);
+  assert.match(text, /\nSummary: /);
+  assert.match(renderTerminal({ ...report, tools: [], view: ['plugins'] }), /\nPlugins\n- None detected\n/);
+});
+
+test('terminal tool views omit the other category', () => {
+  const text = renderTerminal({ ...report, view: ['agents'] });
+  assert.match(text, /\nAgents \(1\)\n/);
+  assert.doesNotMatch(text, /Developer tools/);
+});
+
+test('Markdown and HTML omit sections outside the view', () => {
+  for (const render of [renderMarkdown, renderHtml]) {
+    const full = render(report);
+    for (const header of ['Agents (', 'Developer tools (', 'Components (', 'Comparison (', 'Findings ('])
+      assert.ok(full.includes(header), header);
+    assert.ok(!full.includes('View:'));
+    const agents = render({ ...report, view: ['agents'] });
+    assert.ok(agents.includes('View: agents'));
+    assert.ok(agents.includes('Agents (') && !agents.includes('Developer tools'));
+    const mcp = render({ ...report, view: ['mcp'] });
+    assert.ok(mcp.includes('View: mcp'));
+    assert.ok(mcp.includes('Components (') && mcp.includes('Findings ('));
+    assert.ok(!mcp.includes('Agents (') && !mcp.includes('Developer tools') && !mcp.includes('Comparison ('));
+  }
+});
+
+test('component sections name tools known only through findings', () => {
+  const text = renderTerminal({
+    ...report,
+    tools: [],
+    findings: [{ code: 'unreadable-config', severity: 'warning', message: 'x', toolId: 'cursor', kinds: ['mcp'] }],
+    view: ['mcp'],
+  });
+  assert.match(text, /\nMCP servers\n- cursor: none listed; see findings \(1\)\n/);
 });

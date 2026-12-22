@@ -35,7 +35,7 @@ async function readSettings(context: ScanContext, path: string, scope: Evidence[
 async function readIndex(context: ScanContext, path: string, sink: Sink): Promise<Json | undefined> {
   const text = await context.fs.readText(path);
   const finding = (code: string, severity: 'warning' | 'info', message: string) =>
-    sink.findings.push({ code, severity, message, path, toolId: 'claude-code' });
+    sink.findings.push({ code, severity, message, path, toolId: 'claude-code', kinds: ['lsp'] });
   if (text.error) return void finding('unreadable-config', 'warning', 'Configuration cannot be read');
   if (text.value === undefined) return undefined;
   sink.evidence.push({ path, scope: 'user', kind: 'config', role: 'config', detector: 'lsp', confidence: 'confirmed' });

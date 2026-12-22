@@ -40,6 +40,8 @@ export type Finding = {
   message: string;
   toolId?: string;
   path?: string;
+  // Component kinds this finding is about, set where it is created; absent for tool-level and scan-wide findings.
+  kinds?: Component['kind'][];
 };
 
 export type Comparison = {
@@ -59,6 +61,8 @@ export type Report = {
   tools: Tool[];
   findings: Finding[];
   comparison: Comparison;
+  // Active focus flags (sorted, without dashes) when the report was narrowed; absent for a full report.
+  view?: string[];
 };
 
 export type ReadResult<T> = { value?: T; error?: 'unreadable' | 'too-large' };

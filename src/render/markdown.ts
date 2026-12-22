@@ -1,5 +1,5 @@
 import type { Report, Tool } from '../model.js';
-import { friendlyTime, statusLabel, summaryLine, tilde, toolNamer } from './shared.js';
+import { friendlyTime, statusLabel, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 
 function cell(value: string): string {
   return value
@@ -22,24 +22,39 @@ export function renderMarkdown(report: Report): string {
   const agents = report.tools.filter(tool => tool.category === 'agent');
   const developers = report.tools.filter(tool => tool.category === 'developer-tool');
   const components = report.tools.flatMap(tool => tool.components.map(c => [tool, c] as const));
+  const visible = visibleSections(report);
+  const view = viewLine(report);
+  const toolTable = (title: string, tools: Tool[]): string[] => [
+    `## ${title} (${tools.length})`,
+    '| Tool | Status | Install sources |',
+    '| --- | --- | --- |',
+    ...rows(tools),
+    '',
+  ];
+  // Component views show only the Components and Findings tables.
+  const comparison = visible.components.length
+    ? []
+    : [
+        `## Comparison (${report.comparison.tools.length})`,
+        '| Tool | Presence | Capabilities | Info | Warning | Error |',
+        '| --- | --- | --- | ---: | ---: | ---: |',
+        ...report.comparison.tools.map(
+          item =>
+            `| ${cell(nameOf(item.id))} | ${cell(statusLabel(item))} | ${cell(item.capabilities.join(', ') || '—')} | ${item.findings.info} | ${item.findings.warning} | ${item.findings.error} |`,
+        ),
+        '',
+      ];
   return [
     '# Agent Inventory',
     '',
     `Generated: ${cell(friendlyTime(report.generatedAt))}`,
     `Scope: ${cell(report.scope.home)} + ${cell(report.scope.cwd)}`,
+    ...(view ? [cell(view)] : []),
     '',
     `Summary: ${summaryLine(report)}`,
     '',
-    `## Agents (${agents.length})`,
-    '| Tool | Status | Install sources |',
-    '| --- | --- | --- |',
-    ...rows(agents),
-    '',
-    `## Developer tools (${developers.length})`,
-    '| Tool | Status | Install sources |',
-    '| --- | --- | --- |',
-    ...rows(developers),
-    '',
+    ...(visible.agents ? toolTable('Agents', agents) : []),
+    ...(visible.developerTools ? toolTable('Developer tools', developers) : []),
     `## Components (${components.length})`,
     '| Tool | Scope | Kind | Name | Path |',
     '| --- | --- | --- | --- | --- |',
@@ -48,14 +63,7 @@ export function renderMarkdown(report: Report): string {
         `| ${cell(tool.name)} | ${c.source.scope} | ${c.kind} | ${cell(c.name)} | ${home(c.referencedPath || c.source.path)} |`,
     ),
     '',
-    `## Comparison (${report.comparison.tools.length})`,
-    '| Tool | Presence | Capabilities | Info | Warning | Error |',
-    '| --- | --- | --- | ---: | ---: | ---: |',
-    ...report.comparison.tools.map(
-      item =>
-        `| ${cell(nameOf(item.id))} | ${cell(statusLabel(item))} | ${cell(item.capabilities.join(', ') || '—')} | ${item.findings.info} | ${item.findings.warning} | ${item.findings.error} |`,
-    ),
-    '',
+    ...comparison,
     `## Findings (${report.findings.length})`,
     '| Severity | Tool | Finding | Path |',
     '| --- | --- | --- | --- |',

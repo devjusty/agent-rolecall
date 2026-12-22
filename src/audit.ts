@@ -30,6 +30,7 @@ export function audit(tools: Tool[], findings: Finding[]): Finding[] {
       if (component.status === 'missing' && ['hook', 'skill'].includes(component.kind)) {
         output.push({
           code: 'missing-reference',
+          kinds: [component.kind],
           severity: 'warning',
           message: `Referenced ${component.kind} is missing`,
           toolId: tool.id,

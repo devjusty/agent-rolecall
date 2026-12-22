@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { type CliIo, run } from '../src/cli.js';
 import type { ScanContext } from '../src/model.js';
 import { renderTerminal } from '../src/render/terminal.js';
+import { focusFlags } from '../src/view.js';
 import { makeTempDir } from './helpers.js';
 
 function io(): { io: CliIo; output: string[]; errors: string[]; files: { path: string; text: string }[] } {
@@ -205,7 +206,7 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
           encoding: 'utf8',
         });
         const report = JSON.parse(json.stdout);
-        const wrapped = renderTerminal(report, false, false, 38);
+        const wrapped = renderTerminal(report, false, 38);
         assert.match(wrapped, /MCP user \(default\): alpha-mcp,\n {22}zeta-mcp/);
       }
     }
@@ -342,7 +343,7 @@ test('terminal output ends with a summary and accepts io.columns', async () => {
 test('--lsp is accepted and listed in usage', async () => {
   const help = io();
   assert.equal(await run(['--help'], help.io), 0);
-  assert.match(help.output[0], /\[--lsp\]/);
+  assert.match(help.output[0], /--lsp/);
   const lsp = io();
   assert.equal(await run(['--lsp'], lsp.io), 0);
 });
@@ -404,14 +405,15 @@ test('default run has no LSP data, --lsp adds it without leaking values', async 
       assert.ok(text.includes('gopls'), `gopls missing from ${format}`);
       assert.ok(!text.includes('sk-secret') && !text.includes('TOKEN'), `value leaked in ${format}`);
     }
-    assert.match(await cli(['--lsp']), /LSP user: gopls/);
+    assert.match(await cli(['--lsp']), /\nLSP servers\n(.+\n)*- OpenCode\n {2}user: gopls\n/);
   }));
 
-test('--lsp --skills keeps the skills view', async () =>
+test('--lsp --skills shows both sections', async () =>
   lspFixture(async cli => {
     const text = await cli(['--lsp', '--skills']);
+    assert.match(text, /\nView: lsp, skills\n/);
     assert.match(text, /\nSkills\n/);
-    assert.doesNotMatch(text, /LSP /);
+    assert.match(text, /\nLSP servers\n/);
   }));
 
 test('-help and -H print the same usage as --help without scanning', async () => {
@@ -425,4 +427,99 @@ test('-help and -H print the same usage as --help without scanning', async () =>
   }
   assert.equal(outputs[1], outputs[0]);
   assert.equal(outputs[2], outputs[0]);
+});
+
+test('--help prints the expanded help', async () => {
+  const help = io();
+  help.io.context = undefined;
+  assert.equal(await run(['--help'], help.io), 0);
+  const text = help.output.join('');
+  for (const flag of focusFlags) assert.ok(text.includes(`--${flag}`), flag);
+  assert.match(text, /Exit codes:/);
+  assert.match(text, /Examples:/);
+});
+
+test('usage errors still print the short usage', async () => {
+  const bad = io();
+  assert.equal(await run(['--bogus'], bad.io), 2);
+  assert.ok(bad.errors[0].startsWith('Usage: agent-inventory [--format'));
+  assert.ok(!bad.errors[0].includes('Examples:'));
+  assert.ok(bad.errors[0].includes('Unknown option: --bogus'));
+});
+
+test('every focus flag is accepted', async () => {
+  for (const flag of focusFlags) {
+    const fixture = io();
+    assert.equal(await run([`--${flag}`], fixture.io), 0, flag);
+  }
+});
+
+test('--skills --format json writes a focused report to --output', async () => {
+  const root = await makeTempDir('inventory-focus-cli-');
+  try {
+    const home = join(root, 'home'),
+      cwd = join(root, 'work');
+    await mkdir(join(home, '.claude', 'skills', 'review'), { recursive: true });
+    await writeFile(join(home, '.claude', 'skills', 'review', 'SKILL.md'), '# review');
+    await mkdir(cwd);
+    await writeFile(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { fallow: {} } }));
+    const fixture = io();
+    fixture.io.context = {
+      ...(fixture.io.context as NonNullable<typeof fixture.io.context>),
+      home,
+      cwd,
+      fs: (await import('../src/fs.js')).createReadonlyFs(),
+    };
+    assert.equal(await run(['--skills', '--skills', '--format', 'json', '--output', 'out.json'], fixture.io), 0);
+    assert.equal(fixture.files[0].path, 'out.json');
+    const report = JSON.parse(fixture.files[0].text);
+    assert.deepEqual(report.view, ['skills']);
+    const kinds = new Set(report.tools.flatMap((t: { components: { kind: string }[] }) => t.components.map(c => c.kind)));
+    assert.deepEqual([...kinds], ['skill']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('no focus flag keeps JSON without view', async () => {
+  const fixture = io();
+  assert.equal(await run(['--format', 'json'], fixture.io), 0);
+  assert.equal('view' in JSON.parse(fixture.output[0]), false);
+});
+
+test('focus never hides an incomplete scan', async () => {
+  const fixture = io();
+  const fail = async () => {
+    throw new Error('boom');
+  };
+  fixture.io.context = {
+    ...(fixture.io.context as NonNullable<typeof fixture.io.context>),
+    fs: { stat: fail, readText: fail, list: fail, links: fail, findOnPath: fail },
+    probe: { run: fail },
+  };
+  assert.equal(await run(['--agents', '--format', 'json'], fixture.io), 1);
+  const report = JSON.parse(fixture.output[0]);
+  assert.ok(report.findings.some((f: { code: string }) => f.code === 'scan-incomplete'));
+});
+
+test('a single adapter error with a focus flag still exits 0', async () => {
+  const fixture = io();
+  const base = fixture.io.context as NonNullable<typeof fixture.io.context>;
+  // Only listing fails, so a few adapters error while the scan as a whole completes.
+  fixture.io.context = {
+    ...base,
+    fs: {
+      ...base.fs,
+      async list() {
+        throw new Error('boom');
+      },
+    },
+  };
+  assert.equal(await run(['--agents', '--format', 'json'], fixture.io), 0);
+  const report = JSON.parse(fixture.output[0]);
+  assert.ok(report.findings.some((f: { code: string }) => f.code === 'adapter-error'));
+  assert.equal(
+    report.findings.some((f: { code: string }) => f.code === 'scan-incomplete'),
+    false,
+  );
 });

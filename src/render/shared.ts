@@ -1,4 +1,5 @@
-import type { Basis, Report, Tool } from '../model.js';
+import type { Basis, Component, Report, Tool } from '../model.js';
+import { componentKindOf, type FocusFlag, focusFlags } from '../view.js';
 
 export function basisText(basis: Basis[] = []): string {
   return basis.length === 1 ? `${basis[0]} only` : basis.join(', ');
@@ -28,6 +29,24 @@ export function friendlyTime(iso: string): string {
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
   return match ? `${match[1]} ${match[2]} UTC` : iso;
 }
+
+type Sections = { agents: boolean; developerTools: boolean; components: Component['kind'][] };
+
+// Which report sections a renderer shows for the report's view. Component flags show only their
+// component sections (in flag order); tool flags hide the other category; no view shows everything.
+export function visibleSections(report: Report): Sections {
+  const view = new Set(report.view ?? []);
+  const components = focusFlags.flatMap(flag => {
+    const kind = componentKindOf[flag];
+    return view.has(flag) && kind ? [kind] : [];
+  });
+  if (components.length) return { agents: false, developerTools: false, components };
+  const toolFlags: FocusFlag[] = ['agents', 'developer-tools'];
+  const anyTool = toolFlags.some(flag => view.has(flag));
+  return { agents: !anyTool || view.has('agents'), developerTools: !anyTool || view.has('developer-tools'), components: [] };
+}
+
+export const viewLine = (report: Report): string | undefined => (report.view?.length ? `View: ${report.view.join(', ')}` : undefined);
 
 export function summaryLine(report: Report): string {
   const count = (category: Tool['category']) => report.tools.filter(tool => tool.category === category).length;

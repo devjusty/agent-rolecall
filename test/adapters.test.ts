@@ -1278,7 +1278,7 @@ test('symlinked skills are surfaced without being followed: linked, broken, outs
     assert.equal(skill('.hidden'), undefined);
     assert.ok(report.findings.some(f => f.code === 'skill-link-outside-roots' && f.path === join(skills, 'escape')));
     assert.equal(report.findings.filter(f => f.code === 'missing-reference').length, 2);
-    const text = renderTerminal(report, false, true);
+    const text = renderTerminal({ ...report, view: ['skills'] });
     assert.match(text, /- Claude Code \(7, 6 linked\)/);
     assert.match(
       text,
@@ -1317,7 +1317,7 @@ test('shared skill roots (~/.agents, ~/.config/agents, project .agents) are repo
       'user:afk:present',
       'user:cfg:present',
     ]);
-    const text = renderTerminal(report, false, true);
+    const text = renderTerminal({ ...report, view: ['skills'] });
     assert.match(text, /Total: 4 skill entries, 3 unique/); // claude link + 3 shared; the linked skill counts once
     assert.equal(report.findings.length, 0);
   }));
