@@ -9,6 +9,7 @@ import { claudeAdapter as claude } from '../src/adapters/claude.js';
 import { clineAdapter as cline } from '../src/adapters/cline.js';
 import { codexAdapter as codex } from '../src/adapters/codex.js';
 import { copilotAdapter as copilot } from '../src/adapters/copilot.js';
+import { crushAdapter as crush } from '../src/adapters/crush.js';
 import { cursorAdapter as cursor } from '../src/adapters/cursor.js';
 import { devinAdapter as devin } from '../src/adapters/devin.js';
 import { eccAdapter as ecc } from '../src/adapters/ecc.js';
@@ -659,7 +660,16 @@ test('agent MCP adapters report documented server names by scope without config 
     await mkdir(join(ctx.cwd, '.grok'), { recursive: true });
 
     await writeFile(join(ctx.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { projectClaude: { command: 'secret-cmd' } } }));
-    await writeFile(join(ctx.home, '.claude.json'), JSON.stringify({ projects: { [ctx.cwd]: { mcpServers: { claudeUser: {} } } } }));
+    await writeFile(
+      join(ctx.home, '.claude.json'),
+      JSON.stringify({
+        mcpServers: { claudeGlobal: { command: 'secret-cmd' } },
+        projects: { [ctx.cwd]: { mcpServers: { claudeUser: {} } } },
+      }),
+    );
+    await mkdir(join(ctx.home, '.config', 'crush'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'crush', 'crush.json'), JSON.stringify({ mcp: { crushUser: { command: 'secret-cmd' } } }));
+    await writeFile(join(ctx.cwd, '.crush.json'), JSON.stringify({ mcp: { crushProject: { url: 'https://secret.invalid' } } }));
     await writeFile(join(ctx.env.CODEX_HOME, 'config.toml'), '[mcp_servers.codexUser]\ncommand = "secret-cmd"');
     await writeFile(join(ctx.cwd, '.codex', 'config.toml'), '[mcp_servers.codexProject]\nurl = "https://secret.invalid"');
     await writeFile(
@@ -713,6 +723,7 @@ test('agent MCP adapters report documented server names by scope without config 
       windsurf,
       devin,
       grok,
+      crush,
       (await import('../src/adapters/antigravity.js')).antigravityAdapter,
     ]);
     const mcpComponents = report.tools.flatMap(tool => tool.components.filter(component => (component.kind as string) === 'mcp'));
@@ -721,11 +732,14 @@ test('agent MCP adapters report documented server names by scope without config 
       ['ampUser', 'amp', 'user'],
       ['antigravityProject', 'antigravity', 'project'],
       ['antigravityUser', 'antigravity', 'user'],
+      ['claudeGlobal', 'claude-code', 'user'],
       ['claudeUser', 'claude-code', 'project'],
       ['claudeUser', 'grok', 'project'],
       ['clineUser', 'cline', 'user'],
       ['codexProject', 'codex', 'project'],
       ['codexUser', 'codex', 'user'],
+      ['crushProject', 'crush', 'project'],
+      ['crushUser', 'crush', 'user'],
       ['cursorProject', 'cursor', 'project'],
       ['cursorProject', 'grok', 'project'],
       ['cursorUser', 'cursor', 'user'],
