@@ -240,7 +240,7 @@ test('malformed installed_plugins.json gives one malformed-config finding', asyn
     await put(join(ctx.home, '.claude', 'settings.json'), { enabledPlugins: { 'x@m': true } });
     const { findings } = await lspAdapter.scan(ctx);
     assert.deepEqual(
-      findings.map(f => [f.code, f.path, f.toolId]),
+      findings.map(f => [f.code, f.path, f.toolId]), // adapter findings: one tool each, merged later by scan()
       [['malformed-config', index, 'claude-code']],
     );
   }));

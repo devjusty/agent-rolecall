@@ -124,8 +124,8 @@ test('Gemini CLI and Antigravity package metadata map only curated IDs', async (
   assert.equal(classify('npm', 'gemini-cli'), undefined);
   assert.equal(classify('homebrew-cask', 'google-gemini'), undefined);
   assert.equal(classify('homebrew-cask', 'antigravity')?.id, 'antigravity');
-  assert.equal(classify('homebrew-cask', 'antigravity-cli')?.id, 'antigravity');
-  assert.equal(classify('homebrew-cask', 'antigravity-ide')?.id, 'antigravity');
+  assert.equal(classify('homebrew-cask', 'antigravity-cli')?.id, 'antigravity-cli');
+  assert.equal(classify('homebrew-cask', 'antigravity-ide')?.id, 'antigravity-ide');
   assert.equal(classify('homebrew-formula', 'antigravity'), undefined);
   assert.equal(classify('npm', 'antigravity'), undefined);
   const ctx = context({
@@ -139,9 +139,9 @@ test('Gemini CLI and Antigravity package metadata map only curated IDs', async (
   const report = await scan(ctx, [homebrew, npm, pnpm]);
   assert.deepEqual(
     report.tools.map(tool => tool.id),
-    ['antigravity', 'gemini-cli'],
+    ['antigravity-cli', 'gemini-cli'],
   );
-  assert.deepEqual(report.tools.find(tool => tool.id === 'antigravity')?.installSources, ['homebrew']);
+  assert.deepEqual(report.tools.find(tool => tool.id === 'antigravity-cli')?.installSources, ['homebrew']);
   assert.deepEqual(report.tools.find(tool => tool.id === 'gemini-cli')?.installSources, ['homebrew', 'npm', 'pnpm']);
 });
 
@@ -226,13 +226,13 @@ test('malformed or missing package source preserves other adapters', async () =>
 
 test('probe uses only fixed read-only argv and no shell', async () => {
   const calls: string[] = [];
+  const limits: string[] = [];
   const probe = createMetadataProbe(
     {},
     async (file, args, options) => {
       calls.push(`${file} ${args.join(' ')}`);
       assert.equal(options.shell, false);
-      assert.ok(options.timeout <= 5000);
-      assert.ok(options.maxBuffer <= 2 * 1024 * 1024);
+      limits.push(`${file.split('/').pop()} ${options.timeout} ${options.maxBuffer}`);
       assert.equal(options.cwd, '/');
       assert.equal(options.env.COREPACK_ENABLE_NETWORK, '0');
       assert.equal(options.env.pnpm_config_offline, 'true');
@@ -253,6 +253,38 @@ test('probe uses only fixed read-only argv and no shell', async () => {
     '/usr/bin/dpkg-query -W -f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n',
     '/usr/bin/rpm -qa --qf %{NAME}\\t%{VERSION}-%{RELEASE}\\n',
   ]);
+  // Asserted here, not in the runner: the probe turns a runner throw into an 'unavailable' result.
+  // Homebrew's JSON is large and slow to build; every other manager keeps the tighter limits.
+  const mib = 1024 * 1024;
+  assert.deepEqual(limits, [
+    `brew 15000 ${8 * mib}`,
+    `npm 5000 ${2 * mib}`,
+    `pnpm 5000 ${2 * mib}`,
+    `dpkg-query 5000 ${2 * mib}`,
+    `rpm 5000 ${2 * mib}`,
+  ]);
+});
+
+test('probe reports a timeout or oversized output distinctly from other failures', async () => {
+  const failing = (error: Error & { killed?: boolean; signal?: string; code?: string }) =>
+    createMetadataProbe(
+      {},
+      async () => {
+        throw error;
+      },
+      async () => '/usr/bin/brew',
+    );
+  const timedOut = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM' });
+  const tooLarge = Object.assign(new Error('stdout maxBuffer length exceeded'), { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' });
+  assert.equal((await failing(timedOut).run('homebrew')).error, 'timeout');
+  assert.equal((await failing(tooLarge).run('homebrew')).error, 'too-large');
+  assert.equal((await failing(new Error('exit 1')).run('homebrew')).error, 'unavailable');
+
+  const messages = async (error: string) =>
+    (await scan({ ...context(), probe: { run: async () => ({ stdout: '', error }) } }, [homebrew])).findings.map(f => f.message);
+  assert.deepEqual(await messages('timeout'), ['homebrew inventory unavailable (timed out)']);
+  assert.deepEqual(await messages('too-large'), ['homebrew inventory unavailable (output too large)']);
+  assert.deepEqual(await messages('unavailable'), ['homebrew inventory unavailable']);
 });
 
 test('probe puts the resolved manager directory first in PATH while keeping only trusted dirs', async () => {
@@ -392,6 +424,22 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
     failed.findings.map(finding => finding.message),
     ['npm inventory unavailable', 'pnpm inventory unavailable'],
   );
+});
+
+test('package entries are validated at the name and version length limits', async () => {
+  const npmOutput = JSON.stringify({
+    dependencies: {
+      'agent-browser': { version: '1'.repeat(128) },
+      'oh-my-openagent': {},
+      '@anthropic-ai/claude-code': { version: '1'.repeat(129) },
+      fallow: { version: 3 },
+      'bad name': { version: '1' },
+      ['a'.repeat(257)]: { version: '1' },
+    },
+  });
+  const report = await scan(context({ ...output, npm: npmOutput }), [npm]);
+  assert.deepEqual(report.tools.map(tool => tool.id).sort(), ['agent-browser', 'oh-my-openagent']);
+  assert.equal(report.findings.filter(finding => finding.message === 'npm returned an invalid package entry').length, 4);
 });
 
 test('pnpm dependency maps are recognized and malformed package versions remain local warnings', async () => {

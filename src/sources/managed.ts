@@ -1,11 +1,11 @@
 import { join } from 'node:path';
 import { catalog, classify, type PackageSource } from '../catalog.js';
-import type { Adapter, Evidence, Finding, ScanContext, Tool } from '../model.js';
+import type { Adapter, AdapterFinding, ScanContext, Tool } from '../model.js';
+import { NODE_PACKAGE_NAME, packageTool, validVersion } from './package-record.js';
 
 const MAX_VERSIONS = 64;
-const NAME = /^[\w@./-]{1,256}$/;
 
-type Result = { tools: Tool[]; findings: Finding[] };
+type Result = { tools: Tool[]; findings: AdapterFinding[] };
 type ClassificationSource = 'npm' | 'pnpm';
 type InstallSource = ClassificationSource | 'volta' | 'mise';
 
@@ -22,10 +22,6 @@ function unreadable(result: Result): void {
   });
 }
 
-function validVersion(value: unknown): value is string | undefined {
-  return value === undefined || (typeof value === 'string' && value.length <= 128);
-}
-
 function addTool(
   result: Result,
   classificationSource: ClassificationSource,
@@ -34,25 +30,12 @@ function addTool(
   version: string | undefined,
   path: string,
 ): void {
-  const product = classify(classificationSource, name);
-  if (!product) return;
-  const evidence: Evidence = { path, detector: 'managed', confidence: 'confirmed', scope: 'user', kind: 'package' };
-  result.tools.push({
-    id: product.id,
-    name: product.name,
-    category: product.category,
-    installed: true,
-    footprint: false,
-    evidence: [evidence],
-    components: [],
-    capabilities: [],
-    version,
-    installSources: [installSource],
-  });
+  const tool = packageTool(classificationSource, name, version, { path, detector: 'managed', scope: 'user' }, installSource);
+  if (tool) result.tools.push(tool);
 }
 
 function names(source: PackageSource): string[] {
-  return catalog.flatMap(entry => entry.packages[source] ?? []).filter(name => NAME.test(name));
+  return catalog.flatMap(entry => entry.packages[source] ?? []).filter(name => NODE_PACKAGE_NAME.test(name));
 }
 
 function nvmRoots(context: ScanContext): string[] {
@@ -178,7 +161,7 @@ async function scanPnpmInstall(context: ScanContext, dir: string, result: Result
   }
   const lock = (await context.fs.readText(join(dir, 'pnpm-lock.yaml'))).value;
   for (const name of Object.keys(dependencies)) {
-    if (!NAME.test(name) || !classify('pnpm', name)) continue;
+    if (!NODE_PACKAGE_NAME.test(name) || !classify('pnpm', name)) continue;
     addTool(result, 'pnpm', 'pnpm', name, lock === undefined ? undefined : lockfileVersion(lock, name), path);
   }
   return true;

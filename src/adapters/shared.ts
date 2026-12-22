@@ -1,4 +1,4 @@
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { type ParseError, parse as parseJsonc } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
@@ -15,7 +15,17 @@ type Locations = {
   plugins?: Located[];
   hooks?: Located[];
   rules?: Located[];
-  executable?: string;
+  // Executable names looked up on PATH; `skipExecutables` lists exact paths that belong to another tool (e.g. a shim).
+  executable?: string | string[];
+  skipExecutables?: string[];
+  // Launchers an app installs off PATH: each directory is searched for its own names (which may be too generic for PATH).
+  executableDirs?: { path: string; names: string[] }[];
+  // Directories whose presence alone is evidence (role `data`), e.g. an app's state folder; their contents are not read.
+  data?: Located[];
+  // Files and folders other clients also read (project `.mcp.json`, another client's config, `AGENTS.md`, a skills
+  // folder two products share). They are scanned only when the tool's own files or executable already show it, so
+  // they never create a footprint.
+  shared?: { config?: Located[]; plain?: Located[]; skills?: Located[]; rules?: Located[]; plugins?: Located[] };
 };
 type DirectoryKind = 'skill' | 'plugin' | 'hook' | 'config';
 const directoryRole: Record<DirectoryKind, Basis> = { skill: 'skills', plugin: 'plugins', hook: 'hooks', config: 'rules' };
@@ -110,19 +120,57 @@ async function scanDirectory(
   if (kind === 'skill') await addLinkedSkills(context, sink, id, directory, source, skillRoots);
 }
 
-export function agentAdapter(id: string, name: string, locations: (context: ScanContext) => Locations): Adapter {
+// Executables on PATH and in `executableDirs`, minus paths owned by another tool.
+async function scanExecutables(id: string, context: ScanContext, sink: Sink, found: Locations): Promise<void> {
+  const searches = [
+    { names: [found.executable ?? []].flat(), search: context },
+    ...(found.executableDirs ?? []).map(dir => ({ names: dir.names, search: { ...context, env: { ...context.env, PATH: dir.path } } })),
+  ];
+  const paths: string[] = [];
+  for (const { names, search } of searches) {
+    for (const name of names) paths.push(...(await context.fs.findOnPath(name, search)));
+  }
+  const skip = new Set(found.skipExecutables);
+  for (const path of new Set(paths)) if (!skip.has(path)) addEvidence(sink, id, path, 'system', 'executable');
+}
+
+// Data directories whose presence alone is evidence.
+async function scanData(id: string, context: ScanContext, sink: Sink, data: Located[]): Promise<void> {
+  for (const { path, scope } of data) {
+    if ((await context.fs.stat(path)).value === 'directory') addEvidence(sink, id, path, scope, 'directory', 'data');
+  }
+}
+
+// The current directory and its parents up to the workspace root (the nearest folder with `.git`), for tools that read
+// project files at each of those levels. Without a `.git` below the home directory, only the current directory.
+export async function workspaceDirs(context: ScanContext): Promise<string[]> {
+  const dirs: string[] = [];
+  for (let dir = context.cwd; ; dir = dirname(dir)) {
+    dirs.push(dir);
+    if ((await context.fs.stat(join(dir, '.git'))).value) return dirs;
+    if (dir === context.home || dirname(dir) === dir) return [context.cwd];
+  }
+}
+
+// Config files are parsed for components; plain files (instructions such as AGENTS.md) only count as present.
+async function scanFiles(id: string, context: ScanContext, sink: Sink, files: { config?: Located[]; plain?: Located[] }): Promise<void> {
+  for (const location of files.config || []) await scanConfig(id, context, sink, location);
+  for (const location of files.plain || []) await scanPlain(id, context, sink, location);
+}
+
+export function agentAdapter(id: string, name: string, locations: (context: ScanContext) => Locations | Promise<Locations>): Adapter {
   return {
     id,
     async scan(context) {
-      const found = locations(context);
+      const found = await locations(context);
       const sink: Sink = { evidence: [], components: [], capabilities: new Set(), findings: [] };
-      if (found.executable) {
-        for (const path of await context.fs.findOnPath(found.executable, context)) addEvidence(sink, id, path, 'system', 'executable');
-      }
-      for (const location of found.config) await scanConfig(id, context, sink, location);
-      for (const location of found.plain || []) await scanPlain(id, context, sink, location);
-      for (const [kind, directories] of directoryGroups(found)) {
-        for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, skillRoots(context, found));
+      await scanExecutables(id, context, sink, found);
+      await scanData(id, context, sink, found.data ?? []);
+      await scanFiles(id, context, sink, found);
+      await scanDirectories(id, context, sink, found, found);
+      if (sink.evidence.length && found.shared) {
+        await scanFiles(id, context, sink, found.shared);
+        await scanDirectories(id, context, sink, found.shared, found);
       }
       const tools: Tool[] = sink.evidence.length
         ? [
@@ -148,11 +196,20 @@ function skillRoots(context: ScanContext, found: Locations): string[] {
     join(context.home, '.agents', 'skills'),
     join(context.home, '.config', 'agents', 'skills'),
     join(context.cwd, '.agents', 'skills'),
-    ...(found.skills || []).map(item => item.path),
+    ...[...(found.skills || []), ...(found.shared?.skills || [])].map(item => item.path),
   ];
 }
 
-function directoryGroups(found: Locations) {
+// Scans the skill/plugin/hook/rule folders of `group` (the tool's own locations, or its shared ones).
+async function scanDirectories(id: string, context: ScanContext, sink: Sink, group: DirectoryLocations, found: Locations): Promise<void> {
+  for (const [kind, directories] of directoryGroups(group)) {
+    for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, skillRoots(context, found));
+  }
+}
+
+type DirectoryLocations = Pick<Locations, 'skills' | 'plugins' | 'hooks' | 'rules'>;
+
+function directoryGroups(found: DirectoryLocations) {
   return (
     [
       ['skill', found.skills],

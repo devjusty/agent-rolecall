@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
 import { archonAdapter as archon } from '../src/adapters/archon.js';
@@ -9,7 +9,9 @@ import { claudeAdapter as claude } from '../src/adapters/claude.js';
 import { clineAdapter as cline } from '../src/adapters/cline.js';
 import { codexAdapter as codex } from '../src/adapters/codex.js';
 import { copilotAdapter as copilot } from '../src/adapters/copilot.js';
+import { crushAdapter as crush } from '../src/adapters/crush.js';
 import { cursorAdapter as cursor } from '../src/adapters/cursor.js';
+import { cursorAgentAdapter as cursorAgent } from '../src/adapters/cursor-agent.js';
 import { devinAdapter as devin } from '../src/adapters/devin.js';
 import { eccAdapter as ecc } from '../src/adapters/ecc.js';
 import { fallowAdapter as fallow } from '../src/adapters/fallow.js';
@@ -114,7 +116,7 @@ test('Codex respects CODEX_HOME, reports malformed TOML and isolates other adapt
     const report = await scan(ctx, [codex, opencode]);
     assert.equal(report.tools[0].id, 'codex');
     assert.equal(report.tools[0].footprint, true);
-    assert.ok(report.findings.some(f => f.code === 'malformed-config' && f.toolId === 'codex'));
+    assert.ok(report.findings.some(f => f.code === 'malformed-config' && f.toolIds?.includes('codex')));
     assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'design'));
   }));
 
@@ -136,6 +138,207 @@ test('Cursor, Cline and Windsurf own distinct local evidence', async () =>
     assert.ok(report.tools.find(t => t.id === 'cursor')?.components.some(c => c.kind === 'hook'));
     assert.ok(report.tools.find(t => t.id === 'cursor')?.components.some(c => c.kind === 'plugin'));
     assert.ok(report.tools.find(t => t.id === 'cline')?.components.some(c => c.name === '.clinerules'));
+    assert.equal(JSON.stringify(report).includes('never disclose'), false);
+  }));
+
+test('shared MCP files only add to a tool that its own files or executable already show', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.cursor'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.cursor'), { recursive: true });
+    await writeFile(join(ctx.home, '.claude.json'), JSON.stringify({ mcpServers: { claudeGlobal: {} } }));
+    await writeFile(join(ctx.home, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { cursorUser: {} } }));
+    await writeFile(join(ctx.cwd, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { cursorProject: {} } }));
+    await writeFile(join(ctx.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { projectShared: {} } }));
+    // Claude's and Cursor's files and a project .mcp.json alone must not make Grok Build or Copilot CLI appear.
+    const borrowed = await scan(ctx, [grok, copilot]);
+    assert.deepEqual(borrowed.tools, []);
+
+    // A project .mcp.json alone does not make Claude Code appear either.
+    await rm(join(ctx.home, '.claude.json'));
+    assert.deepEqual((await scan(ctx, [claude])).tools, []);
+
+    // Once a tool has its own evidence, the shared files' servers are listed under it.
+    await mkdir(join(ctx.home, '.grok'), { recursive: true });
+    await writeFile(join(ctx.home, '.grok', 'config.toml'), '');
+    await mkdir(join(ctx.home, '.copilot'), { recursive: true });
+    await writeFile(join(ctx.home, '.copilot', 'config.json'), '{}');
+    const own = await scan(ctx, [grok, copilot]);
+    const servers = (id: string) =>
+      own.tools
+        .find(tool => tool.id === id)
+        ?.components.filter(component => component.kind === 'mcp')
+        .map(component => component.name)
+        .sort();
+    assert.deepEqual(servers('grok'), ['cursorProject', 'cursorUser', 'projectShared']);
+    assert.deepEqual(servers('copilot-cli'), ['projectShared']);
+  }));
+
+test('Grok Build desktop (formerly Cursor), its terminal agent and the Grok Build CLI are told apart', async () =>
+  fixture(async ctx => {
+    const localBin = join(ctx.home, '.local', 'bin');
+    const appBin = join(ctx.home, 'app-bin');
+    ctx.env.PATH = [localBin, appBin].join(delimiter);
+    await mkdir(localBin, { recursive: true });
+    await mkdir(appBin);
+    const exe = async (dir: string, name: string) => {
+      await writeFile(join(dir, name), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+      await chmod(join(dir, name), 0o755);
+    };
+    // Terminal agent only: its `cursor` shim must not make the desktop app appear.
+    await exe(localBin, 'cursor-agent');
+    await exe(localBin, 'cursor');
+    await mkdir(join(ctx.home, '.cursor'));
+    await writeFile(join(ctx.home, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { shared: {} } }));
+    await writeFile(join(ctx.home, '.cursor', 'cli-config.json'), '{"permissions":{"allow":[]}}');
+    const agentOnly = await scan(ctx, [cursor, cursorAgent, grok]);
+    // The desktop adapter still owns ~/.cursor/mcp.json, so it is a footprint, but not installed.
+    assert.deepEqual(toolStates(agentOnly.tools), [
+      ['cursor', false, true],
+      ['cursor-agent', true, true],
+    ]);
+    assert.deepEqual(
+      toolOf(agentOnly, 'cursor-agent')
+        .components.filter(c => c.kind === 'mcp')
+        .map(c => c.name),
+      ['shared'],
+    );
+
+    // Desktop launchers `cursor` and `grok-build`, and its ~/.grok state folders, are the desktop app's evidence.
+    await exe(appBin, 'grok-build');
+    await exe(appBin, 'cursor');
+    await mkdir(join(ctx.home, '.grok', 'build-desktop'), { recursive: true });
+    await mkdir(join(ctx.home, '.grok', 'agent-host-daemon'));
+    const both = await scan(ctx, [cursor, cursorAgent, grok]);
+    const desktop = toolOf(both, 'cursor');
+    assert.equal(desktop.name, 'Grok Build (formerly Cursor)');
+    assert.equal(desktop.installed, true);
+    assert.deepEqual(
+      desktop.evidence.filter(e => e.kind === 'executable').map(e => e.path),
+      [join(appBin, 'cursor'), join(appBin, 'grok-build')],
+    );
+    assert.deepEqual(
+      desktop.evidence.filter(e => e.role === 'data').map(e => e.path),
+      [join(ctx.home, '.grok', 'build-desktop'), join(ctx.home, '.grok', 'agent-host-daemon')],
+    );
+    // The desktop app's ~/.grok folders do not make the Grok Build CLI appear.
+    assert.equal(
+      both.tools.some(t => t.id === 'grok'),
+      false,
+    );
+  }));
+
+test('Grok Build desktop lists project rules and local plugins, and counts subagent folders', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.cursor', 'rules', 'nested'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.cursor', 'rules', 'style.mdc'), '---\nalwaysApply: true\n---\nnever disclose');
+    await mkdir(join(ctx.home, '.cursor', 'plugins', 'local', 'my-plugin'), { recursive: true });
+    await mkdir(join(ctx.home, '.cursor', 'plugins', 'cache', 'cursor-public', 'downloaded'), { recursive: true });
+    await mkdir(join(ctx.home, '.cursor', 'agents'), { recursive: true });
+    await writeFile(join(ctx.home, '.cursor', 'agents', 'reviewer.md'), '# Reviewer');
+    const report = await scan(ctx, [cursor]);
+    const desktop = toolOf(report, 'cursor');
+    const names = (kind: string) => desktop.components.filter(c => c.kind === kind).map(c => c.name);
+    assert.deepEqual(names('config'), ['style.mdc']);
+    assert.deepEqual(names('plugin'), ['my-plugin']);
+    assert.ok(desktop.basis?.includes('rules') && desktop.basis.includes('plugins') && desktop.basis.includes('data'));
+    assert.ok(desktop.evidence.some(e => e.role === 'data' && e.path === join(ctx.home, '.cursor', 'agents')));
+    assert.equal(JSON.stringify(report).includes('never disclose'), false);
+  }));
+
+test('Devin Desktop (formerly Windsurf) and Devin CLI are told apart; project .devin/ is shared', async () =>
+  fixture(async ctx => {
+    // Project .devin/ skills, rules and MCP alone show neither product.
+    await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.devin', 'skills', 'review', 'SKILL.md'), '# Review');
+    await mkdir(join(ctx.cwd, '.devin', 'rules'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.devin', 'rules', 'style.md'), 'never disclose');
+    await writeFile(join(ctx.cwd, '.devin', 'mcp_config.json'), JSON.stringify({ mcpServers: { projectDevin: {} } }));
+    assert.deepEqual((await scan(ctx, [windsurf, devin])).tools, []);
+
+    // Desktop launcher off PATH in ~/.codeium/windsurf/bin, plus its extensions folder.
+    const bin = join(ctx.home, '.codeium', 'windsurf', 'bin');
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, 'devin-desktop'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+    await chmod(join(bin, 'devin-desktop'), 0o755);
+    await mkdir(join(ctx.home, '.devin', 'extensions'), { recursive: true });
+    const desktopOnly = await scan(ctx, [windsurf, devin]);
+    assert.deepEqual(toolStates(desktopOnly.tools), [['windsurf', true, true]]);
+    const desktop = toolOf(desktopOnly, 'windsurf');
+    assert.equal(desktop.name, 'Devin Desktop (formerly Windsurf)');
+    assert.deepEqual(
+      desktop.evidence.filter(e => e.kind === 'executable').map(e => e.path),
+      [join(bin, 'devin-desktop')],
+    );
+    const names = (tool: Tool, kind: string) => tool.components.filter(c => c.kind === kind).map(c => c.name);
+    assert.deepEqual(names(desktop, 'skill'), ['review']);
+    assert.deepEqual(names(desktop, 'mcp'), ['projectDevin']);
+    assert.ok(names(desktop, 'config').includes('style.md'));
+
+    // The CLI's own user config and skills folder show it; the shared project files then list under both.
+    const user = join(ctx.home, '.config', 'devin');
+    await mkdir(join(user, 'skills', 'global'), { recursive: true });
+    await writeFile(join(user, 'skills', 'global', 'SKILL.md'), '# Global');
+    await writeFile(join(user, 'config.json'), '{}');
+    const both = await scan(ctx, [windsurf, devin]);
+    const cli = toolOf(both, 'devin');
+    assert.equal(cli.name, 'Devin CLI');
+    assert.equal(cli.installed, false);
+    assert.deepEqual(names(cli, 'skill').sort(), ['global', 'review']);
+    assert.deepEqual(names(cli, 'mcp'), ['projectDevin']);
+    assert.equal(JSON.stringify(both).includes('never disclose'), false);
+  }));
+
+test('Devin Desktop reads every release channel, admin folders, nested rules and AGENTS.md', async () =>
+  fixture(async ctx => {
+    const exe = async (dir: string, name: string) => {
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, name), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+      await chmod(join(dir, name), 0o755);
+    };
+    // `surf` counts only in a channel's bin folder, never on PATH.
+    const pathBin = join(ctx.home, 'path-bin');
+    ctx.env.PATH = pathBin;
+    await exe(pathBin, 'surf');
+    assert.deepEqual((await scan(ctx, [windsurf])).tools, []);
+    const nextBin = join(ctx.home, '.codeium', 'windsurf-next', 'bin');
+    await exe(nextBin, 'surf');
+    await writeFile(join(ctx.home, '.codeium', 'windsurf-next', 'mcp_config.json'), JSON.stringify({ mcpServers: { nextServer: {} } }));
+    await mkdir(join(ctx.home, '.codeium', 'windsurf-insiders', 'skills', 'insider'), { recursive: true });
+    await writeFile(join(ctx.home, '.codeium', 'windsurf-insiders', 'skills', 'insider', 'SKILL.md'), '# Insider');
+    const launcher = toolOf(await scan(ctx, [windsurf]), 'windsurf');
+    assert.equal(launcher.installed, true);
+    assert.deepEqual(
+      launcher.evidence.filter(e => e.kind === 'executable').map(e => e.path),
+      [join(nextBin, 'surf')],
+    );
+
+    // Admin rules (Windows ProgramData here, so the test needs no system folder).
+    ctx.platform = 'win32';
+    ctx.env.ProgramData = join(ctx.home, 'ProgramData');
+    await mkdir(join(ctx.env.ProgramData, 'Devin', 'rules'), { recursive: true });
+    await writeFile(join(ctx.env.ProgramData, 'Devin', 'rules', 'org.md'), 'never disclose');
+
+    // Rules at the workspace root and in the current directory below it; AGENTS.md is shared.
+    const pkg = join(ctx.cwd, 'packages', 'app');
+    await mkdir(join(ctx.cwd, '.git'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.windsurf', 'rules'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.windsurf', 'rules', 'root.md'), 'r');
+    await mkdir(join(pkg, '.devin', 'rules'), { recursive: true });
+    await writeFile(join(pkg, '.devin', 'rules', 'app.md'), 'a');
+    await writeFile(join(pkg, 'AGENTS.md'), '# Agents');
+    ctx.cwd = pkg;
+
+    const report = await scan(ctx, [windsurf]);
+    const desktop = toolOf(report, 'windsurf');
+    const names = (kind: string, scope?: string) =>
+      desktop.components
+        .filter(c => c.kind === kind && (!scope || c.source.scope === scope))
+        .map(c => c.name)
+        .sort();
+    assert.deepEqual(names('mcp'), ['nextServer']);
+    assert.deepEqual(names('skill'), ['insider']);
+    assert.deepEqual(names('config', 'system'), ['org.md']);
+    assert.deepEqual(names('config', 'project'), ['AGENTS.md', 'app.md', 'root.md']);
     assert.equal(JSON.stringify(report).includes('never disclose'), false);
   }));
 
@@ -182,7 +385,7 @@ test('Cursor includes user hook config and skill directories without manifests t
     const tool = report.tools[0];
     assert.ok(tool.components.some(component => component.kind === 'hook' && component.source.scope === 'user'));
     assert.ok(tool.components.some(component => component.kind === 'skill' && component.status === 'missing'));
-    assert.ok(report.findings.some(finding => finding.code === 'missing-reference' && finding.toolId === 'cursor'));
+    assert.ok(report.findings.some(finding => finding.code === 'missing-reference' && finding.toolIds?.includes('cursor')));
   }));
 
 test('disabled Claude plugins are not reported as configured capabilities', async () =>
@@ -237,7 +440,16 @@ test('fx uses FX_HOME profile and discovers scoped configuration and skills with
         .filter((component: { kind: string }) => component.kind === 'skill')
         .map((component: { name: string }) => component.name)
         .sort(),
-      ['design', 'local', 'review', 'shared'],
+      ['design', 'review'],
+    );
+    // Shared .agents/skills roots belong to the unattributed `generic` entry, never to fx.
+    const shared = report.tools.find((tool: { id: string }) => tool.id === 'generic');
+    assert.deepEqual(
+      shared.components
+        .filter((component: { kind: string }) => component.kind === 'skill')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['local', 'shared'],
     );
     assert.equal(output[0].includes('CANARY'), false);
     assert.equal(
@@ -326,7 +538,7 @@ test('malformed Crush JSON preserves executable, package and valid configuration
     const report = JSON.parse(output[0]);
     assert.ok(
       report.findings.some(
-        (finding: { code: string; toolId: string }) => finding.code === 'malformed-config' && finding.toolId === 'crush',
+        (finding: { code: string; toolIds?: string[] }) => finding.code === 'malformed-config' && finding.toolIds?.includes('crush'),
       ),
     );
     const crush = report.tools.find((tool: { id: string }) => tool.id === 'crush');
@@ -503,7 +715,7 @@ test('GEMINI_CLI_HOME excludes legacy ~/.gemini project paths when cwd is home',
     );
   }));
 
-test('Antigravity inventories agy, user config, hooks, skills, plugins and rules without claiming .agents or Gemini CLI', async () =>
+test('Antigravity CLI inventories agy, its own and shared config, hooks, skills, plugins and rules without claiming .agents or Gemini CLI', async () =>
   fixture(async ctx => {
     const bin = join(ctx.home, 'bin');
     ctx.env.PATH = bin;
@@ -540,8 +752,11 @@ test('Antigravity inventories agy, user config, hooks, skills, plugins and rules
       0,
     );
     const report = JSON.parse(output[0]);
-    const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
+    const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity-cli');
     assert.equal(antigravity?.installed, true);
+    // ~/.gemini/antigravity is the Antigravity 2.0 app's data folder: a footprint of the app, not an install.
+    const app = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
+    assert.deepEqual([app?.installed, app?.footprint], [false, true]);
     assert.ok(antigravity.evidence.some((source: { kind: string }) => source.kind === 'executable'));
     assert.deepEqual(
       antigravity.components
@@ -609,12 +824,12 @@ test('empty config emits info finding instead of malformed-config warning', asyn
     );
     const report = JSON.parse(output[0]);
     const emptyFindings = report.findings.filter(
-      (finding: { code: string; toolId: string }) => finding.code === 'empty-config' && finding.toolId === 'antigravity',
+      (finding: { code: string; toolIds?: string[] }) => finding.code === 'empty-config' && finding.toolIds?.includes('antigravity'),
     );
     assert.equal(emptyFindings.length, 2);
     assert.ok(emptyFindings.every((finding: { severity: string }) => finding.severity === 'info'));
     const malformedFindings = report.findings.filter(
-      (finding: { code: string; toolId: string }) => finding.code === 'malformed-config' && finding.toolId === 'antigravity',
+      (finding: { code: string; toolIds?: string[] }) => finding.code === 'malformed-config' && finding.toolIds?.includes('antigravity'),
     );
     assert.equal(malformedFindings.length, 1);
     assert.ok(malformedFindings[0].path.endsWith('config.json'));
@@ -650,7 +865,16 @@ test('agent MCP adapters report documented server names by scope without config 
     await mkdir(join(ctx.cwd, '.grok'), { recursive: true });
 
     await writeFile(join(ctx.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { projectClaude: { command: 'secret-cmd' } } }));
-    await writeFile(join(ctx.home, '.claude.json'), JSON.stringify({ projects: { [ctx.cwd]: { mcpServers: { claudeUser: {} } } } }));
+    await writeFile(
+      join(ctx.home, '.claude.json'),
+      JSON.stringify({
+        mcpServers: { claudeGlobal: { command: 'secret-cmd' } },
+        projects: { [ctx.cwd]: { mcpServers: { claudeUser: {} } } },
+      }),
+    );
+    await mkdir(join(ctx.home, '.config', 'crush'), { recursive: true });
+    await writeFile(join(ctx.home, '.config', 'crush', 'crush.json'), JSON.stringify({ mcp: { crushUser: { command: 'secret-cmd' } } }));
+    await writeFile(join(ctx.cwd, '.crush.json'), JSON.stringify({ mcp: { crushProject: { url: 'https://secret.invalid' } } }));
     await writeFile(join(ctx.env.CODEX_HOME, 'config.toml'), '[mcp_servers.codexUser]\ncommand = "secret-cmd"');
     await writeFile(join(ctx.cwd, '.codex', 'config.toml'), '[mcp_servers.codexProject]\nurl = "https://secret.invalid"');
     await writeFile(
@@ -685,6 +909,9 @@ test('agent MCP adapters report documented server names by scope without config 
       JSON.stringify({ mcpServers: { windsurfUser: { serverUrl: 'https://secret.invalid' } } }),
     );
     await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({ mcpServers: { antigravityUser: {} } }));
+    // The shared ~/.gemini/config and .agents files list under an Antigravity product only once its own files show it.
+    await mkdir(join(ctx.home, '.gemini', 'antigravity-cli'), { recursive: true });
+    await writeFile(join(ctx.home, '.gemini', 'antigravity-cli', 'settings.json'), '{}');
     await writeFile(join(ctx.cwd, '.agents', 'mcp_config.json'), JSON.stringify({ mcpServers: { antigravityProject: {} } }));
     await writeFile(join(ctx.home, '.config', 'devin', 'mcp_config.json'), JSON.stringify({ mcpServers: { devinUser: {} } }));
     await writeFile(join(ctx.cwd, '.devin', 'mcp_config.local.json'), JSON.stringify({ mcpServers: { devinProject: {} } }));
@@ -704,25 +931,31 @@ test('agent MCP adapters report documented server names by scope without config 
       windsurf,
       devin,
       grok,
-      (await import('../src/adapters/antigravity.js')).antigravityAdapter,
+      crush,
+      (await import('../src/adapters/antigravity-cli.js')).antigravityCliAdapter,
     ]);
     const mcpComponents = report.tools.flatMap(tool => tool.components.filter(component => (component.kind as string) === 'mcp'));
     assert.deepEqual(mcpComponents.map(component => [component.name, component.source.detector, component.source.scope]).sort(), [
       ['ampProject', 'amp', 'project'],
       ['ampUser', 'amp', 'user'],
-      ['antigravityProject', 'antigravity', 'project'],
-      ['antigravityUser', 'antigravity', 'user'],
+      ['antigravityProject', 'antigravity-cli', 'project'],
+      ['antigravityUser', 'antigravity-cli', 'user'],
+      ['claudeGlobal', 'claude-code', 'user'],
       ['claudeUser', 'claude-code', 'project'],
       ['claudeUser', 'grok', 'project'],
       ['clineUser', 'cline', 'user'],
       ['codexProject', 'codex', 'project'],
       ['codexUser', 'codex', 'user'],
+      ['crushProject', 'crush', 'project'],
+      ['crushUser', 'crush', 'user'],
       ['cursorProject', 'cursor', 'project'],
       ['cursorProject', 'grok', 'project'],
       ['cursorUser', 'cursor', 'user'],
       ['cursorUser', 'grok', 'user'],
       ['devinProject', 'devin', 'project'],
+      ['devinProject', 'windsurf', 'project'],
       ['devinUser', 'devin', 'user'],
+      ['devinUser', 'windsurf', 'user'],
       ['geminiProject', 'gemini-cli', 'project'],
       ['geminiUser', 'gemini-cli', 'user'],
       ['gooseUser', 'goose', 'user'],
@@ -736,6 +969,7 @@ test('agent MCP adapters report documented server names by scope without config 
       ['projectClaude', 'grok', 'project'],
       ['sameName', 'amp', 'project'],
       ['sameName', 'amp', 'user'],
+      ['windsurfUser', 'devin', 'user'],
       ['windsurfUser', 'windsurf', 'user'],
     ]);
     assert.ok(report.tools.every(tool => tool.capabilities.includes('mcp-servers')));
@@ -761,8 +995,8 @@ test('malformed, oversized, symlinked and invalid MCP configs produce no leaked 
       report.tools.some(tool => tool.capabilities.includes('mcp-servers')),
       false,
     );
-    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'codex'));
-    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'claude-code'));
+    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolIds?.includes('codex')));
+    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolIds?.includes('claude-code')));
     assert.equal(JSON.stringify(report).includes('MALFORMED_CANARY'), false);
     assert.equal(JSON.stringify(report).includes('linked'), false);
   }));
@@ -859,7 +1093,7 @@ test('VS Code reports unreadable MCP config even without other evidence', async 
 
     const report = await scan(ctx, [vscodeAdapter]);
 
-    assert.ok(report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'unreadable-config'));
+    assert.ok(report.findings.some(finding => finding.toolIds?.includes('vscode') && finding.code === 'unreadable-config'));
   }));
 
 test('VS Code reports empty MCP config as informational', async () =>
@@ -872,10 +1106,12 @@ test('VS Code reports empty MCP config as informational', async () =>
     const report = await scan(ctx, [vscodeAdapter]);
 
     assert.ok(
-      report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'empty-config' && finding.severity === 'info'),
+      report.findings.some(
+        finding => finding.toolIds?.includes('vscode') && finding.code === 'empty-config' && finding.severity === 'info',
+      ),
     );
     assert.equal(
-      report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'malformed-config'),
+      report.findings.some(finding => finding.toolIds?.includes('vscode') && finding.code === 'malformed-config'),
       false,
     );
   }));
@@ -927,7 +1163,7 @@ test('fx ignores bare executable and shared files without fx-specific evidence',
       false,
     );
     const ambiguous = report.findings.find(
-      (finding: { code: string; toolId: string }) => finding.code === 'ambiguous-executable' && finding.toolId === 'fx',
+      (finding: { code: string; toolIds?: string[] }) => finding.code === 'ambiguous-executable' && finding.toolIds?.includes('fx'),
     );
     assert.equal(ambiguous?.severity, 'info');
     assert.equal(ambiguous?.path, join(bin, 'fx'));
@@ -953,7 +1189,7 @@ test('fx corroborates executable with fx-specific footprint and suppresses ambig
     assert.equal(pkgReport.tools.find((tool: { id: string }) => tool.id === 'fx')?.installed, true);
     assert.equal(
       pkgReport.findings.some(
-        (finding: { code: string; toolId: string }) => finding.code === 'ambiguous-executable' && finding.toolId === 'fx',
+        (finding: { code: string; toolIds?: string[] }) => finding.code === 'ambiguous-executable' && finding.toolIds?.includes('fx'),
       ),
       false,
     );
@@ -971,7 +1207,7 @@ test('fx corroborates executable with fx-specific footprint and suppresses ambig
     assert.ok(fx.evidence.some((source: { kind: string }) => source.kind === 'executable'));
     assert.equal(
       footReport.findings.some(
-        (finding: { code: string; toolId: string }) => finding.code === 'ambiguous-executable' && finding.toolId === 'fx',
+        (finding: { code: string; toolIds?: string[] }) => finding.code === 'ambiguous-executable' && finding.toolIds?.includes('fx'),
       ),
       false,
     );
@@ -1306,6 +1542,26 @@ test('symlinked skills are surfaced without being followed: linked, broken, outs
       /abs-real \(linked\), broken \(broken link\), chained \(unverified link\), escape \(unverified link\), nomani \(broken link\), own, real \(linked\)/,
     );
     assert.match(text, /Total: 7 skill entries, 6 unique/);
+  }));
+
+test('skill links into a package name the owning package without following the link', async () =>
+  fixture(async ctx => {
+    const skills = join(ctx.home, '.claude', 'skills');
+    await mkdir(skills, { recursive: true });
+    const store = join(ctx.home, 'Library', 'pnpm', 'store', 'v11', 'links', '@', 'fallow', '3.56.0', 'abc', 'node_modules');
+    await symlink(join(store, 'fallow', 'skills', 'fallow'), join(skills, 'fallow'));
+    await symlink(join(ctx.home, 'lib', 'node_modules', '@acme', 'kit', 'skills', 'kit'), join(skills, 'kit'));
+    await symlink(join(ctx.home, 'elsewhere', 'plain'), join(skills, 'plain'));
+    await symlink(join(ctx.home, 'lib', 'node_modules', 'outer', 'node_modules', 'inner', 'skills'), join(skills, 'nested'));
+    const report = await scan(ctx, [claude]);
+    const message = (name: string) =>
+      report.findings.find(f => f.code === 'skill-link-outside-roots' && f.path === join(skills, name))?.message;
+    assert.equal(message('fallow'), 'Skill link points into the fallow package, outside known skill directories');
+    assert.equal(message('kit'), 'Skill link points into the @acme/kit package, outside known skill directories');
+    assert.equal(message('plain'), 'Skill link points outside known skill directories');
+    assert.equal(message('nested'), 'Skill link points into the inner package, outside known skill directories');
+    const skill = report.tools[0].components.find(c => c.kind === 'skill' && c.name === 'fallow');
+    assert.equal(skill?.status, 'unverified');
   }));
 
 test('ReadonlyFs.links lists symlink names and raw targets only, never through a symlinked directory', async () =>

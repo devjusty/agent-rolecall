@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Read-only, offline CLI that inventories coding agents/dev tools (TypeScript, ESM, Node >=22). No linter/formatter configured. `.fallowrc.json` marks `test/**/*.test.ts` as support entries so `npx fallow` does not report the tests (run from `dist/` by `node --test`) as unused files.
+Read-only, offline CLI that inventories coding agents/dev tools (TypeScript, ESM, Node >=22). Biome (`biome.json`) lints and formats: `npm run check` (CI runs `pnpm check`), `npm run check:fix` to apply fixes. `.fallowrc.json` defines an inline `node-test` framework plugin that marks `test/**/*.test.ts` as test entry points (`entryPointRole: "test"`). Fallow has no built-in `node:test` plugin, so without it the tests (run from `dist/` by `node --test`) count as unused files or, as `supportEntry`, as setup code, and every function's estimated coverage drops to 0%, flooding `fallow health`/`audit` with CRAP findings.
 
 ## Pre-release status
 
@@ -17,16 +17,19 @@ This project is not yet published to npm. Its report schema, repository structur
 
 - `src/cli.ts` `run(argv, io)` is the testable entry; `bin/rolecall.mjs` only wires real stdout/stderr/writeFile. Tests inject `io.context` (fake fs/probe) instead of touching the real machine.
 - `src/scan.ts` runs adapters, merges tools by `id`, audits, then passes the report through `sanitizeReport` (`src/redact.ts`). A throwing adapter becomes an `adapter-error` finding, not a crash.
-- Agent adapters in `src/adapters/*.ts` are thin configs built with `agentAdapter()` in `adapters/shared.ts`; developer tools detected only by on-disk footprint (ecc, omo, router9, headroom, archon, beads, gsd, ollama, lmstudio, ...) use `footprintAdapter()` from the same file plus a `catalog.ts` entry (the catalog's `executables` are checked by `adapters/generic.ts` for `developer-tool` entries; agent adapters set their own `executable`); package-manager adapters live in `src/sources/` (homebrew/npm/pnpm). `sources/managed.ts` is a filesystem-only nvm/fnm/pnpm detector (no exec). New agents must be registered in `src/cli.ts` and `src/catalog.ts` (catalog is the only source of recognized package names).
+- Agent adapters in `src/adapters/*.ts` are thin configs built with `agentAdapter()` in `adapters/shared.ts`; developer tools detected only by on-disk footprint (ecc, omo, router9, headroom, archon, beads, gsd, ollama, lmstudio, ...) use `footprintAdapter()` from the same file plus a `catalog.ts` entry (the catalog's `executables` are checked by `adapters/generic.ts` for `developer-tool` entries; agent adapters set their own `executable`); package-manager adapters live in `src/sources/` (homebrew/npm/pnpm, plus dpkg/rpm on Linux only). `sources/managed.ts` is a filesystem-only detector for nvm/fnm/pnpm globals and Volta/mise npm installs (no exec). Both build package tools through `sources/package-record.ts` (`packageTool()`, `validVersion()`, per-source name patterns); new package sources (e.g. a pip/pipx reader) should too. A few adapters are hand-written rather than built on `agentAdapter()`/`footprintAdapter()`: `adapters/vscode.ts` (MCP configs per VS Code profile) and the opt-in `adapters/lsp.ts` (run only with `--lsp`; Claude plugin LSP files via `lsp-claude.ts`). New agents must be registered in `src/cli.ts` and `src/catalog.ts` (catalog is the only source of recognized package names).
 - Adapter exports are uniquely named after their file (`claudeAdapter` in `adapters/claude.ts`, `npmAdapter` in `sources/npm.ts`); never export a bare `adapter` (fallow flags duplicate exports).
 - Renderers in `src/render/` (terminal/json/md/html). Only `terminal.ts` takes display options (`expanded` for `--audit`, `width` from a TTY via `CliIo.columns`); it stays pure and unwrapped for pipes and `--output`. Focus flags (`--agents`, `--skills`, ...) are not renderer options: `focusReport()` in `src/view.ts` trims the report and sets `report.view`, and every renderer reads it via `visibleSections()`.
+- `agentAdapter()` locations can also list several `executable` names, `executableDirs` (extra folders, each with its own names, searched for launchers off `PATH`, e.g. `~/.codeium/windsurf/bin`), `skipExecutables` (exact paths owned by another tool, e.g. the Grok Build agent's `~/.local/bin/cursor` shim) and `data` folders whose presence alone is evidence.
+- An adapter's locations function may be async; `workspaceDirs()` (`adapters/shared.ts`) lists the current directory up to the nearest `.git` (stopping at home), for tools that read project files at each level.
+- Files other clients also read (project `.mcp.json`, another client's config, `AGENTS.md`) (and skill or rule folders two products share, e.g. project `.devin/`) go in an adapter's `shared` locations: `agentAdapter()` scans them only after the tool's own files or executable produced evidence, so they never create a footprint. Shared skill roots are not scanned by agents at all; `adapters/generic.ts` reports them once, unattributed.
 - `agentAdapter()` (`adapters/shared.ts`) only orchestrates: per-agent hook/plugin config parsing lives in `adapters/config-parsers.ts` (keyed by agent id), skill and symlinked-skill scanning in `adapters/skills.ts`, shared accumulator types in `adapters/sink.ts`.
 - Skills: `agentAdapter()` lists skill dirs (descending into container dirs like `synced/<uuid>/<skill>`) and symlinked skills via `ReadonlyFs.links()`; link targets are resolved textually and trusted only inside known skill roots.
 
 ## Safety invariants (don't break)
 
 - All filesystem access goes through the read-only `ctx.fs` (`src/fs.ts`), which skips symlinks except `links()` (names and raw targets as data, never opened); never execute discovered agent code or read secrets.
-- Package-manager probing (`src/probe.ts`) uses `execFile` with `shell: false`, trusted dirs only, offline env flags, `cwd: '/'`, 5s timeout. Keep that hardening when changing it.
+- Package-manager probing (`src/probe.ts`) uses `execFile` with `shell: false`, trusted dirs only, offline env flags, `cwd: '/'`, 5s timeout and 2 MiB output cap (Homebrew alone: 15s, 8 MiB, because its JSON is large and slow). Keep that hardening when changing it.
 - Anything reaching a report must survive `sanitizeReport` (URLs, tokens, `.env` paths, command-like strings become `[REDACTED]`).
 - Exit codes: `2` bad usage, `1` incomplete scan or unwritable `--output`, `0` otherwise. README documents these; keep in sync.
 - `--version` output is hardcoded in `src/cli.ts`; keep it equal to the `package.json` version (a test in `test/cli.test.ts` enforces this).
@@ -37,7 +40,13 @@ This project is not yet published to npm. Its report schema, repository structur
 
 ## Docs
 
-- `docs/ROADMAP.md` tracks planned work, a "Not covered" section for known detection gaps, and done items; update it when you add detections or defer work.
+- `CHANGELOG.md` (Keep a Changelog, shipped in the npm package): add user-visible changes under `Unreleased`. `SECURITY.md` states the safety promises; keep it in sync with the safety invariants above.
+- `docs/skills.md` lists each agent's skill folders and the skill, container and symlink rules; update it when an adapter's `skills` paths or `adapters/skills.ts` change.
+- `docs/development/` holds contributor docs (roadmap, design notes); top-level `docs/*.md` are user docs.
+- `docs/lsp.md` lists the LSP files read per agent (opt-in `--lsp`, `adapters/lsp.ts`, `adapters/lsp-claude.ts`); update it when those change.
+- `docs/mcp.md` lists every MCP configuration file and key read per client; update it when an adapter's config paths or `mcpServersFor()` (`adapters/config-parsers.ts`) change.
+- `docs/package-managers.md` documents package-manager probes (trusted dirs, limits, findings) and the install folders read from disk; update it when `src/probe.ts`, `src/sources/` or their findings change.
+- `docs/development/ROADMAP.md` tracks planned work, a "Not covered" section for known detection gaps, and done items; update it when you add detections or defer work.
 - `docs/superpowers/{specs,plans}/` hold design/plan history (dated). README is the user-facing doc; update it when CLI options or catalog entries change.
 - `.superpowers/` is gitignored scratch.
 

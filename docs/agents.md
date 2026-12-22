@@ -4,65 +4,57 @@ Rolecall is not yet published to npm. Its report schema, repository structure, a
 
 Agent adapters inspect known user and project configuration locations and, where applicable, an executable on `PATH`. Package-source detection recognizes **only** the identifiers in this curated catalog:
 
-| Coding agent       | Executable checked | Recognized installed package metadata                                                      |
-| ------------------ | ------------------ | ------------------------------------------------------------------------------------------ |
-| Claude Code        | `claude`           | npm/pnpm `@anthropic-ai/claude-code`                                                       |
-| OpenCode           | `opencode`         | npm/pnpm `opencode-ai`; Homebrew formula `opencode`                                        |
-| Codex              | `codex`            | npm/pnpm `@openai/codex`; Homebrew cask `codex`                                            |
-| Cursor             | `cursor`           | Homebrew cask `cursor`; dpkg/rpm `cursor`                                                  |
-| Windsurf           | `windsurf`         | Homebrew cask `windsurf`; dpkg/rpm `windsurf`                                              |
-| Devin              | `devin`            | —                                                                                          |
-| Grok Build         | `grok`             | —                                                                                          |
-| Cline              | —                  | —                                                                                          |
-| fx                 | `fx`               | Homebrew formula `fx-agent`                                                                |
-| Crush              | `crush`            | npm/pnpm `@charmland/crush`; Homebrew formula `crush`                                      |
-| Gemini CLI         | `gemini`           | npm/pnpm `@google/gemini-cli`; Homebrew formula `gemini-cli`                               |
-| Antigravity        | `agy`              | Homebrew casks `antigravity`, `antigravity-cli`, `antigravity-ide`; dpkg/rpm `antigravity` |
-| GitHub Copilot CLI | — (see note)       | npm/pnpm `@github/copilot`; Homebrew cask `copilot-cli`                                    |
-| Goose              | — (see note)       | Homebrew formula `block-goose-cli`                                                         |
-| Amp                | `amp`              | npm/pnpm `@sourcegraph/amp`, `@ampcode/cli`                                                |
-| Kiro               | `kiro-cli`         | —                                                                                          |
+| Coding agent                               | Executable checked                                               | Recognized installed package metadata                                                  |
+| ------------------------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Claude Code                                | `claude`                                                         | npm/pnpm `@anthropic-ai/claude-code`                                                   |
+| OpenCode                                   | `opencode`                                                       | npm/pnpm `opencode-ai`; Homebrew formula `opencode`                                    |
+| Codex                                      | `codex`                                                          | npm/pnpm `@openai/codex`; Homebrew cask `codex`                                        |
+| Grok Build (formerly Cursor)               | `cursor`, `grok-build`                                           | Homebrew cask `grok-build-app` or `cursor`; dpkg/rpm `cursor`                          |
+| Grok Build Agent CLI (formerly Cursor CLI) | `cursor-agent`                                                   | —                                                                                      |
+| Devin Desktop (formerly Windsurf)          | `devin-desktop`, `windsurf` (also in `~/.codeium/windsurf/bin/`) | Homebrew cask `devin-desktop`, `devin-desktop@next` or `windsurf`; dpkg/rpm `windsurf` |
+| Devin CLI                                  | `devin`                                                          | Homebrew cask `devin-cli`                                                              |
+| Grok Build CLI                             | `grok`                                                           | —                                                                                      |
+| Cline                                      | —                                                                | —                                                                                      |
+| fx                                         | `fx`                                                             | Homebrew formula `fx-agent`                                                            |
+| Crush                                      | `crush`                                                          | npm/pnpm `@charmland/crush`; Homebrew formula `crush`                                  |
+| Gemini CLI                                 | `gemini`                                                         | npm/pnpm `@google/gemini-cli`; Homebrew formula `gemini-cli`                           |
+| Antigravity 2.0 app                        | —                                                                | Homebrew cask `antigravity`; dpkg/rpm `antigravity`                                    |
+| Antigravity IDE                            | `antigravity-ide`, `agy-ide`                                     | Homebrew cask `antigravity-ide`                                                        |
+| Antigravity CLI                            | `agy`                                                            | Homebrew cask `antigravity-cli`                                                        |
+| GitHub Copilot CLI                         | — (see note)                                                     | npm/pnpm `@github/copilot`; Homebrew cask `copilot-cli`                                |
+| Goose                                      | — (see note)                                                     | Homebrew formula `block-goose-cli`                                                     |
+| Amp                                        | `amp`                                                            | npm/pnpm `@sourcegraph/amp`, `@ampcode/cli`                                            |
+| Kiro                                       | `kiro-cli`                                                       | —                                                                                      |
 
-An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI, and the `fx` Homebrew/npm packages (the `antonmedv/fx` JSON viewer) are excluded. A bare `fx` executable on `PATH` or shared-convention files (`AGENTS.md`, `.mcp.json`, `~/.agents/skills`, `.agents/skills`) only corroborate `fx` when fx-specific configuration (`~/.fx/` or `$FX_HOME`, `.fx.json`, or `.fx/skills`) or the `fx-agent` Homebrew formula is present; otherwise a bare `fx` executable emits an `info` finding (`ambiguous-executable`) without claiming the coding agent. Configuration-only detection still applies where an agent adapter has known paths.
+An em dash means this scanner has **no package mapping or executable check** for that entry, not that the product cannot be installed another way. In particular, the `libfx` npm SDK is not treated as the fx CLI, and the `fx` Homebrew/npm packages (the `antonmedv/fx` JSON viewer) are excluded. A bare `fx` executable on `PATH` or shared-convention files (`AGENTS.md`, `.mcp.json`) only corroborate `fx` when fx-specific configuration (`~/.fx/` or `$FX_HOME`, `.fx.json`, or `.fx/skills`) or the `fx-agent` Homebrew formula is present; otherwise a bare `fx` executable emits an `info` finding (`ambiguous-executable`) without claiming the coding agent. Configuration-only detection still applies where an agent adapter has known paths.
 
-Shared skill roots (`~/.agents/skills`, `~/.config/agents/skills`, and a project `.agents/skills`) appear separately as one **inferred** "Unattributed agent resources" entry, because several agents read them; it is not an identified agent installation. Skills there are scanned like any skills directory (containers and symlinks included), and a skill linked into an agent's own directory is counted once in the `--skills` unique total. Antigravity checks `~/.gemini/antigravity-cli/`, `~/.gemini/config/`, and `~/.gemini/antigravity/` (rather than claiming shared `.agents/` project directories) to avoid attributing shared workspace files solely to Antigravity.
+Files that several clients read are **shared** and never create a footprint on their own: project `.mcp.json` (Claude Code, GitHub Copilot CLI, Grok Build CLI, fx), the desktop app's `~/.cursor/mcp.json` and project `.cursor/mcp.json` for the Grok Build Agent CLI (formerly Cursor CLI), the Grok Build CLI's Claude- and Cursor-compatible MCP files (`~/.claude.json`, `~/.cursor/mcp.json`, project `.cursor/mcp.json`), and fx's project `AGENTS.md`. They are read only for a tool already found through its own files or executable, and then add their components to it.
 
-GitHub Copilot CLI and Goose have no executable check because the bare names collide with unrelated tools (the AWS Copilot CLI `copilot`; the pressly `goose` database-migration tool, whose Homebrew formula is also `goose`). They are found by package metadata or configuration (`~/.copilot/`; `~/.config/goose/config.yaml` and `recipes/`, project `.goose/`). Goose's YAML config is inspected for configured extensions. Amp checks `~/.config/amp/` and project `.amp/` and does not claim the shared `.agents/skills`, `~/.config/agents/skills` or `.claude/skills` roots. Kiro checks `~/.kiro/` and project `.kiro/` (settings, skills, hooks, steering) and the `kiro-cli` executable; the `kiro` IDE launcher is not probed.
+Shared skill roots (`~/.agents/skills`, `~/.config/agents/skills`, and a project `.agents/skills`) appear separately as one **inferred** "Unattributed agent resources" entry, because several agents read them; it is not an identified agent installation. See [Skills](skills.md) for every agent's skill folders and how skills, containers and links are checked. **Antigravity is three products.** Google ships the Antigravity 2.0 app (cask `antigravity`, `Antigravity.app`, May 2026), the VS Code-based Antigravity IDE (cask `antigravity-ide`) and the Antigravity CLI (`agy`, successor to Gemini CLI for consumer accounts). Each is shown by its own files only:
+
+- **Antigravity 2.0 app** (`antigravity` in JSON): its data folders `~/.gemini/antigravity/`, `~/.antigravity/` and the `Antigravity` app data folder (`~/Library/Application Support`, `~/.config` or `%APPDATA%`), presence only. It has no launcher.
+- **Antigravity IDE** (`antigravity-ide`): the `antigravity-ide` and `agy-ide` launchers and its data folders `~/.gemini/antigravity-ide/`, `~/.antigravity-ide/`, `~/.antigravity-ide-server/` and the `Antigravity IDE` app data folder.
+- **Antigravity CLI** (`antigravity-cli`): `agy`, and `settings.json`, `keybindings.json` and `skills/` in `~/.gemini/antigravity-cli/`.
+- All three read the same customization files, which are **shared**: `~/.gemini/config/` (`mcp_config.json`, `hooks.json`, `config.json`, `skills/`, `rules/`, `plugins/`, `AGENTS.md`, `GEMINI.md`), the legacy `~/.gemini/antigravity/` MCP file and skills, `~/.gemini/AGENTS.md` and `GEMINI.md`, project `.agents/mcp_config.json`, `hooks.json` and `plugins/`, and `.agents/rules/`, `AGENTS.md` and `GEMINI.md` from the repository root down. They are listed under each product already found, and never show one on their own. The shared project `.agents/skills` root is not claimed (see below).
+
+Gemini CLI stays separate: its own files are `~/.gemini/settings.json`, `GEMINI.md`, `skills/`, `hooks/` and `extensions/`, and project `.gemini/`; none of the Antigravity folders count for it.
+
+**Cursor is now Grok Build.** On 2026-11-30 the Cursor desktop app was renamed Grok Build, and its terminal agent and xAI's `grok` terminal tool became part of the same product line. Rolecall keeps three entries:
+
+- **Grok Build (formerly Cursor)** (`cursor` in JSON): the desktop app. Found through the `cursor` and `grok-build` launchers, the Homebrew cask `grok-build-app` (formerly `cursor`), `~/.cursor` and project `.cursor/` MCP, hook and skill files, project `.cursor-plugin/plugin.json`, project rules (files directly in `.cursor/rules/`, listed by name), local plugins (`~/.cursor/plugins/local/<name>`, listed by name), subagent folders `~/.cursor/agents/` and `.cursor/agents/` (presence only), and the state folders the renamed app keeps in `~/.grok` (`build-desktop/`, `agent-host-daemon/`, presence only). The `~/.local/bin/cursor` shim that the terminal agent's installer adds is not counted, because it only runs the agent when no desktop app is installed.
+- **Grok Build Agent CLI (formerly Cursor CLI)** (`cursor-agent`): the terminal agent. Found through the `cursor-agent` executable (the bare `agent` alias is too generic to check) and its own config, `$CURSOR_CONFIG_DIR/cli-config.json` or `~/.cursor/cli-config.json` and project `.cursor/cli.json`. It reads the desktop app's `mcp.json` files, so those are shared: listed under it only once its own evidence exists. The desktop app's skills folders are not repeated under it.
+- **Grok Build CLI** (`grok`): xAI's `grok` terminal tool, found through `grok` and `$GROK_HOME` or `~/.grok` config, skills, hooks and plugins. The desktop app's folders in `~/.grok` do not count for it.
+
+**Windsurf is now Devin Desktop.** Cognition renamed the Windsurf IDE to Devin Desktop on 2026-06-02; the Devin CLI is a separate product sharing its agent. Rolecall keeps two entries:
+
+- **Devin Desktop (formerly Windsurf)** (`windsurf` in JSON): the `devin-desktop` and `windsurf` launchers on `PATH`, and `devin-desktop`, `windsurf` or `surf` in a release channel's `bin/` folder (`surf` is too generic to check on `PATH`); the casks above; for each release channel (`~/.codeium/windsurf`, `windsurf-next`, `windsurf-insiders`) its `mcp_config.json`, `memories/global_rules.md` and `skills/`, plus `~/.codeium/mcp_config.json`; project `.windsurfrules`, `.windsurf/skills/` and `.windsurf/rules/` (at each level from the workspace root, the nearest folder with `.git`, down to the current directory); admin-managed `rules/` and `skills/` (scope `system`) in `/Library/Application Support/Devin` or `Windsurf` (macOS), `/etc/devin` or `/etc/windsurf` (Linux) and `%ProgramData%\Devin` or `Windsurf` (Windows); and as presence only its workflow folders (per channel, project and admin), extension folders (`~/.devin/extensions/`, legacy `~/.windsurf/extensions/`) and app data folder (`Devin` or legacy `Windsurf` under `~/Library/Application Support`, `~/.config` or `%APPDATA%`).
+
+GitHub Copilot CLI and Goose have no executable check because the bare names collide with unrelated tools (the AWS Copilot CLI `copilot`; the pressly `goose` database-migration tool, whose Homebrew formula is also `goose`). They are found by package metadata or configuration (`~/.copilot/`; `~/.config/goose/config.yaml` and `recipes/`, project `.goose/`). Goose's YAML config is inspected for configured extensions. VS Code's GitHub Copilot Chat extension also runs the Copilot CLI agent runtime with `~/.copilot/` as its home (it writes `config.json`, `ide/*.lock` and `logs/` there), so a GitHub Copilot CLI footprint can come from VS Code alone, without a standalone Copilot CLI install; rolecall cannot tell the two apart. Amp checks `~/.config/amp/` and project `.amp/` and does not claim the shared `.agents/skills`, `~/.config/agents/skills` or `.claude/skills` roots. Kiro checks `~/.kiro/` and project `.kiro/` (settings, skills, hooks, steering) and the `kiro-cli` executable; the `kiro` IDE launcher is not probed.
 
 ## Configured MCP servers
 
-MCP components report **configured server names only**. They do not show whether packages are installed, servers are running, or declarations work at runtime. The scanner never starts a server, runs its configured command, contacts a remote endpoint, or reports command arguments, URLs, headers, or environment values. Components retain the source scope; VS Code saved profiles also retain their profile label. JSON, Markdown, and HTML use the common component output; terminal output groups names by host, scope, and profile. `--mcp` focuses the report (every format) on MCP servers, including agents whose config could not be read.
-
-Supported configuration includes:
-
-- **Claude Code:** `~/.claude.json` current-project entry and project `.mcp.json` (`mcpServers`).
-- **Codex:** `$CODEX_HOME/config.toml` or `~/.codex/config.toml`, plus project `.codex/config.toml` (`mcp_servers`).
-- **OpenCode:** user `~/.config/opencode/opencode.json` / `opencode.jsonc` and project-root or `.opencode/` `opencode.json` / `opencode.jsonc` (`mcp.servers`).
-- **Goose:** `~/.config/goose/config.yaml` or `%APPDATA%/Block/goose/config/config.yaml` (`extensions`).
-- **Cursor:** user `~/.cursor/mcp.json` and project `.cursor/mcp.json` (`mcpServers`).
-- **Cline:** `CLINE_MCP_SETTINGS_PATH`, `~/.cline/data/settings/cline_mcp_settings.json`, and project `.cline/settings.json` (`mcpServers`).
-- **Gemini CLI:** `~/.gemini/settings.json` and project `.gemini/settings.json` (`mcpServers`).
-- **Kiro:** `~/.kiro/settings/mcp.json` and project `.kiro/settings/mcp.json` (`mcpServers`).
-- **Amp:** user `~/.config/amp/settings.json` or `settings.jsonc` and project `.amp/settings.json` or `settings.jsonc` (`amp.mcpServers`).
-- **Windsurf:** user `~/.codeium/windsurf/mcp_config.json` (`mcpServers`).
-- **Devin:** user `~/.config/devin/mcp_config.json` or `%APPDATA%/devin/mcp_config.json`; project `.devin/mcp_config.json` and `.devin/mcp_config.local.json` (`mcpServers`).
-- **Grok Build:** `$GROK_HOME/config.toml` or `~/.grok/config.toml`, project `.grok/config.toml` (`mcp_servers`), plus documented Claude/Cursor-compatible files.
-- **Antigravity:** user `~/.gemini/config/mcp_config.json` (also the legacy `~/.gemini/antigravity/mcp_config.json`) and project `.agents/mcp_config.json` (`mcpServers`).
-- **GitHub Copilot CLI:** `$COPILOT_HOME/mcp-config.json` or `~/.copilot/mcp-config.json`, plus project `.mcp.json` (`mcpServers`).
-- **VS Code:** stable and Insiders `User/mcp.json`, saved profiles' `mcp.json`, and current-project `.vscode/mcp.json` (`servers`).
-
-JSONC, TOML, and Goose YAML are parsed only at these client-specific locations. VS Code profile discovery is bounded. Other clients, custom roots, formats, and server registries are not covered. These documented paths were not verified against every client version or a real installation.
+Configured MCP server names are listed under each agent; see [MCP servers](mcp.md) for the files and keys read per client, output, findings, and gaps.
 
 ## Configured LSP servers (opt-in, `--lsp`)
 
-LSP components report **configured language-server names only**, and only when `--lsp` is passed; without it no LSP configuration is read and reports are unchanged. They do not show whether a server binary is installed or running, and they do not cover servers an agent starts or downloads on its own. The scanner never runs a server and never reports commands, arguments, environment values, or initialization options. Entries with `disabled: true` are skipped. Components keep their source scope. `--lsp` is a focused view: the terminal shows an `LSP servers` section grouped by agent and scope, and every format contains only LSP components; combine it with other focus flags (for example `--lsp --skills`).
-
-Supported configuration:
-
-- **OpenCode:** user `~/.config/opencode/opencode.json` / `opencode.jsonc` and project-root or `.opencode/` `opencode.json` / `opencode.jsonc` (`lsp`; the boolean form lists nothing).
-- **Crush:** `$XDG_CONFIG_HOME/crush/crush.json` (absolute only) or `~/.config/crush/crush.json`, plus project `.crush.json` and `crush.json` (`lsp`).
-- **GitHub Copilot CLI:** `$COPILOT_HOME/lsp-config.json` or `~/.copilot/lsp-config.json`, plus project `.github/lsp.json` (`lspServers`).
-- **Kiro CLI:** project `.kiro/settings/lsp.json` (`languages`, keyed by language ID).
-- **Claude Code:** plugins enabled in `enabledPlugins` (precedence: project `.claude/settings.local.json`, then `.claude/settings.json`, then `~/.claude/settings.json`), located through the active install record in `~/.claude/plugins/installed_plugins.json` and only inside the plugin cache (`~/.claude/plugins/cache`, or an absolute `CLAUDE_CODE_PLUGIN_CACHE_DIR`). Server names come from the plugin's `.lsp.json` and the inline `lspServers` of `.claude-plugin/plugin.json`. Project and local installs count only for the current project. The scope is the scope of the settings file that enabled the plugin.
-
-Not covered: built-in and auto-downloaded servers (OpenCode built-ins and `~/.cache/opencode/bin`, Crush auto-start, Grok's npm cache), Crush `crushrc` files, Grok CLI LSP settings, Copilot root `lsp.json` and plugin LSP files, Claude `lspServers` given as a file path, and agents without documented LSP configuration (Codex, Gemini CLI, Goose, Amp, Cline, Cursor, Windsurf, Devin, Antigravity).
+With `--lsp`, configured language-server names are listed under each agent; see [LSP servers](lsp.md) for the files read per agent, Claude Code plugin discovery, findings, and gaps.

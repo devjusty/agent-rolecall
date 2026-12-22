@@ -1,5 +1,5 @@
 import { isAbsolute, join, resolve } from 'node:path';
-import type { Adapter, Finding } from '../model.js';
+import type { Adapter, AdapterFinding, Evidence } from '../model.js';
 import { agentAdapter } from './shared.js';
 
 export const fxAdapter: Adapter = {
@@ -25,42 +25,30 @@ export const fxAdapter: Adapter = {
         { path: join(profile, 'skills'), scope: 'user' },
         ...(includeProjectSkills ? [{ path: projectSkills, scope: 'project' as const }] : []),
       ],
+      shared: {
+        config: [{ path: join(context.cwd, '.mcp.json'), scope: 'project' }],
+        plain: [{ path: join(context.cwd, 'AGENTS.md'), scope: 'project' }],
+      },
     })).scan(context);
 
+    const fxBins = await context.fs.findOnPath('fx', context);
     if (!primary.tools.length) {
-      const fxBins = await context.fs.findOnPath('fx', context);
-      const findings: Finding[] = [
-        ...primary.findings,
-        ...fxBins.map(path => ({
-          code: 'ambiguous-executable',
-          severity: 'info' as const,
-          message: 'Executable fx found without fx agent configuration; could be antonmedv/fx JSON viewer',
-          toolId: 'fx',
-          path,
-        })),
-      ];
-      return { tools: [], findings };
+      const ambiguous: AdapterFinding[] = fxBins.map(path => ({
+        code: 'ambiguous-executable',
+        severity: 'info',
+        message: 'Executable fx found without fx agent configuration; could be antonmedv/fx JSON viewer',
+        toolId: 'fx',
+        path,
+      }));
+      return { tools: [], findings: [...primary.findings, ...ambiguous] };
     }
 
-    const corroborated = await agentAdapter('fx', 'fx', () => ({
-      executable: 'fx',
-      config: [{ path: join(context.cwd, '.mcp.json'), scope: 'project' }],
-      plain: [{ path: join(context.cwd, 'AGENTS.md'), scope: 'project' }],
-      skills: [
-        { path: join(context.home, '.agents', 'skills'), scope: 'user' },
-        { path: join(context.cwd, '.agents', 'skills'), scope: 'project' },
-      ],
-    })).scan(context);
-
+    // The bare `fx` executable only corroborates an fx found through its own files.
     const tool = primary.tools[0];
-    const extra = corroborated.tools[0];
-    if (extra) {
-      tool.evidence.push(...extra.evidence);
-      tool.components.push(...extra.components);
-      tool.capabilities = [...new Set([...tool.capabilities, ...extra.capabilities])].sort();
-      tool.installed ||= extra.installed;
-      tool.footprint ||= extra.footprint;
-    }
-    return { tools: [tool], findings: [...primary.findings, ...corroborated.findings] };
+    tool.evidence.push(
+      ...fxBins.map((path): Evidence => ({ path, scope: 'system', kind: 'executable', detector: 'fx', confidence: 'confirmed' })),
+    );
+    tool.installed ||= fxBins.length > 0;
+    return { tools: [tool], findings: primary.findings };
   },
 };
