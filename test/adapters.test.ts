@@ -715,7 +715,7 @@ test('GEMINI_CLI_HOME excludes legacy ~/.gemini project paths when cwd is home',
     );
   }));
 
-test('Antigravity inventories agy, user config, hooks, skills, plugins and rules without claiming .agents or Gemini CLI', async () =>
+test('Antigravity CLI inventories agy, its own and shared config, hooks, skills, plugins and rules without claiming .agents or Gemini CLI', async () =>
   fixture(async ctx => {
     const bin = join(ctx.home, 'bin');
     ctx.env.PATH = bin;
@@ -752,8 +752,11 @@ test('Antigravity inventories agy, user config, hooks, skills, plugins and rules
       0,
     );
     const report = JSON.parse(output[0]);
-    const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
+    const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity-cli');
     assert.equal(antigravity?.installed, true);
+    // ~/.gemini/antigravity is the Antigravity 2.0 app's data folder: a footprint of the app, not an install.
+    const app = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
+    assert.deepEqual([app?.installed, app?.footprint], [false, true]);
     assert.ok(antigravity.evidence.some((source: { kind: string }) => source.kind === 'executable'));
     assert.deepEqual(
       antigravity.components
@@ -906,6 +909,9 @@ test('agent MCP adapters report documented server names by scope without config 
       JSON.stringify({ mcpServers: { windsurfUser: { serverUrl: 'https://secret.invalid' } } }),
     );
     await writeFile(join(ctx.home, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({ mcpServers: { antigravityUser: {} } }));
+    // The shared ~/.gemini/config and .agents files list under an Antigravity product only once its own files show it.
+    await mkdir(join(ctx.home, '.gemini', 'antigravity-cli'), { recursive: true });
+    await writeFile(join(ctx.home, '.gemini', 'antigravity-cli', 'settings.json'), '{}');
     await writeFile(join(ctx.cwd, '.agents', 'mcp_config.json'), JSON.stringify({ mcpServers: { antigravityProject: {} } }));
     await writeFile(join(ctx.home, '.config', 'devin', 'mcp_config.json'), JSON.stringify({ mcpServers: { devinUser: {} } }));
     await writeFile(join(ctx.cwd, '.devin', 'mcp_config.local.json'), JSON.stringify({ mcpServers: { devinProject: {} } }));
@@ -926,14 +932,14 @@ test('agent MCP adapters report documented server names by scope without config 
       devin,
       grok,
       crush,
-      (await import('../src/adapters/antigravity.js')).antigravityAdapter,
+      (await import('../src/adapters/antigravity-cli.js')).antigravityCliAdapter,
     ]);
     const mcpComponents = report.tools.flatMap(tool => tool.components.filter(component => (component.kind as string) === 'mcp'));
     assert.deepEqual(mcpComponents.map(component => [component.name, component.source.detector, component.source.scope]).sort(), [
       ['ampProject', 'amp', 'project'],
       ['ampUser', 'amp', 'user'],
-      ['antigravityProject', 'antigravity', 'project'],
-      ['antigravityUser', 'antigravity', 'user'],
+      ['antigravityProject', 'antigravity-cli', 'project'],
+      ['antigravityUser', 'antigravity-cli', 'user'],
       ['claudeGlobal', 'claude-code', 'user'],
       ['claudeUser', 'claude-code', 'project'],
       ['claudeUser', 'grok', 'project'],

@@ -1,25 +1,64 @@
 import { join } from 'node:path';
-import { agentAdapter } from './shared.js';
+import type { ScanContext } from '../model.js';
+import { agentAdapter, workspaceDirs } from './shared.js';
+import type { Located } from './sink.js';
 
-export const antigravityAdapter = agentAdapter('antigravity', 'Antigravity', context => {
-  const configDir = join(context.home, '.gemini', 'config');
-  const cliDir = join(context.home, '.gemini', 'antigravity-cli');
-  const legacyDir = join(context.home, '.gemini', 'antigravity');
+const at = (paths: string[], scope: Located['scope']): Located[] => paths.map(path => ({ path, scope }));
+
+// The per-user app data folder under the platform's application-support root.
+export function appSupport(context: ScanContext, name: string): string[] {
+  if (context.platform === 'darwin') return [join(context.home, 'Library', 'Application Support', name)];
+  if (context.platform === 'win32') return context.env.APPDATA ? [join(context.env.APPDATA, name)] : [];
+  return [join(context.home, '.config', name)];
+}
+
+// Customization files all three Antigravity products (app, IDE, CLI) read: ~/.gemini/config, the legacy
+// ~/.gemini/antigravity skills and MCP file, global AGENTS.md/GEMINI.md, and project `.agents/` files and rules from the
+// repository root down. Shared, so they never show a product on their own. ~/.gemini/GEMINI.md is also Gemini CLI's own.
+export async function antigravityShared(context: ScanContext) {
+  const gemini = join(context.home, '.gemini');
+  const config = join(gemini, 'config');
+  const project = join(context.cwd, '.agents');
+  const levels = await workspaceDirs(context);
   return {
-    executable: 'agy',
     config: [
-      { path: join(cliDir, 'settings.json'), scope: 'user' },
-      { path: join(configDir, 'config.json'), scope: 'user' },
-      { path: join(configDir, 'mcp_config.json'), scope: 'user' },
-      { path: join(context.cwd, '.agents', 'mcp_config.json'), scope: 'project' },
-      { path: join(configDir, 'hooks.json'), scope: 'user' },
-      { path: join(legacyDir, 'mcp_config.json'), scope: 'user' },
+      ...at(
+        ['mcp_config.json', 'hooks.json', 'config.json'].map(file => join(config, file)),
+        'user',
+      ),
+      ...at([join(gemini, 'antigravity', 'mcp_config.json')], 'user'),
+      ...at([join(project, 'mcp_config.json'), join(project, 'hooks.json')], 'project'),
     ],
-    skills: [
-      { path: join(configDir, 'skills'), scope: 'user' },
-      { path: join(cliDir, 'skills'), scope: 'user' },
+    plain: [
+      ...at(
+        [gemini, config].flatMap(dir => [join(dir, 'AGENTS.md'), join(dir, 'GEMINI.md')]),
+        'user',
+      ),
+      ...at(
+        levels.flatMap(dir => [join(dir, 'AGENTS.md'), join(dir, 'GEMINI.md')]),
+        'project',
+      ),
     ],
-    plugins: [{ path: join(configDir, 'plugins'), scope: 'user' }],
-    rules: [{ path: join(configDir, 'rules'), scope: 'user' }],
+    // Project `.agents/skills` is a shared skill root that no agent claims (adapters/generic.ts reports it).
+    skills: at([join(config, 'skills'), join(gemini, 'antigravity', 'skills')], 'user'),
+    rules: [
+      ...at([join(config, 'rules')], 'user'),
+      ...at(
+        levels.map(dir => join(dir, '.agents', 'rules')),
+        'project',
+      ),
+    ],
+    plugins: [...at([join(config, 'plugins')], 'user'), ...at([join(project, 'plugins')], 'project')],
   };
-});
+}
+
+// Google's Antigravity 2.0 desktop app (cask `antigravity`, Antigravity.app; no launcher). Its own files are its app
+// data folders; the IDE and CLI are antigravity-ide.ts and antigravity-cli.ts.
+export const antigravityAdapter = agentAdapter('antigravity', 'Antigravity 2.0 app', async context => ({
+  config: [],
+  data: at(
+    [join(context.home, '.gemini', 'antigravity'), join(context.home, '.antigravity'), ...appSupport(context, 'Antigravity')],
+    'user',
+  ),
+  shared: await antigravityShared(context),
+}));

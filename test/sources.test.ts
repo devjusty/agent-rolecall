@@ -124,8 +124,8 @@ test('Gemini CLI and Antigravity package metadata map only curated IDs', async (
   assert.equal(classify('npm', 'gemini-cli'), undefined);
   assert.equal(classify('homebrew-cask', 'google-gemini'), undefined);
   assert.equal(classify('homebrew-cask', 'antigravity')?.id, 'antigravity');
-  assert.equal(classify('homebrew-cask', 'antigravity-cli')?.id, 'antigravity');
-  assert.equal(classify('homebrew-cask', 'antigravity-ide')?.id, 'antigravity');
+  assert.equal(classify('homebrew-cask', 'antigravity-cli')?.id, 'antigravity-cli');
+  assert.equal(classify('homebrew-cask', 'antigravity-ide')?.id, 'antigravity-ide');
   assert.equal(classify('homebrew-formula', 'antigravity'), undefined);
   assert.equal(classify('npm', 'antigravity'), undefined);
   const ctx = context({
@@ -139,9 +139,9 @@ test('Gemini CLI and Antigravity package metadata map only curated IDs', async (
   const report = await scan(ctx, [homebrew, npm, pnpm]);
   assert.deepEqual(
     report.tools.map(tool => tool.id),
-    ['antigravity', 'gemini-cli'],
+    ['antigravity-cli', 'gemini-cli'],
   );
-  assert.deepEqual(report.tools.find(tool => tool.id === 'antigravity')?.installSources, ['homebrew']);
+  assert.deepEqual(report.tools.find(tool => tool.id === 'antigravity-cli')?.installSources, ['homebrew']);
   assert.deepEqual(report.tools.find(tool => tool.id === 'gemini-cli')?.installSources, ['homebrew', 'npm', 'pnpm']);
 });
 

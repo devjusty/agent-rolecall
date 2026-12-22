@@ -1,6 +1,8 @@
 import { homedir } from 'node:os';
 import { ampAdapter as amp } from './adapters/amp.js';
 import { antigravityAdapter as antigravity } from './adapters/antigravity.js';
+import { antigravityCliAdapter as antigravityCli } from './adapters/antigravity-cli.js';
+import { antigravityIdeAdapter as antigravityIde } from './adapters/antigravity-ide.js';
 import { archonAdapter as archon } from './adapters/archon.js';
 import { beadsAdapter as beads } from './adapters/beads.js';
 import { claudeAdapter as claude } from './adapters/claude.js';
@@ -158,6 +160,8 @@ const adapters = [
   crush,
   gemini,
   antigravity,
+  antigravityIde,
+  antigravityCli,
   copilot,
   goose,
   amp,
