@@ -105,7 +105,8 @@ export const catalog: CatalogEntry[] = [
     name: 'ECC',
     category: 'developer-tool',
     packages: { npm: ['ecc-universal'], pnpm: ['ecc-universal'] },
-    executables: ['ecc-install', 'ecc-universal'],
+    // The package's bin entries, except the bare `ecc` (too generic).
+    executables: ['ecc-install', 'ecc-universal', 'ecc-control-pane', 'ecc-memory-mcp', 'ecc-plan-canvas', 'ecc-ui-canvas'],
   },
   {
     id: 'coderabbit',

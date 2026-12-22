@@ -1308,6 +1308,28 @@ test('fx corroborates executable with fx-specific footprint and suppresses ambig
     );
   }));
 
+test('ECC is found by the install state each of its targets writes', async () =>
+  fixture(async ctx => {
+    const files = [
+      join(ctx.home, '.codex', 'ecc-install-state.json'),
+      join(ctx.home, '.grok', 'ecc', 'install-state.json'),
+      join(ctx.home, '.gemini', 'config', 'plugins', 'ecc', 'ecc-install-state.json'),
+      join(ctx.cwd, '.cursor', 'ecc-install-state.json'),
+      join(ctx.cwd, '.agents', 'ecc-install-state.json'),
+    ];
+    for (const file of files) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, '{}');
+      const report = await scan(ctx, [ecc]);
+      assert.deepEqual(
+        report.tools[0]?.evidence.map(e => e.path),
+        [file],
+        file,
+      );
+      await rm(file);
+    }
+  }));
+
 test('ECC detected from install state footprint and npm executable', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.home, '.claude', 'ecc'), { recursive: true });
