@@ -55,7 +55,7 @@ A manager is used only if its binary in one of those directories is an executabl
 | `<manager> returned an invalid package entry` | `warning` | One entry had an unusable name or version; other entries still count.                                                                                                                                                                                                                                                        |
 | `<manager> returned unsupported metadata`     | `warning` | The output parsed but did not have the expected shape.                                                                                                                                                                                                                                                                       |
 
-No finding at all means the manager is not on `PATH` anywhere, so there was nothing to probe (for example `rpm` on a Debian-based machine).
+No finding for a manager means either its query succeeded (its packages count as evidence), or it is not on `PATH` anywhere, so there was nothing to probe (for example `rpm` on a Debian-based machine).
 
 To get package data for a manager outside the trusted directories, install it (or a copy of it) in one of them.
 
