@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { agentBrowserAdapter as agentBrowser } from '../src/adapters/agent-browser.js';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
 import { antigravityAdapter as antigravityApp } from '../src/adapters/antigravity.js';
 import { antigravityIdeAdapter as antigravityIde } from '../src/adapters/antigravity-ide.js';
@@ -1504,6 +1505,22 @@ test('Herdr is a footprint from its config or state folder, following XDG and Wi
     await mkdir(join(appData, 'herdr'), { recursive: true });
     const windows = await scan({ ...ctx, platform: 'win32', env: { PATH: '', APPDATA: appData } }, [herdr]);
     assert.ok(windows.tools[0].evidence.some(e => e.path === join(appData, 'herdr')));
+  }));
+
+test('Agent Browser is a footprint from ~/.agent-browser or a project agent-browser.json', async () =>
+  fixture(async ctx => {
+    assert.deepEqual((await scan(ctx, [agentBrowser])).tools, []);
+    await mkdir(join(ctx.home, '.agent-browser'));
+    await writeFile(join(ctx.cwd, 'agent-browser.json'), '{}');
+    const report = await scan(ctx, [agentBrowser]);
+    assert.deepEqual(toolStates(report.tools), [['agent-browser', false, true]]);
+    assert.deepEqual(
+      report.tools[0].evidence.map(e => [e.path, e.scope]),
+      [
+        [join(ctx.home, '.agent-browser'), 'user'],
+        [join(ctx.cwd, 'agent-browser.json'), 'project'],
+      ],
+    );
   }));
 
 test('Archon detected from ARCHON_HOME, project .archon and executable', async () =>

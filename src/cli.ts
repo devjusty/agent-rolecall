@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { agentBrowserAdapter as agentBrowser } from './adapters/agent-browser.js';
 import { ampAdapter as amp } from './adapters/amp.js';
 import { antigravityAdapter as antigravity } from './adapters/antigravity.js';
 import { antigravityCliAdapter as antigravityCli } from './adapters/antigravity-cli.js';
@@ -181,6 +182,7 @@ const adapters = [
   headroom,
   herdr,
   headroomDesktop,
+  agentBrowser,
   archon,
   beads,
   gsd,
