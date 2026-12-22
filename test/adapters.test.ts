@@ -11,6 +11,7 @@ import { codexAdapter as codex } from '../src/adapters/codex.js';
 import { copilotAdapter as copilot } from '../src/adapters/copilot.js';
 import { crushAdapter as crush } from '../src/adapters/crush.js';
 import { cursorAdapter as cursor } from '../src/adapters/cursor.js';
+import { cursorAgentAdapter as cursorAgent } from '../src/adapters/cursor-agent.js';
 import { devinAdapter as devin } from '../src/adapters/devin.js';
 import { eccAdapter as ecc } from '../src/adapters/ecc.js';
 import { fallowAdapter as fallow } from '../src/adapters/fallow.js';
@@ -170,6 +171,60 @@ test('shared MCP files only add to a tool that its own files or executable alrea
         .sort();
     assert.deepEqual(servers('grok'), ['cursorProject', 'cursorUser', 'projectShared']);
     assert.deepEqual(servers('copilot-cli'), ['projectShared']);
+  }));
+
+test('Grok Build desktop (formerly Cursor), its terminal agent and the Grok Build CLI are told apart', async () =>
+  fixture(async ctx => {
+    const localBin = join(ctx.home, '.local', 'bin');
+    const appBin = join(ctx.home, 'app-bin');
+    ctx.env.PATH = `${localBin}:${appBin}`;
+    await mkdir(localBin, { recursive: true });
+    await mkdir(appBin);
+    const exe = async (dir: string, name: string) => {
+      await writeFile(join(dir, name), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+      await chmod(join(dir, name), 0o755);
+    };
+    // Terminal agent only: its `cursor` shim must not make the desktop app appear.
+    await exe(localBin, 'cursor-agent');
+    await exe(localBin, 'cursor');
+    await mkdir(join(ctx.home, '.cursor'));
+    await writeFile(join(ctx.home, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { shared: {} } }));
+    await writeFile(join(ctx.home, '.cursor', 'cli-config.json'), '{"permissions":{"allow":[]}}');
+    const agentOnly = await scan(ctx, [cursor, cursorAgent, grok]);
+    // The desktop adapter still owns ~/.cursor/mcp.json, so it is a footprint, but not installed.
+    assert.deepEqual(toolStates(agentOnly.tools), [
+      ['cursor', false, true],
+      ['cursor-agent', true, true],
+    ]);
+    assert.deepEqual(
+      toolOf(agentOnly, 'cursor-agent')
+        .components.filter(c => c.kind === 'mcp')
+        .map(c => c.name),
+      ['shared'],
+    );
+
+    // Desktop launchers `cursor` and `grok-build`, and its ~/.grok state folders, are the desktop app's evidence.
+    await exe(appBin, 'grok-build');
+    await exe(appBin, 'cursor');
+    await mkdir(join(ctx.home, '.grok', 'build-desktop'), { recursive: true });
+    await mkdir(join(ctx.home, '.grok', 'agent-host-daemon'));
+    const both = await scan(ctx, [cursor, cursorAgent, grok]);
+    const desktop = toolOf(both, 'cursor');
+    assert.equal(desktop.name, 'Grok Build (formerly Cursor)');
+    assert.equal(desktop.installed, true);
+    assert.deepEqual(
+      desktop.evidence.filter(e => e.kind === 'executable').map(e => e.path),
+      [join(appBin, 'cursor'), join(appBin, 'grok-build')],
+    );
+    assert.deepEqual(
+      desktop.evidence.filter(e => e.role === 'data').map(e => e.path),
+      [join(ctx.home, '.grok', 'build-desktop'), join(ctx.home, '.grok', 'agent-host-daemon')],
+    );
+    // The desktop app's ~/.grok folders do not make the Grok Build CLI appear.
+    assert.equal(
+      both.tools.some(t => t.id === 'grok'),
+      false,
+    );
   }));
 
 test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () =>

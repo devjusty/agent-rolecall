@@ -15,7 +15,11 @@ type Locations = {
   plugins?: Located[];
   hooks?: Located[];
   rules?: Located[];
-  executable?: string;
+  // Executable names looked up on PATH; `skipExecutables` lists exact paths that belong to another tool (e.g. a shim).
+  executable?: string | string[];
+  skipExecutables?: string[];
+  // Directories whose presence alone is evidence (role `data`), e.g. an app's state folder; their contents are not read.
+  data?: Located[];
   // Files other clients also read (project `.mcp.json`, another client's config, `AGENTS.md`). They are
   // scanned only when the tool's own files or executable already show it, so they never create a footprint.
   shared?: { config?: Located[]; plain?: Located[] };
@@ -113,6 +117,17 @@ async function scanDirectory(
   if (kind === 'skill') await addLinkedSkills(context, sink, id, directory, source, skillRoots);
 }
 
+// Executables on PATH (minus paths owned by another tool) and data directories that exist.
+async function scanPresence(id: string, context: ScanContext, sink: Sink, found: Locations): Promise<void> {
+  const skip = new Set(found.skipExecutables);
+  for (const name of [found.executable ?? []].flat()) {
+    for (const path of await context.fs.findOnPath(name, context)) if (!skip.has(path)) addEvidence(sink, id, path, 'system', 'executable');
+  }
+  for (const { path, scope } of found.data || []) {
+    if ((await context.fs.stat(path)).value === 'directory') addEvidence(sink, id, path, scope, 'directory', 'data');
+  }
+}
+
 // Config files are parsed for components; plain files (instructions such as AGENTS.md) only count as present.
 async function scanFiles(id: string, context: ScanContext, sink: Sink, files: { config?: Located[]; plain?: Located[] }): Promise<void> {
   for (const location of files.config || []) await scanConfig(id, context, sink, location);
@@ -125,9 +140,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
     async scan(context) {
       const found = locations(context);
       const sink: Sink = { evidence: [], components: [], capabilities: new Set(), findings: [] };
-      if (found.executable) {
-        for (const path of await context.fs.findOnPath(found.executable, context)) addEvidence(sink, id, path, 'system', 'executable');
-      }
+      await scanPresence(id, context, sink, found);
       await scanFiles(id, context, sink, found);
       for (const [kind, directories] of directoryGroups(found)) {
         for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, skillRoots(context, found));

@@ -1,7 +1,9 @@
 import { join } from 'node:path';
 import { agentAdapter } from './shared.js';
 
-export const grokAdapter = agentAdapter('grok', 'Grok Build', context => {
+// xAI's `grok` terminal tool. Since Cursor's rename (2026-11-30) the Grok Build desktop app also writes to ~/.grok
+// (build-desktop/, agent-host-daemon/); those folders are the desktop app's evidence (cursor.ts), not this tool's.
+export const grokAdapter = agentAdapter('grok', 'Grok Build CLI', context => {
   const user = context.env.GROK_HOME || join(context.home, '.grok');
   const project = join(context.cwd, '.grok');
   return {

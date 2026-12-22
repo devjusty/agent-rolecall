@@ -9,6 +9,7 @@ import { codexAdapter as codex } from './adapters/codex.js';
 import { copilotAdapter as copilot } from './adapters/copilot.js';
 import { crushAdapter as crush } from './adapters/crush.js';
 import { cursorAdapter as cursor } from './adapters/cursor.js';
+import { cursorAgentAdapter as cursorAgent } from './adapters/cursor-agent.js';
 import { devinAdapter as devin } from './adapters/devin.js';
 import { eccAdapter as ecc } from './adapters/ecc.js';
 import { fallowAdapter as fallow } from './adapters/fallow.js';
@@ -147,6 +148,7 @@ const adapters = [
   opencode,
   codex,
   cursor,
+  cursorAgent,
   windsurf,
   vscode,
   devin,
