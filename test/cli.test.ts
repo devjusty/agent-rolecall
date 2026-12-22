@@ -65,6 +65,31 @@ test('output writes a single requested file without stdout contamination', async
   assert.match(fixture.files[0].text, /# Rolecall/);
 });
 
+test('a scanning line is shown during the scan and erased before the report prints', async () => {
+  const fixture = io();
+  const events: string[] = [];
+  fixture.io.progress = text => events.push(`progress:${text}`);
+  const stdout = fixture.io.stdout;
+  fixture.io.stdout = text => {
+    events.push('stdout');
+    stdout(text);
+  };
+  assert.equal(await run([], fixture.io), 0);
+  assert.deepEqual(events, ['progress:Scanning...', 'progress:', 'stdout']);
+
+  // Help and usage errors do not scan, so they show no scanning line.
+  events.length = 0;
+  await run(['--help'], fixture.io);
+  await run(['--bogus'], fixture.io);
+  assert.ok(events.every(event => !event.startsWith('progress')));
+});
+
+test('the bin shows no scanning line when stderr is not a terminal', () => {
+  const result = spawnSync(process.execPath, [resolve('bin/rolecall.mjs'), '--format', 'json'], { encoding: 'utf8' });
+  assert.equal(result.stderr.includes('Scanning'), false);
+  assert.doesNotThrow(() => JSON.parse(result.stdout));
+});
+
 test('unknown flags fail usage, help and version do not scan', async () => {
   const fixture = io();
   assert.equal(await run(['--bogus'], fixture.io), 2);

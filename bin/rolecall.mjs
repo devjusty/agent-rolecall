@@ -15,4 +15,6 @@ process.exitCode = await run(process.argv.slice(2), {
   stderr: text => process.stderr.write(text),
   writeFile,
   columns: process.stdout.isTTY ? process.stdout.columns : undefined,
+  // Only on a terminal: '\r\x1b[K' erases the line, so pipes and redirected stderr never see it.
+  progress: process.stderr.isTTY ? text => process.stderr.write(text || '\r\x1b[K') : undefined,
 });
