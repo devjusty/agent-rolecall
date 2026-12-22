@@ -22,8 +22,8 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           version: 10
-      # Trusted publishing needs npm >= 11.5.1.
-      - run: npm install --global npm@^11.5.1
+      # Staged publishing needs npm >= 11.15.0 (trusted publishing alone needs 11.5.1).
+      - run: npm install --global npm@^11.15.0
       - name: Check tag matches package.json version
         run: |
           version="$(node -p "require('./package.json').version")"
@@ -34,4 +34,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm check
-      - run: npm publish
+      # Staged: the version goes live only after a maintainer approves it with 2FA
+      # (`npm stage approve <stage-id>` or Staged Packages on npmjs.com).
+      - run: npm stage publish

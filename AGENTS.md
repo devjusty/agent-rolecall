@@ -36,7 +36,7 @@ This project is not yet published to npm. Its report schema, repository structur
 
 ## Publishing
 
-- Published to npm as `agent-rolecall` by `.github/workflows/publish.yml` on a `v*` tag, using npm trusted publishing (OIDC, provenance); the tag must equal `package.json`'s version. `prepack` cleans `dist/` and rebuilds, so stale compiled files never ship. Check contents with `npm pack --dry-run`.
+- Published to npm as `agent-rolecall` by `.github/workflows/publish.yml` on a `v*` tag, using npm trusted publishing (OIDC, provenance) and staged publishing (`npm stage publish`; a maintainer approves each version with 2FA via `npm stage approve` or npmjs.com); the tag must equal `package.json`'s version. `prepack` cleans `dist/` and rebuilds, so stale compiled files never ship. Check contents with `npm pack --dry-run`.
 
 ## Docs
 

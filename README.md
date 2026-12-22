@@ -139,7 +139,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The workflow refuses to publish when the tag does not match `package.json`.
+The workflow refuses to publish when the tag does not match `package.json`. It stages the version (`npm stage publish`); it goes live only after a maintainer approves it with 2FA, with `npm stage approve <stage-id>` or under Staged Packages on npmjs.com.
 
 ## License
 
