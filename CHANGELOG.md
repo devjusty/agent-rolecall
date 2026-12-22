@@ -14,6 +14,9 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ### Fixed
 
+- The scanning status line shows control characters in folder names as `?`, so it stays on one line.
+- Herdr on Windows: the profile's `AppData` folders are checked when `APPDATA` or `LOCALAPPDATA` is unset.
+- OmO: a native binary's `binary-runtime/` folder in its omo home is evidence.
 - Ollama: the `ollama-binary` cask and the macOS and Windows app folders are recognized. LM Studio: its desktop app data folders are recognized.
 - Beads: the `beads` command and the user-level `~/.beads/`, `bd/config.yaml` and `beads/trusted-endpoints.json` files are recognized.
 - 9Router: its Windows data folder `%APPDATA%\9router` is checked.

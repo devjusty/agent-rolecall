@@ -1404,6 +1404,13 @@ test('OmO follows OMO_HOME, binary-install state and project .omo files up to ho
       [join(custom, 'install.json')],
     );
     assert.deepEqual((await scan({ ...ctx, env: { ...ctx.env, OMO_HOME: 'omo-home' } }, [omo])).tools, []);
+
+    // A native binary run from outside PATH leaves only its provisioned runtime.
+    await mkdir(join(ctx.home, '.omo', 'binary-runtime', '1.0.0'), { recursive: true });
+    assert.deepEqual(
+      (await scan(ctx, [omo])).tools[0].evidence.map(e => e.path),
+      [join(ctx.home, '.omo', 'binary-runtime')],
+    );
   }));
 
 test('review fixes: URL plugin names, Gemini extension files, dot skill dirs, bare .omo', async () =>
@@ -1505,6 +1512,15 @@ test('Herdr is a footprint from its config or state folder, following XDG and Wi
     await mkdir(join(appData, 'herdr'), { recursive: true });
     const windows = await scan({ ...ctx, platform: 'win32', env: { PATH: '', APPDATA: appData } }, [herdr]);
     assert.ok(windows.tools[0].evidence.some(e => e.path === join(appData, 'herdr')));
+
+    // Without APPDATA/LOCALAPPDATA, Herdr falls back to the profile's AppData folders.
+    const local = join(ctx.home, 'AppData', 'Local', 'herdr');
+    await mkdir(local, { recursive: true });
+    const bare = await scan({ ...ctx, platform: 'win32', env: { PATH: '' } }, [herdr]);
+    assert.deepEqual(
+      bare.tools[0].evidence.map(e => e.path),
+      [join(appData, 'herdr'), local],
+    );
   }));
 
 test('Agent Browser is a footprint from ~/.agent-browser or a project agent-browser.json', async () =>
