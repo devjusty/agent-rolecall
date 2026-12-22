@@ -25,8 +25,8 @@ function sample(): Report {
     tool('herdr', 'developer-tool', []),
   ];
   const findings: Finding[] = [
-    { code: 'malformed-config', severity: 'warning', message: 'm', toolId: 'crush', kinds: ['mcp', 'lsp', 'plugin', 'hook'] },
-    { code: 'ambiguous-executable', severity: 'info', message: 'a', toolId: 'herdr' },
+    { code: 'malformed-config', severity: 'warning', message: 'm', toolIds: ['crush'], kinds: ['mcp', 'lsp', 'plugin', 'hook'] },
+    { code: 'ambiguous-executable', severity: 'info', message: 'a', toolIds: ['herdr'] },
     { code: 'adapter-error', severity: 'error', message: 'e' },
   ];
   return {
@@ -115,22 +115,22 @@ test('focusReport does not mutate its input', () => {
 test('findings for tools missing from the report survive component views', () => {
   const report = sample();
   report.findings.push(
-    { code: 'unreadable-config', severity: 'warning', message: 'u', toolId: 'cursor', kinds: ['mcp', 'lsp', 'plugin', 'hook'] },
-    { code: 'unreadable-config', severity: 'warning', message: 'v', toolId: 'vscode', kinds: ['mcp'] },
+    { code: 'unreadable-config', severity: 'warning', message: 'u', toolIds: ['cursor'], kinds: ['mcp', 'lsp', 'plugin', 'hook'] },
+    { code: 'unreadable-config', severity: 'warning', message: 'v', toolIds: ['vscode'], kinds: ['mcp'] },
   );
   const mcp = focusReport(report, view('mcp'));
   assert.deepEqual(
-    mcp.findings.filter(f => f.code === 'unreadable-config').map(f => f.toolId),
+    mcp.findings.filter(f => f.code === 'unreadable-config').map(f => f.toolIds?.[0]),
     ['cursor', 'vscode'],
   );
   // cursor is a catalog agent; vscode is not in the catalog, so its category is unknown and it is kept.
   const devTools = focusReport(report, view('developer-tools', 'mcp'));
   assert.deepEqual(
-    devTools.findings.filter(f => f.code === 'unreadable-config').map(f => f.toolId),
+    devTools.findings.filter(f => f.code === 'unreadable-config').map(f => f.toolIds?.[0]),
     ['vscode'],
   );
   assert.equal(
-    focusReport(report, view('skills')).findings.some(f => f.toolId === 'cursor'),
+    focusReport(report, view('skills')).findings.some(f => f.toolIds?.includes('cursor')),
     false,
   );
 });

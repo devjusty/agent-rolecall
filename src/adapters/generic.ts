@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 import { catalog } from '../catalog.js';
-import type { Adapter, Finding, Tool } from '../model.js';
+import type { Adapter, AdapterFinding, Tool } from '../model.js';
 import { agentAdapter } from './shared.js';
 
 export const genericAdapter: Adapter = {
   id: 'generic',
   async scan(context) {
     const tools: Tool[] = [];
-    const findings: Finding[] = [];
+    const findings: AdapterFinding[] = [];
     for (const entry of catalog.filter(item => item.category === 'developer-tool')) {
       const paths = (await Promise.all(entry.executables.map(name => context.fs.findOnPath(name, context)))).flat();
       if (!paths.length) continue;

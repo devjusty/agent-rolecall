@@ -101,7 +101,7 @@ The scan checks supported files and directories for configuration, skills, hooks
 
 - **Evidence** (shown in JSON output only, except terminal output falls back to executable path(s) after `via` when `installSources` is empty; Markdown and HTML omit it) records where a signal came from, its detector, scope (`user`, `project`, or `system`), kind, and confidence (`confirmed` or `inferred`). Package evidence and executable evidence can combine with an agent's configuration footprint.
 - **Components** are named skills, hooks, plugins, configured MCP servers, or configuration artifacts. An MCP component is only a declaration name; a component marked `unverified` is not proof it will run.
-- **Findings** carry `info`, `warning`, or `error` severity. Examples include malformed or unreadable configuration, missing skill references, unavailable package sources, and detector failures. Inspect the message and path rather than treating a count alone as a verdict.
+- **Findings** carry `info`, `warning`, or `error` severity. Examples include malformed or unreadable configuration, missing skill references, unavailable package sources, and detector failures. Inspect the message and path rather than treating a count alone as a verdict. A problem in a file that several tools read (such as a malformed project `.mcp.json`) is reported once, naming each tool (JSON: `toolIds`, a sorted list; absent for scan-wide findings).
 - **Comparison** summarizes each detected tool's presence, capabilities, and counts of its findings by severity; it does not compare raw configuration values.
 - **JSON** has `schemaVersion: 1` and top-level `generatedAt`, `scope`, `tools`, `findings`, and `comparison` fields. Use the schema version when consuming it programmatically.
 

@@ -116,7 +116,7 @@ test('Codex respects CODEX_HOME, reports malformed TOML and isolates other adapt
     const report = await scan(ctx, [codex, opencode]);
     assert.equal(report.tools[0].id, 'codex');
     assert.equal(report.tools[0].footprint, true);
-    assert.ok(report.findings.some(f => f.code === 'malformed-config' && f.toolId === 'codex'));
+    assert.ok(report.findings.some(f => f.code === 'malformed-config' && f.toolIds?.includes('codex')));
     assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'design'));
   }));
 
@@ -270,7 +270,7 @@ test('Cursor includes user hook config and skill directories without manifests t
     const tool = report.tools[0];
     assert.ok(tool.components.some(component => component.kind === 'hook' && component.source.scope === 'user'));
     assert.ok(tool.components.some(component => component.kind === 'skill' && component.status === 'missing'));
-    assert.ok(report.findings.some(finding => finding.code === 'missing-reference' && finding.toolId === 'cursor'));
+    assert.ok(report.findings.some(finding => finding.code === 'missing-reference' && finding.toolIds?.includes('cursor')));
   }));
 
 test('disabled Claude plugins are not reported as configured capabilities', async () =>
@@ -423,7 +423,7 @@ test('malformed Crush JSON preserves executable, package and valid configuration
     const report = JSON.parse(output[0]);
     assert.ok(
       report.findings.some(
-        (finding: { code: string; toolId: string }) => finding.code === 'malformed-config' && finding.toolId === 'crush',
+        (finding: { code: string; toolIds?: string[] }) => finding.code === 'malformed-config' && finding.toolIds?.includes('crush'),
       ),
     );
     const crush = report.tools.find((tool: { id: string }) => tool.id === 'crush');
@@ -706,12 +706,12 @@ test('empty config emits info finding instead of malformed-config warning', asyn
     );
     const report = JSON.parse(output[0]);
     const emptyFindings = report.findings.filter(
-      (finding: { code: string; toolId: string }) => finding.code === 'empty-config' && finding.toolId === 'antigravity',
+      (finding: { code: string; toolIds?: string[] }) => finding.code === 'empty-config' && finding.toolIds?.includes('antigravity'),
     );
     assert.equal(emptyFindings.length, 2);
     assert.ok(emptyFindings.every((finding: { severity: string }) => finding.severity === 'info'));
     const malformedFindings = report.findings.filter(
-      (finding: { code: string; toolId: string }) => finding.code === 'malformed-config' && finding.toolId === 'antigravity',
+      (finding: { code: string; toolIds?: string[] }) => finding.code === 'malformed-config' && finding.toolIds?.includes('antigravity'),
     );
     assert.equal(malformedFindings.length, 1);
     assert.ok(malformedFindings[0].path.endsWith('config.json'));
@@ -871,8 +871,8 @@ test('malformed, oversized, symlinked and invalid MCP configs produce no leaked 
       report.tools.some(tool => tool.capabilities.includes('mcp-servers')),
       false,
     );
-    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'codex'));
-    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolId === 'claude-code'));
+    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolIds?.includes('codex')));
+    assert.ok(report.findings.some(finding => finding.code === 'malformed-config' && finding.toolIds?.includes('claude-code')));
     assert.equal(JSON.stringify(report).includes('MALFORMED_CANARY'), false);
     assert.equal(JSON.stringify(report).includes('linked'), false);
   }));
@@ -969,7 +969,7 @@ test('VS Code reports unreadable MCP config even without other evidence', async 
 
     const report = await scan(ctx, [vscodeAdapter]);
 
-    assert.ok(report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'unreadable-config'));
+    assert.ok(report.findings.some(finding => finding.toolIds?.includes('vscode') && finding.code === 'unreadable-config'));
   }));
 
 test('VS Code reports empty MCP config as informational', async () =>
@@ -982,10 +982,12 @@ test('VS Code reports empty MCP config as informational', async () =>
     const report = await scan(ctx, [vscodeAdapter]);
 
     assert.ok(
-      report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'empty-config' && finding.severity === 'info'),
+      report.findings.some(
+        finding => finding.toolIds?.includes('vscode') && finding.code === 'empty-config' && finding.severity === 'info',
+      ),
     );
     assert.equal(
-      report.findings.some(finding => finding.toolId === 'vscode' && finding.code === 'malformed-config'),
+      report.findings.some(finding => finding.toolIds?.includes('vscode') && finding.code === 'malformed-config'),
       false,
     );
   }));
@@ -1037,7 +1039,7 @@ test('fx ignores bare executable and shared files without fx-specific evidence',
       false,
     );
     const ambiguous = report.findings.find(
-      (finding: { code: string; toolId: string }) => finding.code === 'ambiguous-executable' && finding.toolId === 'fx',
+      (finding: { code: string; toolIds?: string[] }) => finding.code === 'ambiguous-executable' && finding.toolIds?.includes('fx'),
     );
     assert.equal(ambiguous?.severity, 'info');
     assert.equal(ambiguous?.path, join(bin, 'fx'));
@@ -1063,7 +1065,7 @@ test('fx corroborates executable with fx-specific footprint and suppresses ambig
     assert.equal(pkgReport.tools.find((tool: { id: string }) => tool.id === 'fx')?.installed, true);
     assert.equal(
       pkgReport.findings.some(
-        (finding: { code: string; toolId: string }) => finding.code === 'ambiguous-executable' && finding.toolId === 'fx',
+        (finding: { code: string; toolIds?: string[] }) => finding.code === 'ambiguous-executable' && finding.toolIds?.includes('fx'),
       ),
       false,
     );
@@ -1081,7 +1083,7 @@ test('fx corroborates executable with fx-specific footprint and suppresses ambig
     assert.ok(fx.evidence.some((source: { kind: string }) => source.kind === 'executable'));
     assert.equal(
       footReport.findings.some(
-        (finding: { code: string; toolId: string }) => finding.code === 'ambiguous-executable' && finding.toolId === 'fx',
+        (finding: { code: string; toolIds?: string[] }) => finding.code === 'ambiguous-executable' && finding.toolIds?.includes('fx'),
       ),
       false,
     );

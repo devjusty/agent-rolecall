@@ -1,6 +1,6 @@
-import { audit, compare } from './audit.js';
+import { audit, compare, mergeFindings } from './audit.js';
 import { evidenceBasis } from './fs.js';
-import type { Adapter, Finding, Report, ScanContext, Tool } from './model.js';
+import type { Adapter, AdapterFinding, Report, ScanContext, Tool } from './model.js';
 import { sanitizeReport } from './redact.js';
 
 function copyTool(tool: Tool): Tool {
@@ -39,7 +39,7 @@ function merge(tools: Map<string, Tool>, versions: Map<string, Set<string>>, inc
 export async function scan(context: ScanContext, adapters: Adapter[]): Promise<Report> {
   const tools = new Map<string, Tool>();
   const versions = new Map<string, Set<string>>();
-  const findings: Finding[] = [];
+  const findings: AdapterFinding[] = [];
   let completed = 0;
   for (const adapter of adapters) {
     try {
@@ -63,7 +63,7 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
     });
   const ordered = [...tools.values()].sort((a, b) => a.id.localeCompare(b.id));
   for (const tool of ordered) tool.basis = evidenceBasis(tool.evidence);
-  const audited = audit(ordered, findings);
+  const audited = mergeFindings(audit(ordered, findings));
   return sanitizeReport({
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),

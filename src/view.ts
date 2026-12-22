@@ -23,7 +23,7 @@ function selected<T>(view: ReadonlySet<FocusFlag>, map: Partial<Record<FocusFlag
   return new Set([...view].flatMap(flag => (map[flag] === undefined ? [] : [map[flag] as T])));
 }
 
-// Trims a report to the view. Scan-wide findings (no toolId) always stay; tool-level findings
+// Trims a report to the view. Scan-wide findings (no toolIds) always stay; tool-level findings
 // (no kinds) only show when no component flag is set. The input report is not mutated.
 export function focusReport(report: Report, view: ReadonlySet<FocusFlag>): Report {
   if (!view.size) return report;
@@ -40,12 +40,12 @@ export function focusReport(report: Report, view: ReadonlySet<FocusFlag>): Repor
     return !categories.size || !category || categories.has(category);
   };
   const findingPasses = (finding: Finding) => {
-    if (!finding.toolId) return true;
-    if (!toolIdPasses(finding.toolId)) return false;
+    if (!finding.toolIds) return true;
+    if (!finding.toolIds.some(toolIdPasses)) return false;
     return !kinds.size || (finding.kinds ?? []).some(kind => kinds.has(kind));
   };
   const findings = report.findings.filter(findingPasses);
-  const withFindings = new Set(findings.flatMap(finding => (finding.toolId ? [finding.toolId] : [])));
+  const withFindings = new Set(findings.flatMap(finding => finding.toolIds ?? []));
   const tools = [...candidates.values()].flatMap(tool => {
     if (!kinds.size) return [tool];
     const components = tool.components.filter(component => kinds.has(component.kind));

@@ -34,7 +34,8 @@ export type Tool = {
   basis?: Basis[];
 };
 
-export type Finding = {
+// A finding as an adapter raises it: about one tool (`toolId`), or scan-wide when absent.
+export type AdapterFinding = {
   code: string;
   severity: 'info' | 'warning' | 'error';
   message: string;
@@ -43,6 +44,10 @@ export type Finding = {
   // Component kinds this finding is about, set where it is created; absent for tool-level and scan-wide findings.
   kinds?: Component['kind'][];
 };
+
+// A reported finding. Identical findings from several tools (e.g. a malformed file they all read) are merged
+// into one, with `toolIds` listing each tool, sorted; absent for scan-wide findings.
+export type Finding = Omit<AdapterFinding, 'toolId'> & { toolIds?: string[] };
 
 export type Comparison = {
   tools: {
@@ -87,5 +92,5 @@ export type ScanContext = {
 };
 export type Adapter = {
   id: string;
-  scan(context: ScanContext): Promise<{ tools: Tool[]; findings: Finding[] }>;
+  scan(context: ScanContext): Promise<{ tools: Tool[]; findings: AdapterFinding[] }>;
 };

@@ -21,6 +21,7 @@ First public release: a read-only, offline scanner that inventories the coding a
 - **`--audit`:** findings expanded beneath the terminal overview, with per-tool skill and hook counts.
 - **Focus flags** `--agents`, `--developer-tools`, `--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`, combinable, in every format.
 - **Findings** for unreadable or malformed configuration, missing skill references, skill links outside known skill folders (naming the owning package for links into `node_modules`), unavailable package sources (with the cause when a probe times out or its output is too large), and detector failures.
+- A problem in a file several tools read is reported once, listing every affected tool (`toolIds`).
 - **Exit codes:** `0` success, `1` incomplete scan or unwritable `--output`, `2` bad usage.
 
 ### Security

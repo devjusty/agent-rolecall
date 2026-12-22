@@ -43,7 +43,7 @@ export function renderHtml(report: Report): string {
   const findings = report.findings
     .map(
       item =>
-        `<tr><td class="v-${item.severity}">${item.severity}</td><td>${escapeHtml(item.toolId ? nameOf(item.toolId) : 'scan')}</td><td>${escapeHtml(item.message)}</td><td>${item.path ? home(item.path) : '—'}</td></tr>`,
+        `<tr><td class="v-${item.severity}">${item.severity}</td><td>${escapeHtml(item.toolIds ? item.toolIds.map(nameOf).join(', ') : 'scan')}</td><td>${escapeHtml(item.message)}</td><td>${item.path ? home(item.path) : '—'}</td></tr>`,
     )
     .join('');
   const visible = visibleSections(report);

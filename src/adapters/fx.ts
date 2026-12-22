@@ -1,5 +1,5 @@
 import { isAbsolute, join, resolve } from 'node:path';
-import type { Adapter, Evidence, Finding } from '../model.js';
+import type { Adapter, AdapterFinding, Evidence } from '../model.js';
 import { agentAdapter } from './shared.js';
 
 export const fxAdapter: Adapter = {
@@ -33,7 +33,7 @@ export const fxAdapter: Adapter = {
 
     const fxBins = await context.fs.findOnPath('fx', context);
     if (!primary.tools.length) {
-      const ambiguous: Finding[] = fxBins.map(path => ({
+      const ambiguous: AdapterFinding[] = fxBins.map(path => ({
         code: 'ambiguous-executable',
         severity: 'info',
         message: 'Executable fx found without fx agent configuration; could be antonmedv/fx JSON viewer',
