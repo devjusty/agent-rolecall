@@ -1,4 +1,4 @@
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { type ParseError, parse as parseJsonc } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
@@ -18,8 +18,8 @@ type Locations = {
   // Executable names looked up on PATH; `skipExecutables` lists exact paths that belong to another tool (e.g. a shim).
   executable?: string | string[];
   skipExecutables?: string[];
-  // Extra directories searched for those executables, for launchers an app installs off PATH.
-  executableDirs?: string[];
+  // Launchers an app installs off PATH: each directory is searched for its own names (which may be too generic for PATH).
+  executableDirs?: { path: string; names: string[] }[];
   // Directories whose presence alone is evidence (role `data`), e.g. an app's state folder; their contents are not read.
   data?: Located[];
   // Files and folders other clients also read (project `.mcp.json`, another client's config, `AGENTS.md`, a skills
@@ -122,11 +122,13 @@ async function scanDirectory(
 
 // Executables on PATH and in `executableDirs`, minus paths owned by another tool.
 async function scanExecutables(id: string, context: ScanContext, sink: Sink, found: Locations): Promise<void> {
-  const dirs = found.executableDirs ?? [];
-  const searches = [context, ...dirs.map(dir => ({ ...context, env: { ...context.env, PATH: dir } }))];
+  const searches = [
+    { names: [found.executable ?? []].flat(), search: context },
+    ...(found.executableDirs ?? []).map(dir => ({ names: dir.names, search: { ...context, env: { ...context.env, PATH: dir.path } } })),
+  ];
   const paths: string[] = [];
-  for (const name of [found.executable ?? []].flat()) {
-    for (const search of searches) paths.push(...(await context.fs.findOnPath(name, search)));
+  for (const { names, search } of searches) {
+    for (const name of names) paths.push(...(await context.fs.findOnPath(name, search)));
   }
   const skip = new Set(found.skipExecutables);
   for (const path of new Set(paths)) if (!skip.has(path)) addEvidence(sink, id, path, 'system', 'executable');
@@ -139,17 +141,28 @@ async function scanData(id: string, context: ScanContext, sink: Sink, data: Loca
   }
 }
 
+// The current directory and its parents up to the workspace root (the nearest folder with `.git`), for tools that read
+// project files at each of those levels. Without a `.git` below the home directory, only the current directory.
+export async function workspaceDirs(context: ScanContext): Promise<string[]> {
+  const dirs: string[] = [];
+  for (let dir = context.cwd; ; dir = dirname(dir)) {
+    dirs.push(dir);
+    if ((await context.fs.stat(join(dir, '.git'))).value) return dirs;
+    if (dir === context.home || dirname(dir) === dir) return [context.cwd];
+  }
+}
+
 // Config files are parsed for components; plain files (instructions such as AGENTS.md) only count as present.
 async function scanFiles(id: string, context: ScanContext, sink: Sink, files: { config?: Located[]; plain?: Located[] }): Promise<void> {
   for (const location of files.config || []) await scanConfig(id, context, sink, location);
   for (const location of files.plain || []) await scanPlain(id, context, sink, location);
 }
 
-export function agentAdapter(id: string, name: string, locations: (context: ScanContext) => Locations): Adapter {
+export function agentAdapter(id: string, name: string, locations: (context: ScanContext) => Locations | Promise<Locations>): Adapter {
   return {
     id,
     async scan(context) {
-      const found = locations(context);
+      const found = await locations(context);
       const sink: Sink = { evidence: [], components: [], capabilities: new Set(), findings: [] };
       await scanExecutables(id, context, sink, found);
       await scanData(id, context, sink, found.data ?? []);
