@@ -144,14 +144,14 @@ export const catalog: CatalogEntry[] = [
   },
   {
     id: 'windsurf',
-    name: 'Windsurf',
+    name: 'Devin Desktop (formerly Windsurf)',
     category: 'agent',
-    packages: { 'homebrew-cask': ['windsurf'], dpkg: ['windsurf'], rpm: ['windsurf'] },
-    executables: ['windsurf'],
+    packages: { 'homebrew-cask': ['devin-desktop', 'devin-desktop@next', 'windsurf'], dpkg: ['windsurf'], rpm: ['windsurf'] },
+    executables: ['devin-desktop', 'windsurf'],
   },
   { id: 'cline', name: 'Cline', category: 'agent', packages: {}, executables: [] },
   { id: 'grok', name: 'Grok Build CLI', category: 'agent', packages: {}, executables: [] },
-  { id: 'devin', name: 'Devin', category: 'agent', packages: {}, executables: [] },
+  { id: 'devin', name: 'Devin CLI', category: 'agent', packages: { 'homebrew-cask': ['devin-cli'] }, executables: ['devin'] },
   { id: 'fx', name: 'fx', category: 'agent', packages: { 'homebrew-formula': ['fx-agent'] }, executables: ['fx'] },
   {
     id: 'crush',

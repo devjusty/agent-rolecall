@@ -52,5 +52,5 @@ Files that the agent's own adapter already reads (OpenCode's and Crush's config,
 
 - Built-in and auto-downloaded servers: OpenCode's built-ins and `~/.cache/opencode/bin`, Crush's auto-started servers, Grok's npm cache.
 - Crush `crushrc` files; Grok CLI LSP settings (`~/.grok/user-settings.json` may belong to a different Grok CLI than the one rolecall detects); Copilot's root `lsp.json` and plugin LSP files.
-- Agents without documented LSP configuration: Codex, Gemini CLI, Goose, Amp, Cline, Grok Build (formerly Cursor) and its agent CLI, Windsurf, Devin, Antigravity. Kiro IDE uses VS Code extensions instead.
+- Agents without documented LSP configuration: Codex, Gemini CLI, Goose, Amp, Cline, Grok Build (formerly Cursor) and its agent CLI, Devin Desktop (formerly Windsurf), Devin CLI, Antigravity. Kiro IDE uses VS Code extensions instead.
 - Language servers installed on the machine but not configured for an agent (for example `typescript-language-server` or `gopls` on `PATH`); see the [roadmap](development/ROADMAP.md).

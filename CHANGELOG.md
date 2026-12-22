@@ -10,7 +10,7 @@ First public release: a read-only, offline scanner that inventories the coding a
 
 ### Added
 
-- **Coding agents:** Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Windsurf, Devin, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity, GitHub Copilot CLI, Goose, Amp and Kiro, each reported as `installed` (executable or package found) and/or `footprint` (configuration or resources found), with the evidence behind it. See [docs/agents.md](docs/agents.md).
+- **Coding agents:** Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity, GitHub Copilot CLI, Goose, Amp and Kiro, each reported as `installed` (executable or package found) and/or `footprint` (configuration or resources found), with the evidence behind it. See [docs/agents.md](docs/agents.md).
 - **Developer tools:** 9Router, Agent Browser, Archon, Beads, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, Ollama, and Visual Studio Code (and Insiders). See [docs/developer-tools.md](docs/developer-tools.md).
 - **Package-manager evidence** from Homebrew, npm, pnpm, and on Linux dpkg and rpm (fixed read-only queries from trusted system directories only), plus nvm, fnm, pnpm global homes, Volta and mise read from disk. See [docs/package-managers.md](docs/package-managers.md).
 - **Skills** per agent, including container folders and symlinked skills; shared skill roots (`~/.agents/skills` and friends) are reported once, unattributed. See [docs/skills.md](docs/skills.md).

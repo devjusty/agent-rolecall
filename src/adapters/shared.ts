@@ -18,11 +18,14 @@ type Locations = {
   // Executable names looked up on PATH; `skipExecutables` lists exact paths that belong to another tool (e.g. a shim).
   executable?: string | string[];
   skipExecutables?: string[];
+  // Extra directories searched for those executables, for launchers an app installs off PATH.
+  executableDirs?: string[];
   // Directories whose presence alone is evidence (role `data`), e.g. an app's state folder; their contents are not read.
   data?: Located[];
-  // Files other clients also read (project `.mcp.json`, another client's config, `AGENTS.md`). They are
-  // scanned only when the tool's own files or executable already show it, so they never create a footprint.
-  shared?: { config?: Located[]; plain?: Located[] };
+  // Files and folders other clients also read (project `.mcp.json`, another client's config, `AGENTS.md`, a skills
+  // folder two products share). They are scanned only when the tool's own files or executable already show it, so
+  // they never create a footprint.
+  shared?: { config?: Located[]; plain?: Located[]; skills?: Located[]; rules?: Located[] };
 };
 type DirectoryKind = 'skill' | 'plugin' | 'hook' | 'config';
 const directoryRole: Record<DirectoryKind, Basis> = { skill: 'skills', plugin: 'plugins', hook: 'hooks', config: 'rules' };
@@ -117,13 +120,21 @@ async function scanDirectory(
   if (kind === 'skill') await addLinkedSkills(context, sink, id, directory, source, skillRoots);
 }
 
-// Executables on PATH (minus paths owned by another tool) and data directories that exist.
-async function scanPresence(id: string, context: ScanContext, sink: Sink, found: Locations): Promise<void> {
-  const skip = new Set(found.skipExecutables);
+// Executables on PATH and in `executableDirs`, minus paths owned by another tool.
+async function scanExecutables(id: string, context: ScanContext, sink: Sink, found: Locations): Promise<void> {
+  const dirs = found.executableDirs ?? [];
+  const searches = [context, ...dirs.map(dir => ({ ...context, env: { ...context.env, PATH: dir } }))];
+  const paths: string[] = [];
   for (const name of [found.executable ?? []].flat()) {
-    for (const path of await context.fs.findOnPath(name, context)) if (!skip.has(path)) addEvidence(sink, id, path, 'system', 'executable');
+    for (const search of searches) paths.push(...(await context.fs.findOnPath(name, search)));
   }
-  for (const { path, scope } of found.data || []) {
+  const skip = new Set(found.skipExecutables);
+  for (const path of new Set(paths)) if (!skip.has(path)) addEvidence(sink, id, path, 'system', 'executable');
+}
+
+// Data directories whose presence alone is evidence.
+async function scanData(id: string, context: ScanContext, sink: Sink, data: Located[]): Promise<void> {
+  for (const { path, scope } of data) {
     if ((await context.fs.stat(path)).value === 'directory') addEvidence(sink, id, path, scope, 'directory', 'data');
   }
 }
@@ -140,12 +151,14 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
     async scan(context) {
       const found = locations(context);
       const sink: Sink = { evidence: [], components: [], capabilities: new Set(), findings: [] };
-      await scanPresence(id, context, sink, found);
+      await scanExecutables(id, context, sink, found);
+      await scanData(id, context, sink, found.data ?? []);
       await scanFiles(id, context, sink, found);
-      for (const [kind, directories] of directoryGroups(found)) {
-        for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, skillRoots(context, found));
+      await scanDirectories(id, context, sink, found, found);
+      if (sink.evidence.length && found.shared) {
+        await scanFiles(id, context, sink, found.shared);
+        await scanDirectories(id, context, sink, found.shared, found);
       }
-      if (sink.evidence.length && found.shared) await scanFiles(id, context, sink, found.shared);
       const tools: Tool[] = sink.evidence.length
         ? [
             {
@@ -170,11 +183,20 @@ function skillRoots(context: ScanContext, found: Locations): string[] {
     join(context.home, '.agents', 'skills'),
     join(context.home, '.config', 'agents', 'skills'),
     join(context.cwd, '.agents', 'skills'),
-    ...(found.skills || []).map(item => item.path),
+    ...[...(found.skills || []), ...(found.shared?.skills || [])].map(item => item.path),
   ];
 }
 
-function directoryGroups(found: Locations) {
+// Scans the skill/plugin/hook/rule folders of `group` (the tool's own locations, or its shared ones).
+async function scanDirectories(id: string, context: ScanContext, sink: Sink, group: DirectoryLocations, found: Locations): Promise<void> {
+  for (const [kind, directories] of directoryGroups(group)) {
+    for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, skillRoots(context, found));
+  }
+}
+
+type DirectoryLocations = Pick<Locations, 'skills' | 'plugins' | 'hooks' | 'rules'>;
+
+function directoryGroups(found: DirectoryLocations) {
   return (
     [
       ['skill', found.skills],
