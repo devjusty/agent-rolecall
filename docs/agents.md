@@ -37,14 +37,4 @@ Configured MCP server names are listed under each agent; see [MCP servers](mcp.m
 
 ## Configured LSP servers (opt-in, `--lsp`)
 
-LSP components report **configured language-server names only**, and only when `--lsp` is passed; without it no LSP configuration is read and reports are unchanged. They do not show whether a server binary is installed or running, and they do not cover servers an agent starts or downloads on its own. The scanner never runs a server and never reports commands, arguments, environment values, or initialization options. Entries with `disabled: true` are skipped. Components keep their source scope. `--lsp` is a focused view: the terminal shows an `LSP servers` section grouped by agent and scope, and every format contains only LSP components; combine it with other focus flags (for example `--lsp --skills`).
-
-Supported configuration:
-
-- **OpenCode:** user `~/.config/opencode/opencode.json` / `opencode.jsonc` and project-root or `.opencode/` `opencode.json` / `opencode.jsonc` (`lsp`; the boolean form lists nothing).
-- **Crush:** `$XDG_CONFIG_HOME/crush/crush.json` (absolute only) or `~/.config/crush/crush.json`, plus project `.crush.json` and `crush.json` (`lsp`).
-- **GitHub Copilot CLI:** `$COPILOT_HOME/lsp-config.json` or `~/.copilot/lsp-config.json`, plus project `.github/lsp.json` (`lspServers`).
-- **Kiro CLI:** project `.kiro/settings/lsp.json` (`languages`, keyed by language ID).
-- **Claude Code:** plugins enabled in `enabledPlugins` (precedence: project `.claude/settings.local.json`, then `.claude/settings.json`, then `~/.claude/settings.json`), located through the active install record in `~/.claude/plugins/installed_plugins.json` and only inside the plugin cache (`~/.claude/plugins/cache`, or an absolute `CLAUDE_CODE_PLUGIN_CACHE_DIR`). Server names come from the plugin's `.lsp.json` and the inline `lspServers` of `.claude-plugin/plugin.json`. Project and local installs count only for the current project. The scope is the scope of the settings file that enabled the plugin.
-
-Not covered: built-in and auto-downloaded servers (OpenCode built-ins and `~/.cache/opencode/bin`, Crush auto-start, Grok's npm cache), Crush `crushrc` files, Grok CLI LSP settings, Copilot root `lsp.json` and plugin LSP files, Claude `lspServers` given as a file path, and agents without documented LSP configuration (Codex, Gemini CLI, Goose, Amp, Cline, Cursor, Windsurf, Devin, Antigravity).
+With `--lsp`, configured language-server names are listed under each agent; see [LSP servers](lsp.md) for the files read per agent, Claude Code plugin discovery, findings, and gaps.

@@ -40,6 +40,7 @@ This project is not yet published to npm. Its report schema, repository structur
 
 - `docs/skills.md` lists each agent's skill folders and the skill, container and symlink rules; update it when an adapter's `skills` paths or `adapters/skills.ts` change.
 - `docs/development/` holds contributor docs (roadmap, design notes); top-level `docs/*.md` are user docs.
+- `docs/lsp.md` lists the LSP files read per agent (opt-in `--lsp`, `adapters/lsp.ts`, `adapters/lsp-claude.ts`); update it when those change.
 - `docs/mcp.md` lists every MCP configuration file and key read per client; update it when an adapter's config paths or `mcpServersFor()` (`adapters/config-parsers.ts`) change.
 - `docs/package-managers.md` documents package-manager probes (trusted dirs, limits, findings) and the install folders read from disk; update it when `src/probe.ts`, `src/sources/` or their findings change.
 - `docs/development/ROADMAP.md` tracks planned work, a "Not covered" section for known detection gaps, and done items; update it when you add detections or defer work.
