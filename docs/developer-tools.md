@@ -43,7 +43,7 @@ Headroom is a Python (`pip`) tool, and this scanner has no pip source. It is det
 
 Headroom Desktop is separate from the Headroom CLI. It is detected as a footprint from `<data dir>/Headroom`: `~/.local/share` or absolute `$XDG_DATA_HOME` on Linux, `~/Library/Application Support` on macOS, or `%LOCALAPPDATA%` on Windows (the app's `storage.rs`). The app also writes `~/.headroom/`, which the scanner attributes to the Headroom CLI, so that directory cannot distinguish the two. The Homebrew cask `headroom` is confirmed against Homebrew; the dpkg name `headroom` (the kebab-case `productName`) and the `headroom-desktop` executable (the Cargo package name, on `PATH` only from the `.deb`) follow from its Tauri build config and Tauri's bundler. None was checked on a real install. The AppImage and the Windows installer put no command on `PATH`.
 
-Archon is detected as a footprint from `$ARCHON_HOME` (absolute only; default `~/.archon/`) or project `.archon/`. The unrelated npm package `archon` is deliberately not mapped, and the Homebrew formula name is not verified against an install.
+Archon is detected as a footprint from `$ARCHON_HOME` (absolute only; default `~/.archon/`) or project `.archon/`. The unrelated npm package `archon` is deliberately not mapped. The tap formula `coleam00/archon/archon` installs the `archon` command; the install script puts it in `/usr/local/bin`, `~/.local/bin` or `~/bin`, and the Windows installer in `%USERPROFILE%\.archon\bin`, inside the `~/.archon` footprint. A project `.archon/` can come from a cloned repository.
 
 Beads is detected as a project footprint from `.beads/` in the working directory or an absolute `$BEADS_DIR`. A cloned repository can ship `.beads/`, so this shows as `footprint`, not `installed`.
 
