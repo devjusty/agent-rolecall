@@ -136,10 +136,18 @@ function currentProjectServers(object: Json, cwd: string): Json | undefined {
   return isObject(project) ? serverMap(project, 'mcpServers') : undefined;
 }
 
-function mcpServersFor(id: string, path: string, object: Json, cwd: string): Json | undefined {
-  if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json') return currentProjectServers(object, cwd);
+// `~/.claude.json`: local-scope servers sit under the current project's entry (reported as project scope), and
+// Claude Code's user-scope servers (`claude mcp add --scope user`) under the top-level `mcpServers` key.
+// Grok Build reads the file for Claude compatibility; only the current-project entry is documented for it.
+function addClaudeJsonServers(id: string, object: Json, source: Evidence, sink: Sink, cwd: string): void {
+  const local = currentProjectServers(object, cwd);
+  if (local) addMcpServers(sink, { ...source, scope: 'project' }, local);
+  const user = id === 'claude-code' ? serverMap(object, 'mcpServers') : undefined;
+  if (user) addMcpServers(sink, source, user);
+}
 
-  const topLevelKey: Record<string, string> = { goose: 'extensions', codex: 'mcp_servers', grok: 'mcp_servers' };
+function mcpServersFor(id: string, object: Json): Json | undefined {
+  const topLevelKey: Record<string, string> = { goose: 'extensions', codex: 'mcp_servers', grok: 'mcp_servers', crush: 'mcp' };
   const key = topLevelKey[id];
   if (key) {
     const servers = serverMap(object, key);
@@ -154,12 +162,8 @@ export function parseConfig(id: string, path: string, object: Json, source: Evid
   hookParsers[id]?.(object, source, sink, path);
   if (path.endsWith('plugin.json')) addPlugin(sink, source, pluginIdentifier(object.name), 'present');
   pluginParsers[id]?.(object, source, sink, path);
-  const servers = mcpServersFor(id, path, object, cwd);
-  if (servers) {
-    const mcpSource =
-      (id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json' && source.scope === 'user'
-        ? { ...source, scope: 'project' as const }
-        : source;
-    addMcpServers(sink, mcpSource, servers);
-  }
+  if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json')
+    return addClaudeJsonServers(id, object, source, sink, cwd);
+  const servers = mcpServersFor(id, object);
+  if (servers) addMcpServers(sink, source, servers);
 }
