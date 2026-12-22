@@ -7,11 +7,13 @@ on:
 
 permissions:
   contents: read
-  id-token: write # npm trusted publishing (OIDC) and provenance
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) and provenance
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v7
@@ -31,9 +33,36 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match package.json version $version" >&2
             exit 1
           fi
+      - name: Check CHANGELOG.md has a section for this version
+        run: |
+          if ! grep -q "^## \[${GITHUB_REF_NAME#v}\] - " CHANGELOG.md; then
+            echo "CHANGELOG.md has no '## [${GITHUB_REF_NAME#v}] - <date>' section" >&2
+            exit 1
+          fi
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm check
       # Staged: the version goes live only after a maintainer approves it with 2FA
       # (`npm stage approve <stage-id>` or Staged Packages on npmjs.com).
       - run: npm stage publish
+
+  # A draft release with the version's CHANGELOG section; publish it on GitHub after approving the npm stage.
+  # Its own job, so the write token never reaches the install and test steps above.
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { f = 1; next }
+            /^## \[/ || /^\[Unreleased\]:/ { f = 0 }
+            f
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"

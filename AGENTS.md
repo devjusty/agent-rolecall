@@ -2,9 +2,9 @@
 
 Read-only, offline CLI that inventories coding agents/dev tools (TypeScript, ESM, Node >=22). Biome (`biome.json`) lints and formats: `npm run check` (CI runs `pnpm check`), `npm run check:fix` to apply fixes. `.fallowrc.json` defines an inline `node-test` framework plugin that marks `test/**/*.test.ts` as test entry points (`entryPointRole: "test"`). Fallow has no built-in `node:test` plugin, so without it the tests (run from `dist/` by `node --test`) count as unused files or, as `supportEntry`, as setup code, and every function's estimated coverage drops to 0%, flooding `fallow health`/`audit` with CRAP findings.
 
-## Pre-release status
+## Release status
 
-This project is not yet published to npm. Its report schema, repository structure, and coding conventions are not public compatibility commitments; change them when product needs justify it.
+Published to npm as `agent-rolecall` (first release 0.1.0). Users now depend on the CLI flags, exit codes and the JSON report (`schemaVersion: 1`). Before 1.0.0, follow the CHANGELOG's rule: minor versions may change the CLI, the report format or detection results; patch versions must not. Record every user-visible change under `Unreleased`, and name breaking changes (a removed or renamed flag, a changed exit code, a removed or redefined JSON field) there explicitly. Adding JSON fields is not breaking; removing or redefining one needs a `schemaVersion` bump. Repository structure and coding conventions are not public contracts; change them when product needs justify it.
 
 ## Commands
 
