@@ -51,6 +51,8 @@ Gemini CLI stays separate: its own files are `~/.gemini/settings.json`, `GEMINI.
 
 GitHub Copilot CLI and Goose have no executable check because the bare names collide with unrelated tools (the AWS Copilot CLI `copilot`; the pressly `goose` database-migration tool, whose Homebrew formula is also `goose`). They are found by package metadata or configuration (`~/.copilot/`; `~/.config/goose/config.yaml` and `recipes/`, project `.goose/`). Goose's YAML config is inspected for configured extensions. VS Code's GitHub Copilot Chat extension also runs the Copilot CLI agent runtime with `~/.copilot/` as its home (it writes `config.json`, `ide/*.lock` and `logs/` there), so a GitHub Copilot CLI footprint can come from VS Code alone, without a standalone Copilot CLI install; rolecall cannot tell the two apart. Amp checks `~/.config/amp/` and project `.amp/` and does not claim the shared `.agents/skills`, `~/.config/agents/skills` or `.claude/skills` roots. Kiro checks `~/.kiro/` and project `.kiro/` (settings, skills, hooks, steering) and the `kiro-cli` executable; the `kiro` IDE launcher is not probed.
 
+Claude Code honors `CLAUDE_CONFIG_DIR` (absolute paths only): its user `settings.json`, `skills/`, `plugins/` and `.claude.json` are read from that folder instead of `~/.claude` and `~/.claude.json`. ECC's Claude install files are read from the same folder.
+
 ## Configured MCP servers
 
 Configured MCP server names are listed under each agent; see [MCP servers](mcp.md) for the files and keys read per client, output, findings, and gaps.
