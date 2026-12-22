@@ -1224,6 +1224,27 @@ test('Ollama and LM Studio detected from data dirs and executables', async () =>
     ]);
   }));
 
+test('VS Code is installed when its code executable is on PATH', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.config', 'Code', 'User');
+    await mkdir(user, { recursive: true });
+    await writeFile(join(user, 'mcp.json'), JSON.stringify({ servers: {} }));
+    const linux = { ...ctx, platform: 'linux' as const };
+    const footprint = await scan({ ...linux, env: { PATH: '' } }, [vscodeAdapter, generic]);
+    assert.deepEqual(toolStates(footprint.tools), [['vscode', false, true]]);
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    for (const name of ['code', 'code-insiders']) {
+      await writeFile(join(bin, name), '');
+      await chmod(join(bin, name), 0o755);
+    }
+    const installed = await scan({ ...linux, env: { PATH: bin } }, [vscodeAdapter, generic]);
+    assert.deepEqual(toolStates(installed.tools), [
+      ['vscode', true, true],
+      ['vscode-insiders', true, false],
+    ]);
+  }));
+
 test('skill container directories are descended; empty dot dirs and truly missing manifests behave', async () =>
   fixture(async ctx => {
     const skills = join(ctx.home, '.claude', 'skills');

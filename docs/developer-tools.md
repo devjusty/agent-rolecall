@@ -2,25 +2,29 @@
 
 Rolecall recognizes these developer tools:
 
-| Developer tool                                                                                    | Executable checked                  | Recognized installed package metadata                      |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |
-| 9Router ([decolua/9router](https://github.com/decolua/9router))                                   | `9router`                           | npm/pnpm `9router`                                         |
-| Agent Browser ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser))         | `agent-browser`                     | npm/pnpm `agent-browser`; Homebrew formula `agent-browser` |
-| Archon ([coleam00/Archon](https://github.com/coleam00/Archon))                                    | `archon`                            | Homebrew formula `archon` (tap `coleam00/archon`)          |
-| Beads ([gastownhall/beads](https://github.com/gastownhall/beads))                                 | `bd`                                | npm/pnpm `@beads/bd`; Homebrew formula `beads`             |
-| ECC ([affaan-m/ECC](https://github.com/affaan-m/ECC))                                             | `ecc-install`, `ecc-universal`      | npm/pnpm `ecc-universal`                                   |
-| Fallow                                                                                            | `fallow`                            | npm/pnpm `fallow`                                          |
-| GSD Core ([open-gsd/gsd-core](https://github.com/open-gsd/gsd-core))                              | `gsd-core`, `gsd-tools`             | npm/pnpm `@opengsd/gsd-core`                               |
-| Headroom ([headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom))                | `headroom`                          | —                                                          |
-| Headroom Desktop ([gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop))      | `headroom-desktop`                  | Homebrew cask `headroom`; dpkg `headroom`                  |
-| Herdr ([herdrdev/herdr](https://github.com/herdrdev/herdr))                                       | `herdr`                             | Homebrew formula `herdr`                                   |
-| LM Studio                                                                                         | `lms`                               | Homebrew cask `lm-studio`                                  |
-| Oh My OpenAgent ([code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)) | `oh-my-openagent`, `oh-my-opencode` | npm/pnpm `oh-my-openagent`, `oh-my-opencode`               |
-| Ollama                                                                                            | `ollama`                            | Homebrew formula `ollama`; Homebrew cask `ollama-app`      |
+| Developer tool                                                                                    | Executable checked                  | Recognized installed package metadata                                 |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------- |
+| 9Router ([decolua/9router](https://github.com/decolua/9router))                                   | `9router`                           | npm/pnpm `9router`                                                    |
+| Agent Browser ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser))         | `agent-browser`                     | npm/pnpm `agent-browser`; Homebrew formula `agent-browser`            |
+| Archon ([coleam00/Archon](https://github.com/coleam00/Archon))                                    | `archon`                            | Homebrew formula `archon` (tap `coleam00/archon`)                     |
+| Beads ([gastownhall/beads](https://github.com/gastownhall/beads))                                 | `bd`                                | npm/pnpm `@beads/bd`; Homebrew formula `beads`                        |
+| ECC ([affaan-m/ECC](https://github.com/affaan-m/ECC))                                             | `ecc-install`, `ecc-universal`      | npm/pnpm `ecc-universal`                                              |
+| Fallow                                                                                            | `fallow`                            | npm/pnpm `fallow`                                                     |
+| GSD Core ([open-gsd/gsd-core](https://github.com/open-gsd/gsd-core))                              | `gsd-core`, `gsd-tools`             | npm/pnpm `@opengsd/gsd-core`                                          |
+| Headroom ([headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom))                | `headroom`                          | —                                                                     |
+| Headroom Desktop ([gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop))      | `headroom-desktop`                  | Homebrew cask `headroom`; dpkg `headroom`                             |
+| Herdr ([herdrdev/herdr](https://github.com/herdrdev/herdr))                                       | `herdr`                             | Homebrew formula `herdr`                                              |
+| LM Studio                                                                                         | `lms`                               | Homebrew cask `lm-studio`                                             |
+| Oh My OpenAgent ([code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)) | `oh-my-openagent`, `oh-my-opencode` | npm/pnpm `oh-my-openagent`, `oh-my-opencode`                          |
+| Ollama                                                                                            | `ollama`                            | Homebrew formula `ollama`; Homebrew cask `ollama-app`                 |
+| Visual Studio Code                                                                                | `code`                              | Homebrew cask `visual-studio-code`; dpkg/rpm `code`                   |
+| Visual Studio Code Insiders                                                                       | `code-insiders`                     | Homebrew cask `visual-studio-code@insiders`; dpkg/rpm `code-insiders` |
 
 An em dash means this scanner has no package mapping or executable check for that entry; it does not mean the product cannot be installed another way.
 
 ## Footprint detection and limitations
+
+Visual Studio Code and Insiders are also detected as a footprint from their user and profile `mcp.json` files and the project `.vscode/mcp.json` (stable only). The `.app` bundle and extensions are not checked; without `code` on `PATH` or package metadata, an install shows as footprint only.
 
 Ollama and LM Studio are local model runtimes, reported as developer tools. Ollama is detected from `~/.ollama/`, an absolute `$OLLAMA_MODELS`, or Linux service directory `/usr/share/ollama/.ollama`. LM Studio is detected from `~/.lmstudio/` or the older `~/.cache/lm-studio/`. Model files are never read. LM Studio's `lms` CLI is normally installed under `~/.lmstudio/bin` and may not be on `PATH`, so the footprint is its main signal.
 
