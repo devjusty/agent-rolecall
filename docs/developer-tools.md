@@ -35,6 +35,8 @@ CodeRabbit CLI is detected by its `coderabbit` executable or Homebrew cask, and 
 
 Fallow is detected by its `fallow` executable or npm/pnpm package, and by project-root `.fallowrc.json`, `.fallowrc.jsonc`, `fallow.toml`, or `.fallow.toml` configuration. The `.fallow/` cache and separate `fallow-mcp` package are not counted.
 
+Herdr is detected by its `herdr` executable or Homebrew formula, and as a footprint from its config folder (`$XDG_CONFIG_HOME/herdr`, else `~/.config/herdr`, or `%APPDATA%\herdr` on Windows) or state folder (`$XDG_STATE_HOME/herdr`, else `~/.local/state/herdr`, or `%LOCALAPPDATA%\herdr` on Windows), as resolved in its `src/config/io.rs`. Installs through `mise` are found only when `herdr` is on `PATH`; a custom `HERDR_CONFIG_PATH` file is not followed.
+
 Oh My OpenAgent is detected as a footprint from `omo.json[c]` in `~/.omo/` or project `.omo/`, or legacy `oh-my-openagent.json[c]` / `oh-my-opencode.json[c]` in `~/.config/opencode/` or project `.opencode/`.
 
 9Router is detected as a footprint from `~/.9router/`; a custom `DATA_DIR` is not followed.

@@ -6,6 +6,7 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ### Added
 
+- Herdr: a footprint from its config folder (`~/.config/herdr`, `$XDG_CONFIG_HOME/herdr`, `%APPDATA%\herdr`) or state folder (`~/.local/state/herdr`, `$XDG_STATE_HOME/herdr`, `%LOCALAPPDATA%\herdr`).
 - CodeRabbit CLI as a developer tool: the `coderabbit` executable, Homebrew cask `coderabbit`, and the `~/.coderabbit` folder (presence only) or repository `.coderabbit.yaml`, `.coderabbit.yml`, `.coderabbit.config.ts` and `.coderabbit/`.
 - A `Roll call: checking who's here in ~ and <current directory>...` line on stderr while the scan runs, shown only when stderr is a terminal and erased before the report prints.
 - GitHub Copilot in VS Code as its own agent entry (`vscode-copilot`); repository `.github/copilot-instructions.md`, `.github/instructions/` and `.github/skills/` are listed under it and the Copilot CLI.
