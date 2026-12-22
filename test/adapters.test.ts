@@ -288,6 +288,60 @@ test('Devin Desktop (formerly Windsurf) and Devin CLI are told apart; project .d
     assert.equal(JSON.stringify(both).includes('never disclose'), false);
   }));
 
+test('Devin Desktop reads every release channel, admin folders, nested rules and AGENTS.md', async () =>
+  fixture(async ctx => {
+    const exe = async (dir: string, name: string) => {
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, name), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+      await chmod(join(dir, name), 0o755);
+    };
+    // `surf` counts only in a channel's bin folder, never on PATH.
+    const pathBin = join(ctx.home, 'path-bin');
+    ctx.env.PATH = pathBin;
+    await exe(pathBin, 'surf');
+    assert.deepEqual((await scan(ctx, [windsurf])).tools, []);
+    const nextBin = join(ctx.home, '.codeium', 'windsurf-next', 'bin');
+    await exe(nextBin, 'surf');
+    await writeFile(join(ctx.home, '.codeium', 'windsurf-next', 'mcp_config.json'), JSON.stringify({ mcpServers: { nextServer: {} } }));
+    await mkdir(join(ctx.home, '.codeium', 'windsurf-insiders', 'skills', 'insider'), { recursive: true });
+    await writeFile(join(ctx.home, '.codeium', 'windsurf-insiders', 'skills', 'insider', 'SKILL.md'), '# Insider');
+    const launcher = toolOf(await scan(ctx, [windsurf]), 'windsurf');
+    assert.equal(launcher.installed, true);
+    assert.deepEqual(
+      launcher.evidence.filter(e => e.kind === 'executable').map(e => e.path),
+      [join(nextBin, 'surf')],
+    );
+
+    // Admin rules (Windows ProgramData here, so the test needs no system folder).
+    ctx.platform = 'win32';
+    ctx.env.ProgramData = join(ctx.home, 'ProgramData');
+    await mkdir(join(ctx.env.ProgramData, 'Devin', 'rules'), { recursive: true });
+    await writeFile(join(ctx.env.ProgramData, 'Devin', 'rules', 'org.md'), 'never disclose');
+
+    // Rules at the workspace root and in the current directory below it; AGENTS.md is shared.
+    const pkg = join(ctx.cwd, 'packages', 'app');
+    await mkdir(join(ctx.cwd, '.git'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.windsurf', 'rules'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.windsurf', 'rules', 'root.md'), 'r');
+    await mkdir(join(pkg, '.devin', 'rules'), { recursive: true });
+    await writeFile(join(pkg, '.devin', 'rules', 'app.md'), 'a');
+    await writeFile(join(pkg, 'AGENTS.md'), '# Agents');
+    ctx.cwd = pkg;
+
+    const report = await scan(ctx, [windsurf]);
+    const desktop = toolOf(report, 'windsurf');
+    const names = (kind: string, scope?: string) =>
+      desktop.components
+        .filter(c => c.kind === kind && (!scope || c.source.scope === scope))
+        .map(c => c.name)
+        .sort();
+    assert.deepEqual(names('mcp'), ['nextServer']);
+    assert.deepEqual(names('skill'), ['insider']);
+    assert.deepEqual(names('config', 'system'), ['org.md']);
+    assert.deepEqual(names('config', 'project'), ['AGENTS.md', 'app.md', 'root.md']);
+    assert.equal(JSON.stringify(report).includes('never disclose'), false);
+  }));
+
 test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
@@ -909,6 +963,7 @@ test('agent MCP adapters report documented server names by scope without config 
       ['projectClaude', 'grok', 'project'],
       ['sameName', 'amp', 'project'],
       ['sameName', 'amp', 'user'],
+      ['windsurfUser', 'devin', 'user'],
       ['windsurfUser', 'windsurf', 'user'],
     ]);
     assert.ok(report.tools.every(tool => tool.capabilities.includes('mcp-servers')));

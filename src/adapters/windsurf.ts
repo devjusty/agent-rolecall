@@ -1,7 +1,10 @@
 import { isAbsolute, join } from 'node:path';
 import type { ScanContext } from '../model.js';
-import { agentAdapter } from './shared.js';
+import { agentAdapter, workspaceDirs } from './shared.js';
 import type { Located } from './sink.js';
+
+// Release channels; each keeps its own folder under ~/.codeium.
+const CHANNELS = ['windsurf', 'windsurf-next', 'windsurf-insiders'];
 
 // Devin's user config dir (`$XDG_CONFIG_HOME/devin`, `~/.config/devin`, or `%APPDATA%\devin`), read by both Devin
 // Desktop and the Devin CLI.
@@ -11,15 +14,33 @@ export function devinConfigDir(context: ScanContext): string {
   return join(xdg && isAbsolute(xdg) ? xdg : join(context.home, '.config'), 'devin');
 }
 
-// Project `.devin/` files and folders both Devin products read.
-export function devinProjectShared(context: ScanContext): { config: Located[]; skills: Located[]; rules: Located[]; plain: Located[] } {
+// The per-channel ~/.codeium folders: Devin Desktop's own, imported by the Devin CLI.
+export function codeiumChannels(context: ScanContext): string[] {
+  return CHANNELS.map(channel => join(context.home, '.codeium', channel));
+}
+
+// Files and folders both Devin products read in a project: `.devin/` MCP, skills, rules (at each level from the
+// workspace root to the current directory) and AGENTS.md.
+export async function devinProjectShared(context: ScanContext) {
   const project = join(context.cwd, '.devin');
+  const levels = await workspaceDirs(context);
   return {
     config: ['mcp_config.json', 'mcp_config.local.json'].map(file => ({ path: join(project, file), scope: 'project' as const })),
-    skills: [{ path: join(project, 'skills'), scope: 'project' }],
-    rules: [{ path: join(project, 'rules'), scope: 'project' }],
-    plain: [{ path: join(project, 'global_rules.md'), scope: 'project' }],
+    skills: [{ path: join(project, 'skills'), scope: 'project' as const }],
+    rules: levels.map(dir => ({ path: join(dir, '.devin', 'rules'), scope: 'project' as const })),
+    plain: [
+      { path: join(project, 'global_rules.md'), scope: 'project' as const },
+      { path: join(context.cwd, 'AGENTS.md'), scope: 'project' as const },
+    ],
   };
+}
+
+// Admin-managed, per-machine folders (new `Devin` and legacy `Windsurf` names).
+function systemDirs(context: ScanContext): string[] {
+  const names = ['Devin', 'Windsurf'];
+  if (context.platform === 'darwin') return names.map(name => join('/Library', 'Application Support', name));
+  if (context.platform === 'win32') return context.env.ProgramData ? names.map(name => join(context.env.ProgramData as string, name)) : [];
+  return names.map(name => join('/etc', name.toLowerCase()));
 }
 
 // The VS Code-derived per-user data folder, new (Devin) and legacy (Windsurf) names.
@@ -33,43 +54,61 @@ function appDataDirs(context: ScanContext): string[] {
   return base ? [join(base, 'Devin'), join(base, 'Windsurf')] : [];
 }
 
+const at = (paths: string[], scope: Located['scope']): Located[] => paths.map(path => ({ path, scope }));
+
 // The Windsurf IDE, renamed Devin Desktop by Cognition on 2026-06-02 (Homebrew cask `devin-desktop`; `windsurf` is
-// an alias). It keeps reading the legacy ~/.codeium/windsurf and .windsurf/ paths. The Devin CLI is devin.ts.
-export const windsurfAdapter = agentAdapter('windsurf', 'Devin Desktop (formerly Windsurf)', context => {
-  const codeium = join(context.home, '.codeium');
-  const windsurf = join(codeium, 'windsurf');
-  const shared = devinProjectShared(context);
+// an alias). It keeps reading the legacy ~/.codeium/<channel> and .windsurf/ paths. The Devin CLI is devin.ts.
+export const windsurfAdapter = agentAdapter('windsurf', 'Devin Desktop (formerly Windsurf)', async context => {
+  const channels = codeiumChannels(context);
+  const system = systemDirs(context);
+  const levels = await workspaceDirs(context);
+  const shared = await devinProjectShared(context);
   return {
-    // Launchers live in ~/.codeium/windsurf/bin, usually not on PATH (`surf` is skipped: the name is too generic).
+    // Launchers also live in ~/.codeium/<channel>/bin, usually not on PATH; `surf` is checked only there.
     executable: ['devin-desktop', 'windsurf'],
-    executableDirs: [join(windsurf, 'bin')],
-    config: [
-      { path: join(windsurf, 'mcp_config.json'), scope: 'user' },
-      { path: join(codeium, 'mcp_config.json'), scope: 'user' },
-    ],
+    executableDirs: channels.map(dir => ({ path: join(dir, 'bin'), names: ['devin-desktop', 'windsurf', 'surf'] })),
+    config: at([...channels.map(dir => join(dir, 'mcp_config.json')), join(context.home, '.codeium', 'mcp_config.json')], 'user'),
     plain: [
-      { path: join(windsurf, 'memories', 'global_rules.md'), scope: 'user' },
-      { path: join(context.cwd, '.windsurfrules'), scope: 'project' },
+      ...at(
+        channels.map(dir => join(dir, 'memories', 'global_rules.md')),
+        'user',
+      ),
+      ...at([join(context.cwd, '.windsurfrules')], 'project'),
     ],
-    rules: [{ path: join(context.cwd, '.windsurf', 'rules'), scope: 'project' }],
+    rules: [
+      ...at(
+        levels.map(dir => join(dir, '.windsurf', 'rules')),
+        'project',
+      ),
+      ...at(
+        system.map(dir => join(dir, 'rules')),
+        'system',
+      ),
+    ],
     skills: [
-      { path: join(windsurf, 'skills'), scope: 'user' },
-      { path: join(context.cwd, '.windsurf', 'skills'), scope: 'project' },
+      ...at(
+        channels.map(dir => join(dir, 'skills')),
+        'user',
+      ),
+      ...at([join(context.cwd, '.windsurf', 'skills')], 'project'),
+      ...at(
+        system.map(dir => join(dir, 'skills')),
+        'system',
+      ),
     ],
     // Workflows (no component kind yet), extensions and the app data folder: presence only.
     data: [
-      { path: join(windsurf, 'global_workflows'), scope: 'user' },
-      { path: join(context.cwd, '.windsurf', 'workflows'), scope: 'project' },
-      { path: join(context.cwd, '.devin', 'workflows'), scope: 'project' },
-      { path: join(context.home, '.devin', 'extensions'), scope: 'user' },
-      { path: join(context.home, '.windsurf', 'extensions'), scope: 'user' },
-      ...appDataDirs(context).map(path => ({ path, scope: 'user' as const })),
+      ...at(
+        channels.map(dir => join(dir, 'global_workflows')),
+        'user',
+      ),
+      ...at([join(context.cwd, '.windsurf', 'workflows'), join(context.cwd, '.devin', 'workflows')], 'project'),
+      ...at(
+        system.map(dir => join(dir, 'workflows')),
+        'system',
+      ),
+      ...at([join(context.home, '.devin', 'extensions'), join(context.home, '.windsurf', 'extensions'), ...appDataDirs(context)], 'user'),
     ],
-    shared: {
-      config: [{ path: join(devinConfigDir(context), 'mcp_config.json'), scope: 'user' }, ...shared.config],
-      plain: shared.plain,
-      skills: shared.skills,
-      rules: shared.rules,
-    },
+    shared: { ...shared, config: [{ path: join(devinConfigDir(context), 'mcp_config.json'), scope: 'user' }, ...shared.config] },
   };
 });
