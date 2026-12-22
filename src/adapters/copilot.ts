@@ -10,10 +10,8 @@ export function copilotHome(context: ScanContext): string {
 export const copilotAdapter = agentAdapter('copilot-cli', 'GitHub Copilot CLI', context => {
   const user = copilotHome(context);
   return {
-    config: [
-      ...['config.json', 'mcp-config.json', 'lsp-config.json'].map(file => ({ path: join(user, file), scope: 'user' as const })),
-      { path: join(context.cwd, '.mcp.json'), scope: 'project' },
-    ],
+    config: [...['config.json', 'mcp-config.json', 'lsp-config.json'].map(file => ({ path: join(user, file), scope: 'user' as const }))],
+    shared: { config: [{ path: join(context.cwd, '.mcp.json'), scope: 'project' }] },
     skills: [{ path: join(user, 'skills'), scope: 'user' }],
     hooks: [{ path: join(user, 'hooks'), scope: 'user' }],
   };
