@@ -1,6 +1,6 @@
 # MCP servers
 
-Rolecall lists the **names of configured MCP servers** under the tool whose configuration declares them. A listed server is a declaration only: it does not show that the server's package is installed, that the server runs, or that the declaration works.
+Agent Rolecall lists the **names of configured MCP servers** under the tool whose configuration declares them. A listed server is a declaration only: it does not show that the server's package is installed, that the server runs, or that the declaration works.
 
 The scan never starts a server, runs its configured command, or contacts a remote endpoint, and never reports command arguments, URLs, headers, or environment values. Only the server name, the file it came from, its scope (`user` or `project`), and for VS Code the saved profile are kept.
 

@@ -1,6 +1,6 @@
 # LSP servers (opt-in, `--lsp`)
 
-Rolecall lists the **names of language servers (LSP) that an agent's configuration declares**, and only when you pass `--lsp`. Without the flag no LSP configuration is read and reports are unchanged.
+Agent Rolecall lists the **names of language servers (LSP) that an agent's configuration declares**, and only when you pass `--lsp`. Without the flag no LSP configuration is read and reports are unchanged.
 
 A listed server is a declaration only. It does not show that the server binary is installed or running, and it does not cover servers an agent starts or downloads on its own. The scan never runs a server and never reports commands, arguments, environment values, or initialization options.
 
@@ -31,7 +31,7 @@ Combine it with other focus flags, for example `--lsp --skills`. In JSON, Markdo
 
 ### Claude Code plugins
 
-Claude Code declares language servers through plugins, so rolecall finds them in steps, reading data only:
+Claude Code declares language servers through plugins, so agent-rolecall finds them in steps, reading data only:
 
 1. **Enabled plugins** come from `enabledPlugins` in the settings files, with Claude Code's precedence: project `.claude/settings.local.json`, then `.claude/settings.json`, then `~/.claude/settings.json`. With an absolute `CLAUDE_CONFIG_DIR`, the user settings file and the `plugins` folder below are read from that folder instead of `~/.claude`. A plugin's scope is the scope of the settings file that decided it.
 2. **Install folders** come from the active install records in `~/.claude/plugins/installed_plugins.json`. User installs always count; project and local installs count only for the current project.
@@ -51,6 +51,6 @@ Files that the agent's own adapter already reads (OpenCode's and Crush's config,
 ## Not covered
 
 - Built-in and auto-downloaded servers: OpenCode's built-ins and `~/.cache/opencode/bin`, Crush's auto-started servers, Grok's npm cache.
-- Crush `crushrc` files; Grok CLI LSP settings (`~/.grok/user-settings.json` may belong to a different Grok CLI than the one rolecall detects); Copilot's root `lsp.json` and plugin LSP files.
+- Crush `crushrc` files; Grok CLI LSP settings (`~/.grok/user-settings.json` may belong to a different Grok CLI than the one agent-rolecall detects); Copilot's root `lsp.json` and plugin LSP files.
 - Agents without documented LSP configuration: Codex, Gemini CLI, Goose, Amp, Cline, Grok Build (formerly Cursor) and its agent CLI, Devin Desktop (formerly Windsurf), Devin CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI. Kiro IDE uses VS Code extensions instead.
 - Language servers installed on the machine but not configured for an agent (for example `typescript-language-server` or `gopls` on `PATH`); see the [roadmap](development/ROADMAP.md).

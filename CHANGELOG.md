@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to rolecall are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may change the CLI, the report format, or detection results.
+All notable changes to agent-rolecall are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may change the CLI, the report format, or detection results.
 
 ## [Unreleased]
 
@@ -30,5 +30,5 @@ First public release: a read-only, offline scanner that inventories the coding a
 
 - Never executes discovered agent code; does not follow symlinks; reads only known locations with bounded file sizes and listings; redacts URLs, tokens, `.env` paths and command-like strings from reports. See [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/devjusty/rolecall/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/devjusty/rolecall/releases/tag/v0.1.0
+[Unreleased]: https://github.com/devjusty/agent-rolecall/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/devjusty/agent-rolecall/releases/tag/v0.1.0

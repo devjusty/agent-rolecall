@@ -1,10 +1,10 @@
 {
-  "name": "rolecall",
+  "name": "agent-rolecall",
   "version": "0.1.0",
   "description": "Offline inventory of coding agents and curated developer tools",
   "type": "module",
   "bin": {
-    "rolecall": "./bin/rolecall.mjs"
+    "agent-rolecall": "./bin/agent-rolecall.mjs"
   },
   "files": [
     "bin",
@@ -47,11 +47,11 @@
   "author": "Justin Thompson",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/devjusty/rolecall.git"
+    "url": "git+https://github.com/devjusty/agent-rolecall.git"
   },
-  "homepage": "https://github.com/devjusty/rolecall#readme",
+  "homepage": "https://github.com/devjusty/agent-rolecall#readme",
   "bugs": {
-    "url": "https://github.com/devjusty/rolecall/issues"
+    "url": "https://github.com/devjusty/agent-rolecall/issues"
   },
   "keywords": [
     "cli",

@@ -54,9 +54,9 @@ import { rpmAdapter as rpm } from './sources/rpm.js';
 import { type FocusFlag, focusFlags, focusReport } from './view.js';
 
 const usage =
-  'Usage: rolecall [--format terminal|json|md|html] [--output PATH] [--audit] [--agents] [--developer-tools] [--skills] [--plugins] [--hooks] [--mcp] [--lsp] [--help] [--version]';
+  'Usage: agent-rolecall [--format terminal|json|md|html] [--output PATH] [--audit] [--agents] [--developer-tools] [--skills] [--plugins] [--hooks] [--mcp] [--lsp] [--help] [--version]';
 
-const helpText = `Usage: rolecall [options]
+const helpText = `Usage: agent-rolecall [options]
 
 Inventory coding agents and developer tools on this machine. Read-only and offline.
 
@@ -84,9 +84,9 @@ Other:
 Exit codes: 0 success, 1 incomplete scan or unwritable --output, 2 bad usage.
 
 Examples:
-  rolecall --audit
-  rolecall --agents --skills
-  rolecall --mcp --format md --output mcp.md
+  agent-rolecall --audit
+  agent-rolecall --agents --skills
+  agent-rolecall --mcp --format md --output mcp.md
 `;
 export type CliIo = {
   stdout(text: string): void;
