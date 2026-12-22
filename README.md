@@ -18,7 +18,7 @@ rolecall
 
 The scan covers your home directory and the current working directory; it does not walk all projects on your machine.
 
-An _illustrative_ terminal report (not output from your machine):
+Example terminal output (your agents, tools and paths will differ):
 
 ```text
 Rolecall
