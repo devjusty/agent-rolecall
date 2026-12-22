@@ -1,4 +1,11 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
-  "supportEntry": ["test/**/*.test.ts"]
+  "framework": [
+    {
+      "name": "node-test",
+      "detection": { "type": "fileExists", "pattern": "test/**/*.test.ts" },
+      "entryPoints": ["test/**/*.test.ts"],
+      "entryPointRole": "test"
+    }
+  ]
 }
