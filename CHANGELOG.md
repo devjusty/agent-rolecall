@@ -4,30 +4,7 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
-### Added
-
-- Agent Browser: a footprint from `~/.agent-browser/` or a project `agent-browser.json`.
-- Herdr: a footprint from its config folder (`~/.config/herdr`, `$XDG_CONFIG_HOME/herdr`, `%APPDATA%\herdr`) or state folder (`~/.local/state/herdr`, `$XDG_STATE_HOME/herdr`, `%LOCALAPPDATA%\herdr`).
-- CodeRabbit CLI as a developer tool: the `coderabbit` executable, Homebrew cask `coderabbit`, and the `~/.coderabbit` folder (presence only) or repository `.coderabbit.yaml`, `.coderabbit.yml`, `.coderabbit.config.ts` and `.coderabbit/`.
-- A `Roll call: checking who's here in ~ and <current directory>...` line on stderr while the scan runs, shown only when stderr is a terminal and erased before the report prints.
-- GitHub Copilot in VS Code as its own agent entry (`vscode-copilot`); repository `.github/copilot-instructions.md`, `.github/instructions/` and `.github/skills/` are listed under it and the Copilot CLI.
-
-### Fixed
-
-- The scanning status line shows control characters in folder names as `?`, so it stays on one line.
-- Herdr on Windows: the profile's `AppData` folders are checked when `APPDATA` or `LOCALAPPDATA` is unset.
-- OmO: a native binary's `binary-runtime/` folder in its omo home is evidence.
-- Ollama: the `ollama-binary` cask and the macOS and Windows app folders are recognized. LM Studio: its desktop app data folders are recognized.
-- Beads: the `beads` command and the user-level `~/.beads/`, `bd/config.yaml` and `beads/trusted-endpoints.json` files are recognized.
-- 9Router: its Windows data folder `%APPDATA%\9router` is checked.
-- ECC: install state is found for every agent it installs into (Codex, Grok, Antigravity, OpenCode, Qwen, Cursor, Copilot and others), not only Claude Code; its other commands are recognized.
-- Oh My OpenAgent (OmO): the standalone `omo` binary and npm `omo-ai` launcher are recognized, `OMO_HOME` is followed, and project `.omo/omo.json[c]` is found in any folder up to the home folder.
-- GSD Core: its install manifest is looked for in every runtime folder it supports (18, from its capability registry) and their absolute override variables; `gsd-mcp-server` and `gsd_run` are recognized.
-- Headroom Desktop: its Windows data folder `%LOCALAPPDATA%\Headroom` is checked.
-- Codex: the admin folder `/etc/codex` (`%ProgramData%\OpenAI\Codex` on Windows) is read for system config, requirements and skills.
-- Claude Code: an absolute `CLAUDE_CONFIG_DIR` is honored for user settings, skills, plugins and `.claude.json`, and for the ECC and GSD Core files kept there.
-
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-22
 
 First public release: a read-only, offline scanner that inventories the coding agents and selected developer tools on your machine, and the configuration, skills, hooks, plugins and MCP servers they leave in your home directory and current project.
 
@@ -45,6 +22,8 @@ First public release: a read-only, offline scanner that inventories the coding a
 - **Focus flags** `--agents`, `--developer-tools`, `--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`, combinable, in every format.
 - **Findings** for unreadable or malformed configuration, missing skill references, skill links outside known skill folders (naming the owning package for links into `node_modules`), unavailable package sources (with the cause when a probe times out or its output is too large), and detector failures.
 - A problem in a file several tools read is reported once, listing every affected tool (`toolIds`).
+- **Custom and machine-wide locations:** an absolute `CLAUDE_CONFIG_DIR` (Claude Code, and the ECC and GSD Core files kept there), `OMO_HOME`, XDG folders where a tool honors them, and Codex's admin folder `/etc/codex` (`%ProgramData%\OpenAI\Codex` on Windows).
+- A `Roll call: checking who's here in ~ and <current directory>...` line on stderr while the scan runs, shown only when stderr is a terminal and erased before the report prints.
 - **Exit codes:** `0` success, `1` incomplete scan or unwritable `--output`, `2` bad usage.
 
 ### Security
