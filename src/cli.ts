@@ -43,8 +43,43 @@ import { managedAdapter as managed } from './sources/managed.js';
 import { npmAdapter as npm } from './sources/npm.js';
 import { pnpmAdapter as pnpm } from './sources/pnpm.js';
 import { rpmAdapter as rpm } from './sources/rpm.js';
+import { type FocusFlag, focusFlags, focusReport } from './view.js';
 
-const usage = 'Usage: agent-inventory [--format terminal|json|md|html] [--output PATH] [--audit] [--skills] [--lsp] [--help] [--version]';
+const usage =
+  'Usage: agent-inventory [--format terminal|json|md|html] [--output PATH] [--audit] [--agents] [--developer-tools] [--skills] [--plugins] [--hooks] [--mcp] [--lsp] [--help] [--version]';
+
+const helpText = `Usage: agent-inventory [options]
+
+Inventory coding agents and developer tools on this machine. Read-only and offline.
+
+Output:
+  --format terminal|json|md|html  Output format (default: terminal)
+  --output PATH                   Write the report to PATH instead of stdout
+  --audit                         List every finding and add per-tool counts (terminal)
+
+Focus (combine freely; applies to every format):
+  --agents                        Only coding agents
+  --developer-tools               Only developer tools
+  --skills                        Only skills, grouped by tool and scope
+  --plugins                       Only plugins
+  --hooks                         Only hooks
+  --mcp                           Only configured MCP servers
+  --lsp                           Only configured LSP servers (also enables LSP scanning)
+
+  Tool flags (--agents, --developer-tools) and component flags (the rest) narrow each other:
+  --agents --skills shows only agents' skills. Flags of the same kind add up.
+
+Other:
+  -H, -help, --help               Show this help
+  --version                       Show the version
+
+Exit codes: 0 success, 1 incomplete scan or unwritable --output, 2 bad usage.
+
+Examples:
+  agent-inventory --audit
+  agent-inventory --agents --skills
+  agent-inventory --mcp --format md --output mcp.md
+`;
 export type CliIo = {
   stdout(text: string): void;
   stderr(text: string): void;
@@ -55,10 +90,10 @@ export type CliIo = {
 
 const formats = ['terminal', 'json', 'md', 'html'] as const;
 type Format = (typeof formats)[number];
-type Options = { format: Format; output?: string; expanded: boolean; skills: boolean; lsp: boolean };
+type Options = { format: Format; output?: string; expanded: boolean; view: Set<FocusFlag> };
 type Exit = { code: number; stdout?: string; stderr?: string };
 
-const help: Exit = { code: 0, stdout: `${usage}\n` };
+const help: Exit = { code: 0, stdout: helpText };
 // `-help` and `-H` are aliases of `--help`.
 const exits: Record<string, Exit> = {
   '--help': help,
@@ -66,7 +101,7 @@ const exits: Record<string, Exit> = {
   '-H': help,
   '--version': { code: 0, stdout: '0.0.1\n' },
 };
-const toggles: Record<string, Partial<Options>> = { '--audit': { expanded: true }, '--skills': { skills: true }, '--lsp': { lsp: true } };
+const focusArgs = new Map(focusFlags.map(flag => [`--${flag}`, flag]));
 // A value flag returns the options it sets, or undefined when its value is missing or invalid.
 const valueFlags: Record<string, (value: string | undefined) => Partial<Options> | undefined> = {
   '--format': value => ((formats as readonly (string | undefined)[]).includes(value) ? { format: value as Format } : undefined),
@@ -79,12 +114,17 @@ const usageError = (arg: string): string =>
   Object.hasOwn(valueHints, arg) ? `${arg} requires ${valueHints[arg]}` : `Unknown option: ${arg}`;
 
 function parseArgs(argv: string[]): Options | Exit {
-  const options: Options = { format: 'terminal', expanded: false, skills: false, lsp: false };
+  const options: Options = { format: 'terminal', expanded: false, view: new Set() };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (Object.hasOwn(exits, arg)) return exits[arg];
-    if (Object.hasOwn(toggles, arg)) {
-      Object.assign(options, toggles[arg]);
+    if (arg === '--audit') {
+      options.expanded = true;
+      continue;
+    }
+    const focus = focusArgs.get(arg);
+    if (focus) {
+      options.view.add(focus);
       continue;
     }
     const parsed = Object.hasOwn(valueFlags, arg) ? valueFlags[arg](argv[i + 1]) : undefined;
@@ -138,9 +178,7 @@ function render(report: Report, options: Options, columns?: number): string {
   if (options.format === 'json') return renderJson(report);
   if (options.format === 'md') return renderMarkdown(report);
   if (options.format === 'html') return renderHtml(report);
-  // Temporary until focus flags land: --skills maps to a skills view.
-  const viewed = options.skills ? { ...report, view: ['skills'] } : report;
-  return renderTerminal(viewed, options.expanded, options.output ? undefined : columns);
+  return renderTerminal(report, options.expanded, options.output ? undefined : columns);
 }
 
 export async function run(argv: string[], io: CliIo): Promise<number> {
@@ -160,11 +198,13 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
       probe: createMetadataProbe(process.env),
     };
     // --lsp is opt-in: without it the LSP adapter never runs, so default reports are unchanged.
-    const report = await scan(context, parsed.lsp ? [...adapters, lsp] : adapters);
-    const text = render(report, parsed, io.columns);
+    const report = await scan(context, parsed.view.has('lsp') ? [...adapters, lsp] : adapters);
+    // The exit code comes from the full scan, so a focus view never hides an incomplete scan.
+    const code = report.findings.some(finding => finding.code === 'scan-incomplete') ? 1 : 0;
+    const text = render(focusReport(report, parsed.view), parsed, io.columns);
     if (parsed.output) await io.writeFile(parsed.output, text);
     else io.stdout(text);
-    return report.findings.some(finding => finding.code === 'scan-incomplete') ? 1 : 0;
+    return code;
   } catch {
     io.stderr('Inventory could not complete.\n');
     return 1;

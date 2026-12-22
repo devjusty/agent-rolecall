@@ -31,7 +31,7 @@ GitHub Copilot CLI and Goose have no executable check because the bare names col
 
 ## Configured MCP servers
 
-MCP components report **configured server names only**. They do not show whether packages are installed, servers are running, or declarations work at runtime. The scanner never starts a server, runs its configured command, contacts a remote endpoint, or reports command arguments, URLs, headers, or environment values. Components retain the source scope; VS Code saved profiles also retain their profile label. JSON, Markdown, and HTML use the common component output; terminal output groups names by host, scope, and profile. `--skills` remains a skills-only view.
+MCP components report **configured server names only**. They do not show whether packages are installed, servers are running, or declarations work at runtime. The scanner never starts a server, runs its configured command, contacts a remote endpoint, or reports command arguments, URLs, headers, or environment values. Components retain the source scope; VS Code saved profiles also retain their profile label. JSON, Markdown, and HTML use the common component output; terminal output groups names by host, scope, and profile. `--mcp` focuses the report (every format) on MCP servers, including agents whose config could not be read.
 
 Supported configuration includes:
 
@@ -55,7 +55,7 @@ JSONC, TOML, and Goose YAML are parsed only at these client-specific locations. 
 
 ## Configured LSP servers (opt-in, `--lsp`)
 
-LSP components report **configured language-server names only**, and only when `--lsp` is passed; without it no LSP configuration is read and reports are unchanged. They do not show whether a server binary is installed or running, and they do not cover servers an agent starts or downloads on its own. The scanner never runs a server and never reports commands, arguments, environment values, or initialization options. Entries with `disabled: true` are skipped. Components keep their source scope; terminal output groups names by agent and scope (`LSP user: ...`), and `--skills` remains a skills-only view.
+LSP components report **configured language-server names only**, and only when `--lsp` is passed; without it no LSP configuration is read and reports are unchanged. They do not show whether a server binary is installed or running, and they do not cover servers an agent starts or downloads on its own. The scanner never runs a server and never reports commands, arguments, environment values, or initialization options. Entries with `disabled: true` are skipped. Components keep their source scope. `--lsp` is a focused view: the terminal shows an `LSP servers` section grouped by agent and scope, and every format contains only LSP components; combine it with other focus flags (for example `--lsp --skills`).
 
 Supported configuration:
 
