@@ -38,7 +38,7 @@ function addLspServers(sink: Sink, source: Evidence, servers: unknown): number {
 async function readLspFile(context: ScanContext, file: LspFile, sink: Sink): Promise<void> {
   const text = await context.fs.readText(file.path);
   const finding = (code: string, severity: 'warning' | 'info', message: string) => {
-    if (!file.shared) sink.findings.push({ code, severity, message, path: file.path, toolId: file.toolId });
+    if (!file.shared) sink.findings.push({ code, severity, message, path: file.path, toolId: file.toolId, kinds: ['lsp'] });
   };
   if (text.error) return void finding('unreadable-config', 'warning', 'Configuration cannot be read');
   if (text.value === undefined) return;

@@ -40,6 +40,8 @@ export type Finding = {
   message: string;
   toolId?: string;
   path?: string;
+  // Component kinds this finding is about, set where it is created; absent for tool-level and scan-wide findings.
+  kinds?: Component['kind'][];
 };
 
 export type Comparison = {

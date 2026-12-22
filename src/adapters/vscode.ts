@@ -38,6 +38,7 @@ export const vscodeAdapter: Adapter = {
         if (result.error) {
           sink.findings.push({
             code: 'unreadable-config',
+            kinds: ['mcp'],
             severity: 'warning',
             message: 'Configuration cannot be read',
             path,
@@ -52,6 +53,7 @@ export const vscodeAdapter: Adapter = {
         if (!result.value.trim()) {
           sink.findings.push({
             code: 'empty-config',
+            kinds: ['mcp'],
             severity: 'info',
             message: 'Configuration is empty',
             path,
@@ -68,6 +70,7 @@ export const vscodeAdapter: Adapter = {
         } catch {
           sink.findings.push({
             code: 'malformed-config',
+            kinds: ['mcp'],
             severity: 'warning',
             message: 'Configuration is malformed',
             path,
@@ -81,6 +84,7 @@ export const vscodeAdapter: Adapter = {
       if (profiles.error) {
         sink.findings.push({
           code: 'unreadable-directory',
+          kinds: ['mcp'],
           severity: 'warning',
           message: 'VS Code profiles directory cannot be read',
           path: profilesRoot,

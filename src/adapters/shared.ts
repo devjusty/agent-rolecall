@@ -3,7 +3,7 @@ import { type ParseError, parse as parseJsonc } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
 import { evidencePresence } from '../fs.js';
-import type { Adapter, Basis, Evidence, ScanContext, Tool } from '../model.js';
+import type { Adapter, Basis, Component, Evidence, ScanContext, Tool } from '../model.js';
 import { parseConfig } from './config-parsers.js';
 import type { Located, Sink } from './sink.js';
 import { addLinkedSkills, addSkillEntry } from './skills.js';
@@ -40,10 +40,13 @@ export function parseConfigObject(path: string, text: string): Record<string, un
   return data as Record<string, unknown>;
 }
 
+// A config file can declare any of these component kinds, so its read/parse findings concern all of them.
+const configKinds: Component['kind'][] = ['mcp', 'lsp', 'plugin', 'hook'];
+
 async function scanConfig(id: string, context: ScanContext, sink: Sink, location: Located): Promise<void> {
   const text = await context.fs.readText(location.path);
   const finding = (code: string, severity: 'warning' | 'info', message: string) =>
-    sink.findings.push({ code, severity, message, path: location.path, toolId: id });
+    sink.findings.push({ code, severity, message, path: location.path, toolId: id, kinds: [...configKinds] });
   if (text.error) return void finding('unreadable-config', 'warning', 'Configuration cannot be read');
   if (text.value === undefined) return;
   const source = addEvidence(sink, id, location.path, location.scope, 'config', 'config');
@@ -97,6 +100,7 @@ async function scanDirectory(
       message: `${kind} directory cannot be read`,
       path: directory.path,
       toolId: id,
+      ...(kind !== 'config' && { kinds: [kind] }),
     });
     return;
   }

@@ -77,6 +77,7 @@ export async function addLinkedSkills(
     else
       sink.findings.push({
         code: 'skill-link-outside-roots',
+        kinds: ['skill'],
         severity: 'info',
         message: 'Skill link points outside known skill directories',
         path,
