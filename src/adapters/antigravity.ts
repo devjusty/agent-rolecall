@@ -52,9 +52,12 @@ export async function antigravityShared(context: ScanContext) {
   };
 }
 
-// Google's Antigravity 2.0 desktop app (cask `antigravity`, Antigravity.app; no launcher). Its own files are its app
-// data folders; the IDE and CLI are antigravity-ide.ts and antigravity-cli.ts.
-export const antigravityAdapter = agentAdapter('antigravity', 'Antigravity 2.0 app', async context => ({
+// Google's Antigravity 2.0 desktop app (cask `antigravity`, Antigravity.app). Before 2.0 (May 2026) that cask, app and
+// these folders were the VS Code-based IDE, so an install not yet updated looks the same; the name says so. Only the
+// pre-2.0 IDE has the `antigravity` launcher (the 2.0 app has none). The current IDE and the CLI are antigravity-ide.ts
+// and antigravity-cli.ts.
+export const antigravityAdapter = agentAdapter('antigravity', 'Antigravity app (2.0, or IDE before 2.0)', async context => ({
+  executable: 'antigravity',
   config: [],
   data: at(
     [join(context.home, '.gemini', 'antigravity'), join(context.home, '.antigravity'), ...appSupport(context, 'Antigravity')],
