@@ -132,14 +132,7 @@ The CLI is defined in `src/cli.ts`; the curated product/package mappings live in
 
 ### Releasing
 
-Releases publish from GitHub Actions (`.github/workflows/publish.yml`) with npm trusted publishing, so no npm token is stored. To release, bump the version in `package.json` and in `--version` (`src/cli.ts`), move the `Unreleased` notes in [CHANGELOG.md](CHANGELOG.md) under the new version and date, merge, then push a matching tag:
-
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-The workflow refuses to publish when the tag does not match `package.json`. It stages the version (`npm stage publish`); it goes live only after a maintainer approves it with 2FA, with `npm stage approve <stage-id>` or under Staged Packages on npmjs.com. The workflow also creates a draft GitHub release whose notes are the version's CHANGELOG section; publish the draft after approving the npm stage.
+Releases publish from GitHub Actions (`.github/workflows/publish.yml`) on a `v*` tag, with npm trusted publishing (no stored npm token) and staged publishing: each version goes live only after a maintainer approves it with 2FA, and the workflow drafts the matching GitHub release. The full steps, from the terminal or from github.com and npmjs.com, are in [docs/development/RELEASING.md](docs/development/RELEASING.md).
 
 ## License
 
