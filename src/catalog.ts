@@ -169,10 +169,10 @@ export const catalog: CatalogEntry[] = [
   },
   {
     id: 'antigravity',
-    name: 'Antigravity 2.0 app',
+    name: 'Antigravity app (2.0, or IDE before 2.0)',
     category: 'agent',
     packages: { 'homebrew-cask': ['antigravity'], dpkg: ['antigravity'], rpm: ['antigravity'] },
-    executables: [],
+    executables: ['antigravity'],
   },
   {
     id: 'antigravity-ide',

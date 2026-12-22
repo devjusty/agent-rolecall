@@ -3,6 +3,8 @@ import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
+import { antigravityAdapter as antigravityApp } from '../src/adapters/antigravity.js';
+import { antigravityIdeAdapter as antigravityIde } from '../src/adapters/antigravity-ide.js';
 import { archonAdapter as archon } from '../src/adapters/archon.js';
 import { beadsAdapter as beads } from '../src/adapters/beads.js';
 import { claudeAdapter as claude } from '../src/adapters/claude.js';
@@ -340,6 +342,18 @@ test('Devin Desktop reads every release channel, admin folders, nested rules and
     assert.deepEqual(names('config', 'system'), ['org.md']);
     assert.deepEqual(names('config', 'project'), ['AGENTS.md', 'app.md', 'root.md']);
     assert.equal(JSON.stringify(report).includes('never disclose'), false);
+  }));
+
+test('a pre-2.0 Antigravity IDE install is found through its antigravity launcher, under the shared app entry', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    ctx.env.PATH = bin;
+    await mkdir(bin);
+    await writeFile(join(bin, 'antigravity'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+    await chmod(join(bin, 'antigravity'), 0o755);
+    const report = await scan(ctx, [antigravityApp, antigravityIde]);
+    assert.deepEqual(toolStates(report.tools), [['antigravity', true, false]]);
+    assert.equal(toolOf(report, 'antigravity').name, 'Antigravity app (2.0, or IDE before 2.0)');
   }));
 
 test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () =>
@@ -754,7 +768,7 @@ test('Antigravity CLI inventories agy, its own and shared config, hooks, skills,
     const report = JSON.parse(output[0]);
     const antigravity = report.tools.find((tool: { id: string }) => tool.id === 'antigravity-cli');
     assert.equal(antigravity?.installed, true);
-    // ~/.gemini/antigravity is the Antigravity 2.0 app's data folder: a footprint of the app, not an install.
+    // ~/.gemini/antigravity is the Antigravity app's data folder (2.0, or the IDE before 2.0): a footprint, not an install.
     const app = report.tools.find((tool: { id: string }) => tool.id === 'antigravity');
     assert.deepEqual([app?.installed, app?.footprint], [false, true]);
     assert.ok(antigravity.evidence.some((source: { kind: string }) => source.kind === 'executable'));
