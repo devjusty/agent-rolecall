@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
 import { archonAdapter as archon } from '../src/adapters/archon.js';
@@ -177,7 +177,7 @@ test('Grok Build desktop (formerly Cursor), its terminal agent and the Grok Buil
   fixture(async ctx => {
     const localBin = join(ctx.home, '.local', 'bin');
     const appBin = join(ctx.home, 'app-bin');
-    ctx.env.PATH = `${localBin}:${appBin}`;
+    ctx.env.PATH = [localBin, appBin].join(delimiter);
     await mkdir(localBin, { recursive: true });
     await mkdir(appBin);
     const exe = async (dir: string, name: string) => {
