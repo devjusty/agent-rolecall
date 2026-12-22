@@ -11,15 +11,15 @@ This project is not yet published to npm. Its report schema, repository structur
 - `npm test` = `tsc` build then `node --test dist/test/*.test.js`. Tests run from compiled `dist/`, so always build first; never edit `dist/` (gitignored).
 - Single test file: `npm run build && node --test dist/test/cli.test.js`. Single test: add `--test-name-pattern "<name>"`.
 - Typecheck only: `npx tsc --noEmit`.
-- Run the CLI: `npm run build && node bin/agent-inventory.mjs` (`bin/` imports `../dist/src/cli.js`, so a stale build runs stale code).
+- Run the CLI: `npm run build && node bin/rolecall.mjs` (`bin/` imports `../dist/src/cli.js`, so a stale build runs stale code).
 
 ## Architecture
 
-- `src/cli.ts` `run(argv, io)` is the testable entry; `bin/agent-inventory.mjs` only wires real stdout/stderr/writeFile. Tests inject `io.context` (fake fs/probe) instead of touching the real machine.
+- `src/cli.ts` `run(argv, io)` is the testable entry; `bin/rolecall.mjs` only wires real stdout/stderr/writeFile. Tests inject `io.context` (fake fs/probe) instead of touching the real machine.
 - `src/scan.ts` runs adapters, merges tools by `id`, audits, then passes the report through `sanitizeReport` (`src/redact.ts`). A throwing adapter becomes an `adapter-error` finding, not a crash.
 - Agent adapters in `src/adapters/*.ts` are thin configs built with `agentAdapter()` in `adapters/shared.ts`; developer tools detected only by on-disk footprint (ecc, omo, router9, headroom, archon, beads, gsd, ollama, lmstudio, ...) use `footprintAdapter()` from the same file plus a `catalog.ts` entry (the catalog's `executables` are checked by `adapters/generic.ts` for `developer-tool` entries; agent adapters set their own `executable`); package-manager adapters live in `src/sources/` (homebrew/npm/pnpm). `sources/managed.ts` is a filesystem-only nvm/fnm/pnpm detector (no exec). New agents must be registered in `src/cli.ts` and `src/catalog.ts` (catalog is the only source of recognized package names).
 - Adapter exports are uniquely named after their file (`claudeAdapter` in `adapters/claude.ts`, `npmAdapter` in `sources/npm.ts`); never export a bare `adapter` (fallow flags duplicate exports).
-- Renderers in `src/render/` (terminal/json/md/html). Only `terminal.ts` takes display options (`expanded` for `--audit`, `skills` for `--skills`, `width` from a TTY via `CliIo.columns`); it stays pure and unwrapped for pipes and `--output`.
+- Renderers in `src/render/` (terminal/json/md/html). Only `terminal.ts` takes display options (`expanded` for `--audit`, `width` from a TTY via `CliIo.columns`); it stays pure and unwrapped for pipes and `--output`. Focus flags (`--agents`, `--skills`, ...) are not renderer options: `focusReport()` in `src/view.ts` trims the report and sets `report.view`, and every renderer reads it via `visibleSections()`.
 - `agentAdapter()` (`adapters/shared.ts`) only orchestrates: per-agent hook/plugin config parsing lives in `adapters/config-parsers.ts` (keyed by agent id), skill and symlinked-skill scanning in `adapters/skills.ts`, shared accumulator types in `adapters/sink.ts`.
 - Skills: `agentAdapter()` lists skill dirs (descending into container dirs like `synced/<uuid>/<skill>`) and symlinked skills via `ReadonlyFs.links()`; link targets are resolved textually and trusted only inside known skill roots.
 

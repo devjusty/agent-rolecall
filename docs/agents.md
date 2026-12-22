@@ -1,6 +1,6 @@
 # Coding agents
 
-Agent Inventory is not yet published to npm. Its report schema, repository structure, and coding conventions may change before public release; they are not fixed public contracts.
+Rolecall is not yet published to npm. Its report schema, repository structure, and coding conventions may change before public release; they are not fixed public contracts.
 
 Agent adapters inspect known user and project configuration locations and, where applicable, an executable on `PATH`. Package-source detection recognizes **only** the identifiers in this curated catalog:
 

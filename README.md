@@ -1,28 +1,28 @@
-# Agent Inventory
+# Rolecall
 
-Find the coding agents and selected developer tools visible on your machine, then see which configuration, skills, hooks, and plugins they leave in your home directory and current project. Agent Inventory is a **read-only, offline scanner**: it reports evidence and potential problems without running discovered agent code.
+Find the coding agents and selected developer tools visible on your machine, then see which configuration, skills, hooks, and plugins they leave in your home directory and current project. Rolecall is a **read-only, offline scanner**: it reports evidence and potential problems without running discovered agent code.
 
 Requires **Node.js 22 or newer**. This package is not published to npm, so start from a local clone:
 
 ```sh
 npm install
 npm run build
-node bin/agent-inventory.mjs
+node bin/rolecall.mjs
 ```
 
 Run the CLI **from the project you want to inspect**, using the absolute path to your clone's entry point (the relative `node bin/...` form only works inside the clone):
 
 ```sh
 cd /path/to/your/project
-node /path/to/agent-inventory/bin/agent-inventory.mjs
+node /path/to/rolecall/bin/rolecall.mjs
 ```
 
-The examples below use the short form for brevity. The scan covers your home directory and the current working directory; it does not walk all projects on your machine. If the package is published to npm later, `npx agent-inventory` will be the corresponding package invocation.
+The examples below use the short form for brevity. The scan covers your home directory and the current working directory; it does not walk all projects on your machine. If the package is published to npm later, `npx rolecall` will be the corresponding package invocation.
 
 An _illustrative_ terminal report (not output from your machine):
 
 ```text
-Agent Inventory
+Rolecall
 Scope: /home/you + /home/you/project
 
 Agents (2)
@@ -48,18 +48,18 @@ Plugins found in configuration or plugin directories are listed under their tool
 
 ```sh
 # Show findings beneath the terminal overview
-node bin/agent-inventory.mjs --audit
+node bin/rolecall.mjs --audit
 
 # Focus on part of the inventory (combinable)
-node bin/agent-inventory.mjs --agents --skills
+node bin/rolecall.mjs --agents --skills
 
 # Save reports instead of printing to stdout
-node bin/agent-inventory.mjs --format json --output inventory.json
-node bin/agent-inventory.mjs --format md --output inventory.md
-node bin/agent-inventory.mjs --format html --output inventory.html
+node bin/rolecall.mjs --format json --output inventory.json
+node bin/rolecall.mjs --format md --output inventory.md
+node bin/rolecall.mjs --format html --output inventory.html
 
-node bin/agent-inventory.mjs --help
-node bin/agent-inventory.mjs --version
+node bin/rolecall.mjs --help
+node bin/rolecall.mjs --version
 ```
 
 | Option                              | Behavior                                                                                                                                                                                                                   |
@@ -81,9 +81,9 @@ node bin/agent-inventory.mjs --version
 Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear; component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
 
 ```sh
-node bin/agent-inventory.mjs --agents --skills                    # agents' skills only
-node bin/agent-inventory.mjs --skills --mcp                       # skills and MCP servers, any tool
-node bin/agent-inventory.mjs --mcp --format md --output mcp.md    # save a focused Markdown report
+node bin/rolecall.mjs --agents --skills                    # agents' skills only
+node bin/rolecall.mjs --skills --mcp                       # skills and MCP servers, any tool
+node bin/rolecall.mjs --mcp --format md --output mcp.md    # save a focused Markdown report
 ```
 
 A focused report says so: the terminal, Markdown and HTML show a `View: ...` line, and JSON gets a `view` array (for example `["agents", "skills"]`; absent for a full report, `schemaVersion` stays 1). Findings follow the view: scan-wide findings always show, a tool's findings show in tool views, and in component views only findings about those components show (JSON `kinds` on each finding). A tool whose config cannot be read stays visible in a component view with its warning. Markdown and HTML leave out tables the view excludes; component views show only the Components and Findings tables. The exit code always comes from the full scan, so a focus never hides an incomplete scan. `--audit` expands findings within the active view.
@@ -143,7 +143,7 @@ What this means in practice:
 npm install
 npm run build
 npm test
-node bin/agent-inventory.mjs --help
+node bin/rolecall.mjs --help
 ```
 
 The CLI is defined in `src/cli.ts`; the curated product/package mappings live in `src/catalog.ts`, agent-specific filesystem checks in `src/adapters/`, package metadata readers in `src/sources/`, and output formats in `src/render/`. Tests live in `test/`. `npm test` builds the TypeScript project and runs the compiled Node test suite.

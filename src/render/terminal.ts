@@ -182,7 +182,7 @@ export function renderTerminal(report: Report, expanded = false, width?: number)
   ];
   const view = viewLine(report);
   const lines = [
-    'Agent Inventory',
+    'Rolecall',
     `Scope: ${report.scope.home} + ${report.scope.cwd}`,
     ...(view ? [view] : []),
     '',

@@ -8,7 +8,7 @@ Notes on each option come from Context7 doc lookups (what the library is for) pl
 
 ## Options
 
-| Option                                                   | What it is                                                                                             | Fit for agent-inventory                                                                                                         |
+| Option                                                   | What it is                                                                                             | Fit for rolecall                                                                                                                |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | **@clack/prompts**                                       | Polished prompts (select, multiselect, spinner, `log`, `note`) with a fixed, attractive style.         | Best fit for the guided menu and the progress spinner. Small, ESM and TypeScript-friendly. Opinionated look.                    |
 | **@inquirer/prompts**                                    | Modern, modular Inquirer (input, select, checkbox, confirm). `@inquirer/core` supports custom prompts. | Most mature and widely used. More flexible, but no spinner and plainer styling.                                                 |

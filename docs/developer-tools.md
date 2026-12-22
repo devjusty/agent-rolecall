@@ -1,6 +1,6 @@
 # Developer tools
 
-Agent Inventory recognizes these developer tools:
+Rolecall recognizes these developer tools:
 
 | Developer tool                                                                                    | Executable checked                  | Recognized installed package metadata                      |
 | ------------------------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |

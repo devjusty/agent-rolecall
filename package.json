@@ -1,10 +1,10 @@
 {
-  "name": "agent-inventory",
+  "name": "rolecall",
   "version": "0.0.1",
   "description": "Offline inventory of coding agents and curated developer tools",
   "type": "module",
   "bin": {
-    "agent-inventory": "./bin/agent-inventory.mjs"
+    "rolecall": "./bin/rolecall.mjs"
   },
   "files": [
     "bin",
