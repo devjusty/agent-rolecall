@@ -6,6 +6,7 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ### Fixed
 
+- Codex: the admin folder `/etc/codex` (`%ProgramData%\OpenAI\Codex` on Windows) is read for system config, requirements and skills.
 - Claude Code: an absolute `CLAUDE_CONFIG_DIR` is honored for user settings, skills, plugins and `.claude.json`.
 
 ## [0.1.0] - Unreleased

@@ -108,6 +108,30 @@ test('OpenCode accepts comments and trailing commas while preserving plugin/skil
     assert.ok(report.tools[0].components.some(c => c.kind === 'plugin' && c.name === 'local.ts'));
   }));
 
+test('Codex reads the admin config, requirements and skills from its machine-wide folder', async () =>
+  fixture(async ctx => {
+    // Windows keeps it in %ProgramData%/OpenAI/Codex; /etc/codex elsewhere cannot be created in a test.
+    ctx.platform = 'win32';
+    ctx.env.ProgramData = join(ctx.home, 'ProgramData');
+    const system = join(ctx.env.ProgramData, 'OpenAI', 'Codex');
+    await mkdir(join(system, 'skills', 'admin-skill'), { recursive: true });
+    await writeFile(join(system, 'skills', 'admin-skill', 'SKILL.md'), '---\nname: admin-skill\n---\n');
+    await writeFile(join(system, 'config.toml'), '[mcp_servers.adminServer]\ncommand = "x"\n');
+    await writeFile(join(system, 'requirements.toml'), 'allowed_approval_policies = ["never"]\n');
+    const tool = toolOf(await scan(ctx, [codex]), 'codex');
+    assert.equal(tool.installed, false);
+    assert.equal(tool.footprint, true);
+    const systemEvidence = tool.evidence.filter(e => e.scope === 'system').map(e => e.path.slice(system.length + 1));
+    assert.deepEqual(systemEvidence.sort(), ['config.toml', 'requirements.toml', 'skills']);
+    assert.deepEqual(
+      tool.components.filter(c => c.kind === 'skill' || c.kind === 'mcp').map(c => [c.kind, c.name, c.source.scope]),
+      [
+        ['mcp', 'adminServer', 'system'],
+        ['skill', 'admin-skill', 'system'],
+      ],
+    );
+  }));
+
 test('Codex respects CODEX_HOME, reports malformed TOML and isolates other adapters', async () =>
   fixture(async ctx => {
     ctx.env.CODEX_HOME = join(ctx.home, 'custom-codex');
