@@ -12,6 +12,7 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ### Fixed
 
+- Headroom Desktop: its Windows data folder `%LOCALAPPDATA%\Headroom` is checked.
 - Codex: the admin folder `/etc/codex` (`%ProgramData%\OpenAI\Codex` on Windows) is read for system config, requirements and skills.
 - Claude Code: an absolute `CLAUDE_CONFIG_DIR` is honored for user settings, skills, plugins and `.claude.json`, and for the ECC and GSD Core files kept there.
 
