@@ -90,6 +90,8 @@ export type CliIo = {
   writeFile(path: string, text: string): Promise<void>;
   context?: ScanContext;
   columns?: number;
+  // Transient status on an interactive stderr: called with a message while scanning, then with '' to erase it.
+  progress?(text: string): void;
 };
 
 const formats = ['terminal', 'json', 'md', 'html'] as const;
@@ -205,8 +207,10 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
       fs: createReadonlyFs(),
       probe: createMetadataProbe(process.env),
     };
+    io.progress?.('Scanning...');
     // --lsp is opt-in: without it the LSP adapter never runs, so default reports are unchanged.
     const report = await scan(context, parsed.view.has('lsp') ? [...adapters, lsp] : adapters);
+    io.progress?.('');
     // The exit code comes from the full scan, so a focus view never hides an incomplete scan.
     const code = report.findings.some(finding => finding.code === 'scan-incomplete') ? 1 : 0;
     const text = render(focusReport(report, parsed.view), parsed, io.columns);
@@ -214,6 +218,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     else io.stdout(text);
     return code;
   } catch {
+    io.progress?.('');
     io.stderr('Inventory could not complete.\n');
     return 1;
   }
