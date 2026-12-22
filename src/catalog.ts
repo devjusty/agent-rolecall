@@ -169,9 +169,23 @@ export const catalog: CatalogEntry[] = [
   },
   {
     id: 'antigravity',
-    name: 'Antigravity',
+    name: 'Antigravity 2.0 app',
     category: 'agent',
-    packages: { 'homebrew-cask': ['antigravity', 'antigravity-cli', 'antigravity-ide'], dpkg: ['antigravity'], rpm: ['antigravity'] },
+    packages: { 'homebrew-cask': ['antigravity'], dpkg: ['antigravity'], rpm: ['antigravity'] },
+    executables: [],
+  },
+  {
+    id: 'antigravity-ide',
+    name: 'Antigravity IDE',
+    category: 'agent',
+    packages: { 'homebrew-cask': ['antigravity-ide'] },
+    executables: ['antigravity-ide', 'agy-ide'],
+  },
+  {
+    id: 'antigravity-cli',
+    name: 'Antigravity CLI',
+    category: 'agent',
+    packages: { 'homebrew-cask': ['antigravity-cli'] },
     executables: ['agy'],
   },
 ];

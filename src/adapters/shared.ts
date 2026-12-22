@@ -25,7 +25,7 @@ type Locations = {
   // Files and folders other clients also read (project `.mcp.json`, another client's config, `AGENTS.md`, a skills
   // folder two products share). They are scanned only when the tool's own files or executable already show it, so
   // they never create a footprint.
-  shared?: { config?: Located[]; plain?: Located[]; skills?: Located[]; rules?: Located[] };
+  shared?: { config?: Located[]; plain?: Located[]; skills?: Located[]; rules?: Located[]; plugins?: Located[] };
 };
 type DirectoryKind = 'skill' | 'plugin' | 'hook' | 'config';
 const directoryRole: Record<DirectoryKind, Basis> = { skill: 'skills', plugin: 'plugins', hook: 'hooks', config: 'rules' };

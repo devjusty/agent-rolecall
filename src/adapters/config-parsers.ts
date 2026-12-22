@@ -98,6 +98,8 @@ const hookParsers: Record<string, Parser> = {
     addHooks(object, source, sink, key => crushEvents.find(name => name.toLowerCase() === key.replaceAll('_', '').toLowerCase())),
   'gemini-cli': (object, source, sink) => addHooks(object, source, sink, allowlist(geminiEvents)),
   antigravity: antigravityHooks,
+  'antigravity-ide': antigravityHooks,
+  'antigravity-cli': antigravityHooks,
 };
 
 const pluginParsers: Record<string, Parser> = {
