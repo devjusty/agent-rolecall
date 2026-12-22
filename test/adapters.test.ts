@@ -245,6 +245,49 @@ test('Grok Build desktop lists project rules and local plugins, and counts subag
     assert.equal(JSON.stringify(report).includes('never disclose'), false);
   }));
 
+test('Devin Desktop (formerly Windsurf) and Devin CLI are told apart; project .devin/ is shared', async () =>
+  fixture(async ctx => {
+    // Project .devin/ skills, rules and MCP alone show neither product.
+    await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.devin', 'skills', 'review', 'SKILL.md'), '# Review');
+    await mkdir(join(ctx.cwd, '.devin', 'rules'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.devin', 'rules', 'style.md'), 'never disclose');
+    await writeFile(join(ctx.cwd, '.devin', 'mcp_config.json'), JSON.stringify({ mcpServers: { projectDevin: {} } }));
+    assert.deepEqual((await scan(ctx, [windsurf, devin])).tools, []);
+
+    // Desktop launcher off PATH in ~/.codeium/windsurf/bin, plus its extensions folder.
+    const bin = join(ctx.home, '.codeium', 'windsurf', 'bin');
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, 'devin-desktop'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+    await chmod(join(bin, 'devin-desktop'), 0o755);
+    await mkdir(join(ctx.home, '.devin', 'extensions'), { recursive: true });
+    const desktopOnly = await scan(ctx, [windsurf, devin]);
+    assert.deepEqual(toolStates(desktopOnly.tools), [['windsurf', true, true]]);
+    const desktop = toolOf(desktopOnly, 'windsurf');
+    assert.equal(desktop.name, 'Devin Desktop (formerly Windsurf)');
+    assert.deepEqual(
+      desktop.evidence.filter(e => e.kind === 'executable').map(e => e.path),
+      [join(bin, 'devin-desktop')],
+    );
+    const names = (tool: Tool, kind: string) => tool.components.filter(c => c.kind === kind).map(c => c.name);
+    assert.deepEqual(names(desktop, 'skill'), ['review']);
+    assert.deepEqual(names(desktop, 'mcp'), ['projectDevin']);
+    assert.ok(names(desktop, 'config').includes('style.md'));
+
+    // The CLI's own user config and skills folder show it; the shared project files then list under both.
+    const user = join(ctx.home, '.config', 'devin');
+    await mkdir(join(user, 'skills', 'global'), { recursive: true });
+    await writeFile(join(user, 'skills', 'global', 'SKILL.md'), '# Global');
+    await writeFile(join(user, 'config.json'), '{}');
+    const both = await scan(ctx, [windsurf, devin]);
+    const cli = toolOf(both, 'devin');
+    assert.equal(cli.name, 'Devin CLI');
+    assert.equal(cli.installed, false);
+    assert.deepEqual(names(cli, 'skill').sort(), ['global', 'review']);
+    assert.deepEqual(names(cli, 'mcp'), ['projectDevin']);
+    assert.equal(JSON.stringify(both).includes('never disclose'), false);
+  }));
+
 test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
@@ -850,7 +893,9 @@ test('agent MCP adapters report documented server names by scope without config 
       ['cursorUser', 'cursor', 'user'],
       ['cursorUser', 'grok', 'user'],
       ['devinProject', 'devin', 'project'],
+      ['devinProject', 'windsurf', 'project'],
       ['devinUser', 'devin', 'user'],
+      ['devinUser', 'windsurf', 'user'],
       ['geminiProject', 'gemini-cli', 'project'],
       ['geminiUser', 'gemini-cli', 'user'],
       ['gooseUser', 'goose', 'user'],
