@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Read-only, offline CLI that inventories coding agents/dev tools (TypeScript, ESM, Node >=22). No linter/formatter configured. `.fallowrc.json` marks `test/**/*.test.ts` as support entries so `npx fallow` does not report the tests (run from `dist/` by `node --test`) as unused files.
+Read-only, offline CLI that inventories coding agents/dev tools (TypeScript, ESM, Node >=22). No linter/formatter configured. `.fallowrc.json` defines an inline `node-test` framework plugin that marks `test/**/*.test.ts` as test entry points (`entryPointRole: "test"`). Fallow has no built-in `node:test` plugin, so without it the tests (run from `dist/` by `node --test`) count as unused files or, as `supportEntry`, as setup code, and every function's estimated coverage drops to 0%, flooding `fallow health`/`audit` with CRAP findings.
 
 ## Pre-release status
 
