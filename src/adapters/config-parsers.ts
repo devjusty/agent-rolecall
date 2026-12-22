@@ -162,8 +162,10 @@ export function parseConfig(id: string, path: string, object: Json, source: Evid
   hookParsers[id]?.(object, source, sink, path);
   if (path.endsWith('plugin.json')) addPlugin(sink, source, pluginIdentifier(object.name), 'present');
   pluginParsers[id]?.(object, source, sink, path);
-  if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json')
-    return addClaudeJsonServers(id, object, source, sink, cwd);
+  if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json') {
+    addClaudeJsonServers(id, object, source, sink, cwd);
+    return;
+  }
   const servers = mcpServersFor(id, object);
   if (servers) addMcpServers(sink, source, servers);
 }
