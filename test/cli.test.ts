@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { type CliIo, run } from '../src/cli.js';
+import { type CliIo, fitStatusLine, run } from '../src/cli.js';
 import type { ScanContext } from '../src/model.js';
 import { renderTerminal } from '../src/render/terminal.js';
 import { focusFlags } from '../src/view.js';
@@ -92,6 +92,19 @@ test('a scanning line is shown during the scan and erased before the report prin
   await run(['--help'], fixture.io);
   await run(['--bogus'], fixture.io);
   assert.ok(events.every(event => !event.startsWith('progress')));
+});
+
+test('the status line is cut to fit the terminal and never wraps', () => {
+  const line = "Roll call: checking who's here in ~ and ~/code/rolecall...";
+  assert.equal(fitStatusLine(line), line);
+  assert.equal(fitStatusLine(line, 80), line);
+  assert.equal(fitStatusLine(line, 20), 'Roll call: check...');
+  for (const columns of [1, 3, 7]) assert.equal(fitStatusLine(line, columns), '');
+  // Wide characters take two cells: 'in ~/文档/项目' must not fill more than columns - 1 cells.
+  const wide = fitStatusLine('in ~/文档/项目/文档/项目', 16);
+  const cells = [...wide].reduce((sum, ch) => sum + ((ch.codePointAt(0) ?? 0) < 0x80 ? 1 : 2), 0);
+  assert.ok(cells < 16, `${wide} uses ${cells} cells`);
+  assert.ok(wide.endsWith('...'));
 });
 
 test('the bin shows no scanning line when stderr is not a terminal', () => {

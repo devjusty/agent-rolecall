@@ -192,6 +192,24 @@ function render(report: Report, options: Options, columns?: number): string {
   return renderTerminal(report, options.expanded, options.output ? undefined : columns);
 }
 
+// Cuts the status line so it never wraps (a wrapped line would leave its first rows behind when erased). Non-ASCII
+// characters count as two cells, which may cut early but never overflows; too narrow a terminal gets no line.
+export function fitStatusLine(text: string, columns?: number): string {
+  if (!columns) return text;
+  const cells = (ch: string): number => ((ch.codePointAt(0) ?? 0) < 0x80 ? 1 : 2);
+  const chars = [...text];
+  if (chars.reduce((sum, ch) => sum + cells(ch), 0) < columns) return text;
+  if (columns < 8) return '';
+  let out = '';
+  let used = 0;
+  for (const ch of chars) {
+    if (used + cells(ch) > columns - 4) break;
+    out += ch;
+    used += cells(ch);
+  }
+  return `${out}...`;
+}
+
 // The transient status line: the two places scanned, home and the current directory, with home shortened to ~.
 function rollCallLine(context: ScanContext): string {
   const home = tilde(context.home, context.home);
