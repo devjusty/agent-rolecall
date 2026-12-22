@@ -227,6 +227,24 @@ test('Grok Build desktop (formerly Cursor), its terminal agent and the Grok Buil
     );
   }));
 
+test('Grok Build desktop lists project rules and local plugins, and counts subagent folders', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.cursor', 'rules', 'nested'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.cursor', 'rules', 'style.mdc'), '---\nalwaysApply: true\n---\nnever disclose');
+    await mkdir(join(ctx.home, '.cursor', 'plugins', 'local', 'my-plugin'), { recursive: true });
+    await mkdir(join(ctx.home, '.cursor', 'plugins', 'cache', 'cursor-public', 'downloaded'), { recursive: true });
+    await mkdir(join(ctx.home, '.cursor', 'agents'), { recursive: true });
+    await writeFile(join(ctx.home, '.cursor', 'agents', 'reviewer.md'), '# Reviewer');
+    const report = await scan(ctx, [cursor]);
+    const desktop = toolOf(report, 'cursor');
+    const names = (kind: string) => desktop.components.filter(c => c.kind === kind).map(c => c.name);
+    assert.deepEqual(names('config'), ['style.mdc']);
+    assert.deepEqual(names('plugin'), ['my-plugin']);
+    assert.ok(desktop.basis?.includes('rules') && desktop.basis.includes('plugins') && desktop.basis.includes('data'));
+    assert.ok(desktop.evidence.some(e => e.role === 'data' && e.path === join(ctx.home, '.cursor', 'agents')));
+    assert.equal(JSON.stringify(report).includes('never disclose'), false);
+  }));
+
 test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
