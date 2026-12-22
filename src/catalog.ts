@@ -17,6 +17,8 @@ export const catalog: CatalogEntry[] = [
     packages: { npm: ['@github/copilot'], pnpm: ['@github/copilot'], 'homebrew-cask': ['copilot-cli'] },
     executables: [],
   },
+  // Built into VS Code: no package or launcher of its own.
+  { id: 'vscode-copilot', name: 'GitHub Copilot in VS Code', category: 'agent', packages: {}, executables: [] },
   { id: 'goose', name: 'Goose', category: 'agent', packages: { 'homebrew-formula': ['block-goose-cli'] }, executables: [] },
   {
     id: 'amp',

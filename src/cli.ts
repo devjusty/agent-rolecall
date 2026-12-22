@@ -31,6 +31,7 @@ import { omoAdapter as omo } from './adapters/omo.js';
 import { opencodeAdapter as opencode } from './adapters/opencode.js';
 import { router9Adapter as router9 } from './adapters/router9.js';
 import { vscodeAdapter as vscode } from './adapters/vscode.js';
+import { vscodeCopilotAdapter as vscodeCopilot } from './adapters/vscode-copilot.js';
 import { windsurfAdapter as windsurf } from './adapters/windsurf.js';
 import { createReadonlyFs } from './fs.js';
 import type { Report, ScanContext } from './model.js';
@@ -163,6 +164,7 @@ const adapters = [
   antigravityIde,
   antigravityCli,
   copilot,
+  vscodeCopilot,
   goose,
   amp,
   kiro,
