@@ -1,5 +1,6 @@
-import { classify, type PackageSource } from '../catalog.js';
-import type { Adapter, Evidence, Finding, ScanContext, Tool } from '../model.js';
+import type { PackageSource } from '../catalog.js';
+import type { Adapter, Finding, ScanContext, Tool } from '../model.js';
+import { PROBED_PACKAGE_NAME, packageTool, validVersion } from './package-record.js';
 
 type Manager = 'homebrew' | 'npm' | 'pnpm' | 'dpkg' | 'rpm';
 type PackageEntry = { source: PackageSource; name: string; version?: string };
@@ -19,11 +20,6 @@ const failureMessage: Record<string, (manager: Manager) => string> = {
   'too-large': manager => `${manager} inventory unavailable (output too large)`,
 };
 const unavailableMessage = (manager: Manager): string => `${manager} inventory unavailable`;
-
-function isValidEntry(item: PackageEntry | undefined): item is PackageEntry {
-  if (!item || typeof item.name !== 'string' || !/^[\w@./+-]{1,256}$/.test(item.name)) return false;
-  return item.version === undefined || (typeof item.version === 'string' && item.version.length <= 128);
-}
 
 export async function packages(
   context: ScanContext,
@@ -53,31 +49,18 @@ export async function packages(
   const findings: Finding[] = [];
   try {
     for (const item of entries(parsed).slice(0, 10000)) {
-      if (!isValidEntry(item)) {
+      if (!item || typeof item.name !== 'string' || !PROBED_PACKAGE_NAME.test(item.name) || !validVersion(item.version)) {
         findings.push({ code: 'malformed-package-metadata', severity: 'warning', message: `${manager} returned an invalid package entry` });
         continue;
       }
-      const product = classify(item.source, item.name);
-      if (!product) continue;
-      const evidence: Evidence = {
-        path: `${manager}:${item.name}`,
-        detector: manager,
-        confidence: 'confirmed',
-        scope: 'system',
-        kind: 'package',
-      };
-      tools.push({
-        id: product.id,
-        name: product.name,
-        category: product.category,
-        installed: true,
-        footprint: false,
-        evidence: [evidence],
-        components: [],
-        capabilities: [],
-        version: item.version,
-        installSources: [manager],
-      });
+      const tool = packageTool(
+        item.source,
+        item.name,
+        item.version,
+        { path: `${manager}:${item.name}`, detector: manager, scope: 'system' },
+        manager,
+      );
+      if (tool) tools.push(tool);
     }
   } catch {
     findings.push({ code: 'malformed-package-metadata', severity: 'warning', message: `${manager} returned unsupported metadata` });
