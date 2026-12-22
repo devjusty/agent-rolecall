@@ -46,6 +46,7 @@ Published to npm as `agent-rolecall` (first release 0.1.0). Users now depend on 
 - `docs/lsp.md` lists the LSP files read per agent (opt-in `--lsp`, `adapters/lsp.ts`, `adapters/lsp-claude.ts`); update it when those change.
 - `docs/mcp.md` lists every MCP configuration file and key read per client; update it when an adapter's config paths or `mcpServersFor()` (`adapters/config-parsers.ts`) change.
 - `docs/package-managers.md` documents package-manager probes (trusted dirs, limits, findings) and the install folders read from disk; update it when `src/probe.ts`, `src/sources/` or their findings change.
+- `docs/development/RELEASING.md` is the release runbook (version bump, CHANGELOG, tag, npm stage approval, GitHub draft release); update it when `publish.yml` or the release steps change.
 - `docs/development/ROADMAP.md` tracks planned work, a "Not covered" section for known detection gaps, and done items; update it when you add detections or defer work.
 - `docs/superpowers/{specs,plans}/` hold design/plan history (dated). README is the user-facing doc; update it when CLI options or catalog entries change.
 - `.superpowers/` is gitignored scratch.
