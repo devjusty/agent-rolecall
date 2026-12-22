@@ -38,6 +38,7 @@ This project is not yet published to npm. Its report schema, repository structur
 
 ## Docs
 
+- `CHANGELOG.md` (Keep a Changelog, shipped in the npm package): add user-visible changes under `Unreleased`. `SECURITY.md` states the safety promises; keep it in sync with the safety invariants above.
 - `docs/skills.md` lists each agent's skill folders and the skill, container and symlink rules; update it when an adapter's `skills` paths or `adapters/skills.ts` change.
 - `docs/development/` holds contributor docs (roadmap, design notes); top-level `docs/*.md` are user docs.
 - `docs/lsp.md` lists the LSP files read per agent (opt-in `--lsp`, `adapters/lsp.ts`, `adapters/lsp-claude.ts`); update it when those change.

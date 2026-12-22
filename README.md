@@ -132,7 +132,7 @@ The CLI is defined in `src/cli.ts`; the curated product/package mappings live in
 
 ### Releasing
 
-Releases publish from GitHub Actions (`.github/workflows/publish.yml`) with npm trusted publishing, so no npm token is stored. To release, bump the version in `package.json` and in `--version` (`src/cli.ts`), merge, then push a matching tag:
+Releases publish from GitHub Actions (`.github/workflows/publish.yml`) with npm trusted publishing, so no npm token is stored. To release, bump the version in `package.json` and in `--version` (`src/cli.ts`), move the `Unreleased` notes in [CHANGELOG.md](CHANGELOG.md) under the new version and date, merge, then push a matching tag:
 
 ```sh
 git tag v0.1.0
