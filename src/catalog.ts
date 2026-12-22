@@ -78,6 +78,20 @@ export const catalog: CatalogEntry[] = [
     packages: { 'homebrew-formula': ['ollama'], 'homebrew-cask': ['ollama-app'] },
     executables: ['ollama'],
   },
+  {
+    id: 'vscode',
+    name: 'Visual Studio Code',
+    category: 'developer-tool',
+    packages: { 'homebrew-cask': ['visual-studio-code'], dpkg: ['code'], rpm: ['code'] },
+    executables: ['code'],
+  },
+  {
+    id: 'vscode-insiders',
+    name: 'Visual Studio Code Insiders',
+    category: 'developer-tool',
+    packages: { 'homebrew-cask': ['visual-studio-code@insiders'], dpkg: ['code-insiders'], rpm: ['code-insiders'] },
+    executables: ['code-insiders'],
+  },
   { id: 'lm-studio', name: 'LM Studio', category: 'developer-tool', packages: { 'homebrew-cask': ['lm-studio'] }, executables: ['lms'] },
   {
     id: 'ecc',
