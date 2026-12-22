@@ -31,6 +31,7 @@ import { omoAdapter as omo } from '../src/adapters/omo.js';
 import { opencodeAdapter as opencode } from '../src/adapters/opencode.js';
 import { router9Adapter as router9 } from '../src/adapters/router9.js';
 import { vscodeAdapter } from '../src/adapters/vscode.js';
+import { vscodeCopilotAdapter as vscodeCopilot } from '../src/adapters/vscode-copilot.js';
 import { windsurfAdapter as windsurf } from '../src/adapters/windsurf.js';
 import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
@@ -106,6 +107,35 @@ test('OpenCode accepts comments and trailing commas while preserving plugin/skil
     );
     assert.ok(report.tools[0].components.some(c => c.kind === 'skill' && c.name === 'audit'));
     assert.ok(report.tools[0].components.some(c => c.kind === 'plugin' && c.name === 'local.ts'));
+  }));
+
+test('GitHub Copilot in VS Code is found by its state and prompts folders, and shares .github files with the CLI', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'darwin';
+    await mkdir(join(ctx.cwd, '.github', 'skills', 'repo-skill'), { recursive: true });
+    await writeFile(join(ctx.cwd, '.github', 'skills', 'repo-skill', 'SKILL.md'), '---\nname: repo-skill\n---\n');
+    await writeFile(join(ctx.cwd, '.github', 'copilot-instructions.md'), '# rules\n');
+    // Repository files alone show neither Copilot product.
+    assert.deepEqual(toolStates((await scan(ctx, [vscodeCopilot, copilot])).tools), []);
+
+    const user = join(ctx.home, 'Library', 'Application Support', 'Code - Insiders', 'User');
+    await mkdir(join(user, 'globalStorage', 'github.copilot-chat'), { recursive: true });
+    await mkdir(join(ctx.home, '.copilot'));
+    await writeFile(join(ctx.home, '.copilot', 'config.json'), '{}');
+    const report = await scan(ctx, [vscodeCopilot, copilot]);
+    assert.deepEqual(toolStates(report.tools), [
+      ['copilot-cli', false, true],
+      ['vscode-copilot', false, true],
+    ]);
+    for (const id of ['vscode-copilot', 'copilot-cli']) {
+      const tool = toolOf(report, id);
+      assert.deepEqual(
+        tool.components.filter(c => c.kind === 'skill').map(c => c.name),
+        ['repo-skill'],
+      );
+      assert.ok(tool.evidence.some(e => e.path.endsWith('copilot-instructions.md')));
+    }
+    assert.ok(toolOf(report, 'vscode-copilot').evidence.some(e => e.path.endsWith(join('globalStorage', 'github.copilot-chat'))));
   }));
 
 test('Codex reads the admin config, requirements and skills from its machine-wide folder', async () =>

@@ -4,6 +4,10 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- GitHub Copilot in VS Code as its own agent entry (`vscode-copilot`); repository `.github/copilot-instructions.md`, `.github/instructions/` and `.github/skills/` are listed under it and the Copilot CLI.
+
 ### Fixed
 
 - Codex: the admin folder `/etc/codex` (`%ProgramData%\OpenAI\Codex` on Windows) is read for system config, requirements and skills.
@@ -15,7 +19,7 @@ First public release: a read-only, offline scanner that inventories the coding a
 
 ### Added
 
-- **Coding agents:** Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, Goose, Amp and Kiro, each reported as `installed` (executable or package found) and/or `footprint` (configuration or resources found), with the evidence behind it. See [docs/agents.md](docs/agents.md).
+- **Coding agents:** Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, GitHub Copilot in VS Code, Goose, Amp and Kiro, each reported as `installed` (executable or package found) and/or `footprint` (configuration or resources found), with the evidence behind it. See [docs/agents.md](docs/agents.md).
 - **Developer tools:** 9Router, Agent Browser, Archon, Beads, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, Ollama, and Visual Studio Code (and Insiders). See [docs/developer-tools.md](docs/developer-tools.md).
 - **Package-manager evidence** from Homebrew, npm, pnpm, and on Linux dpkg and rpm (fixed read-only queries from trusted system directories only), plus nvm, fnm, pnpm global homes, Volta and mise read from disk. See [docs/package-managers.md](docs/package-managers.md).
 - **Skills** per agent, including container folders and symlinked skills; shared skill roots (`~/.agents/skills` and friends) are reported once, unattributed. See [docs/skills.md](docs/skills.md).

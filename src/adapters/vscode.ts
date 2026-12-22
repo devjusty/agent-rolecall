@@ -7,7 +7,7 @@ import type { Sink } from './sink.js';
 
 type VscodeHost = { id: 'vscode' | 'vscode-insiders'; name: string; root: string };
 
-function roots(context: ScanContext): VscodeHost[] {
+export function vscodeHosts(context: ScanContext): VscodeHost[] {
   let base: string;
   if (context.platform === 'darwin') base = join(context.home, 'Library', 'Application Support');
   else if (context.platform === 'win32') {
@@ -28,7 +28,7 @@ export const vscodeAdapter: Adapter = {
   async scan(context) {
     const tools: Tool[] = [];
     const findings = [];
-    const hosts = roots(context);
+    const hosts = vscodeHosts(context);
     const stable = hosts.find(host => host.id === 'vscode');
 
     for (const host of hosts) {
