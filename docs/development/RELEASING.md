@@ -74,6 +74,8 @@ git push origin vX.Y.Z
 3. Title: `vX.Y.Z`. Paste the version's CHANGELOG section as the notes.
 4. Click Publish release. This creates the tag and starts the workflow.
 
+Checked on 2026-12-22: a release made with `gh release create` for a new tag (the API behind this page) started `publish.yml` with a `push` event. That's because the tag is created by your account; tags created by the workflow's own `GITHUB_TOKEN` start no workflows. The click-through on the web page itself has not been run.
+
 On this path the release is public before the npm version is approved, and the workflow's `release` job leaves it as is. Prefer the CLI path if the GitHub release should appear only after npm approval.
 
 Watch the run:
