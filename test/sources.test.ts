@@ -226,13 +226,13 @@ test('malformed or missing package source preserves other adapters', async () =>
 
 test('probe uses only fixed read-only argv and no shell', async () => {
   const calls: string[] = [];
+  const limits: string[] = [];
   const probe = createMetadataProbe(
     {},
     async (file, args, options) => {
       calls.push(`${file} ${args.join(' ')}`);
       assert.equal(options.shell, false);
-      assert.ok(options.timeout <= 5000);
-      assert.ok(options.maxBuffer <= 2 * 1024 * 1024);
+      limits.push(`${file.split('/').pop()} ${options.timeout} ${options.maxBuffer}`);
       assert.equal(options.cwd, '/');
       assert.equal(options.env.COREPACK_ENABLE_NETWORK, '0');
       assert.equal(options.env.pnpm_config_offline, 'true');
@@ -253,6 +253,38 @@ test('probe uses only fixed read-only argv and no shell', async () => {
     '/usr/bin/dpkg-query -W -f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n',
     '/usr/bin/rpm -qa --qf %{NAME}\\t%{VERSION}-%{RELEASE}\\n',
   ]);
+  // Asserted here, not in the runner: the probe turns a runner throw into an 'unavailable' result.
+  // Homebrew's JSON is large and slow to build; every other manager keeps the tighter limits.
+  const mib = 1024 * 1024;
+  assert.deepEqual(limits, [
+    `brew 15000 ${8 * mib}`,
+    `npm 5000 ${2 * mib}`,
+    `pnpm 5000 ${2 * mib}`,
+    `dpkg-query 5000 ${2 * mib}`,
+    `rpm 5000 ${2 * mib}`,
+  ]);
+});
+
+test('probe reports a timeout or oversized output distinctly from other failures', async () => {
+  const failing = (error: Error & { killed?: boolean; signal?: string; code?: string }) =>
+    createMetadataProbe(
+      {},
+      async () => {
+        throw error;
+      },
+      async () => '/usr/bin/brew',
+    );
+  const timedOut = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM' });
+  const tooLarge = Object.assign(new Error('stdout maxBuffer length exceeded'), { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' });
+  assert.equal((await failing(timedOut).run('homebrew')).error, 'timeout');
+  assert.equal((await failing(tooLarge).run('homebrew')).error, 'too-large');
+  assert.equal((await failing(new Error('exit 1')).run('homebrew')).error, 'unavailable');
+
+  const messages = async (error: string) =>
+    (await scan({ ...context(), probe: { run: async () => ({ stdout: '', error }) } }, [homebrew])).findings.map(f => f.message);
+  assert.deepEqual(await messages('timeout'), ['homebrew inventory unavailable (timed out)']);
+  assert.deepEqual(await messages('too-large'), ['homebrew inventory unavailable (output too large)']);
+  assert.deepEqual(await messages('unavailable'), ['homebrew inventory unavailable']);
 });
 
 test('probe puts the resolved manager directory first in PATH while keeping only trusted dirs', async () => {

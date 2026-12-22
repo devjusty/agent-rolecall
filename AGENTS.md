@@ -26,7 +26,7 @@ This project is not yet published to npm. Its report schema, repository structur
 ## Safety invariants (don't break)
 
 - All filesystem access goes through the read-only `ctx.fs` (`src/fs.ts`), which skips symlinks except `links()` (names and raw targets as data, never opened); never execute discovered agent code or read secrets.
-- Package-manager probing (`src/probe.ts`) uses `execFile` with `shell: false`, trusted dirs only, offline env flags, `cwd: '/'`, 5s timeout. Keep that hardening when changing it.
+- Package-manager probing (`src/probe.ts`) uses `execFile` with `shell: false`, trusted dirs only, offline env flags, `cwd: '/'`, 5s timeout and 2 MiB output cap (Homebrew alone: 15s, 8 MiB, because its JSON is large and slow). Keep that hardening when changing it.
 - Anything reaching a report must survive `sanitizeReport` (URLs, tokens, `.env` paths, command-like strings become `[REDACTED]`).
 - Exit codes: `2` bad usage, `1` incomplete scan or unwritable `--output`, `0` otherwise. README documents these; keep in sync.
 - `--version` output is hardcoded in `src/cli.ts`; keep it equal to the `package.json` version (a test in `test/cli.test.ts` enforces this).

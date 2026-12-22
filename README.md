@@ -118,13 +118,13 @@ Package-manager probes are the only place the scanner runs another program, so i
 | `/opt/homebrew/bin`              | Homebrew on Apple Silicon      |
 | `/home/linuxbrew/.linuxbrew/bin` | Homebrew on Linux              |
 
-A manager is used only if its binary in one of those directories is an executable regular file whose real path (after resolving symlinks) is still inside a trusted prefix. Corepack shims are rejected. A project-local `node_modules/.bin` or any directory in a repository can therefore never supply the executable. The probe also runs without a shell, from `/`, with a 5 second timeout, a 2 MiB output cap, offline package-manager settings (no update checks, no network, no user or global npm/pnpm config), and a `PATH` limited to the manager's own trusted directory plus the other trusted directories.
+A manager is used only if its binary in one of those directories is an executable regular file whose real path (after resolving symlinks) is still inside a trusted prefix. Corepack shims are rejected. A project-local `node_modules/.bin` or any directory in a repository can therefore never supply the executable. The probe also runs without a shell, from `/`, with a 5 second timeout and a 2 MiB output cap (15 seconds and 8 MiB for Homebrew, whose installed-package JSON is larger and slower to build), offline package-manager settings (no update checks, no network, no user or global npm/pnpm config), and a `PATH` limited to the manager's own trusted directory plus the other trusted directories.
 
 What this means in practice:
 
 - **`<manager> not probed (not in trusted dirs)`** (`info`): a package manager is on your `PATH` but not in a trusted directory (for example a per-user install such as `~/.local/bin`). Its installed packages are not queried. Volta and mise executables are also not run; cataloged npm packages managed by them are read directly from documented install paths below.
 - **No finding at all:** the manager is not installed anywhere on `PATH`, so there is nothing to probe. For example, `rpm` on a Debian-based machine.
-- **`<manager> inventory unavailable`** (`info`): the manager was found but the query failed or timed out.
+- **`<manager> inventory unavailable`** (`info`): the manager was found but the query failed. A suffix names the cause when known: `(timed out)` or `(output too large)`.
 - **To get package metadata for a manager outside these directories:** install it (or a copy of it) in a trusted directory. The directory list is intentionally not configurable, so an untrusted environment variable or project file cannot widen it.
 - nvm, fnm, user-level pnpm global installs, and cataloged Volta/mise npm packages do not need a trusted manager: they are read directly from disk (see below).
 

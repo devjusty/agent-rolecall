@@ -60,7 +60,7 @@
 
 ## Potential (not planned)
 
-- [ ] Agent health checks: run `opencode doctor`, `claude doctor`, `codex doctor` and similar commands and report the results alongside each tool's inventory entry. Open concerns: this conflicts with the current safety model (no execution of discovered or home-directory binaries, probe limited to trusted dirs with offline flags and a 5s timeout), so it would need an explicit opt-in flag and its own hardened exec path; doctor output may contain URLs, tokens, or paths and must pass `sanitizeReport`; some doctors make network calls or can modify state; not every agent has a doctor command.
+- [ ] Agent health checks: run `opencode doctor`, `claude doctor`, `codex doctor` and similar commands and report the results alongside each tool's inventory entry. Open concerns: this conflicts with the current safety model (no execution of discovered or home-directory binaries, probe limited to trusted dirs with offline flags and a 5s timeout, 15s for Homebrew), so it would need an explicit opt-in flag and its own hardened exec path; doctor output may contain URLs, tokens, or paths and must pass `sanitizeReport`; some doctors make network calls or can modify state; not every agent has a doctor command.
 
 ## Not covered (recent detection additions)
 
@@ -117,3 +117,4 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 - [x] Harden `fx` detection against `antonmedv/fx` and shared-convention files (`src/adapters/fx.ts`, `src/audit.ts`, `fx-agent` Homebrew formula in `src/catalog.ts`).
 - [x] Fix npm 12.2.3 double-loading `/dev/null` config error by using distinct nonexistent config paths for npm and pnpm (`src/probe.ts`), prepend the resolved manager's trusted directory to the probe `PATH` so `#!/usr/bin/env node` picks its sibling Node instead of an older `/usr/bin/node`, distinguish `not-found` (`not probed`) from probe failures (`unavailable`), and suppress `npm`/`pnpm` `not probed` findings when `managed` found packages for that source (`src/sources/shared.ts`, `src/audit.ts`).
 - [x] Mark VS Code and VS Code Insiders installed from the `code` / `code-insiders` executables and Homebrew cask, dpkg and rpm metadata, instead of footprint-only from `mcp.json` (`src/catalog.ts`); `.app` bundles and extensions are still not checked.
+- [x] Give the Homebrew probe a 15s timeout and 8 MiB output cap (others keep 5s / 2 MiB), since `brew info --json=v2 --installed` took 2-4s and ~1.4 MB on a dev machine and intermittently hit the old limit; `package-source-unavailable` now says `(timed out)` or `(output too large)` (`src/probe.ts`, `src/sources/shared.ts`).
