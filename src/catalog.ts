@@ -38,10 +38,14 @@ export const catalog: CatalogEntry[] = [
   },
   {
     id: 'oh-my-openagent',
-    name: 'Oh My OpenAgent',
+    name: 'Oh My OpenAgent (OmO)',
     category: 'developer-tool',
-    packages: { npm: ['oh-my-openagent', 'oh-my-opencode'], pnpm: ['oh-my-openagent', 'oh-my-opencode'] },
-    executables: ['oh-my-openagent', 'oh-my-opencode'],
+    packages: {
+      npm: ['omo-ai', 'oh-my-openagent', 'oh-my-opencode'],
+      pnpm: ['omo-ai', 'oh-my-openagent', 'oh-my-opencode'],
+    },
+    // `omo` is the native binary and the omo-ai launcher; the unrelated npm package `omo` (2022) also installs one.
+    executables: ['omo', 'oh-my-openagent', 'oh-my-opencode', 'omo-agent-toolkit', 'lazycodex', 'lazycodex-ai'],
   },
   {
     id: '9router',
