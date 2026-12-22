@@ -1,0 +1,90 @@
+# Package managers
+
+Rolecall uses package-manager data as **install evidence**: when a cataloged package is installed, the tool is reported as `installed`, with the package version and `via <source>` in terminal output (JSON: `installSources`). Only package names listed in `src/catalog.ts` are recognized; see [Coding agents](agents.md) and [Developer tools](developer-tools.md) for each tool's package mappings. Every other installed package is ignored.
+
+There are two ways to get this data:
+
+- **Probed managers** (Homebrew, npm, pnpm, dpkg, rpm): rolecall runs one fixed, read-only listing command per manager. These are the only programs a scan ever runs.
+- **Managers read from disk** (nvm, fnm, pnpm global homes, Volta, mise): rolecall reads `package.json` files in their documented install folders and runs nothing.
+
+| Source               | How                                       | Platforms             | Report source (`via`) |
+| -------------------- | ----------------------------------------- | --------------------- | --------------------- |
+| Homebrew formulae    | `brew info --json=v2 --installed`         | macOS, Linux          | `homebrew`            |
+| Homebrew casks       | same command                              | macOS, Linux          | `homebrew`            |
+| npm global packages  | `npm ls --global --depth=0 --json`        | macOS, Linux          | `npm`                 |
+| pnpm global packages | `pnpm list --global --depth=0 --json`     | macOS, Linux          | `pnpm`                |
+| Debian packages      | `dpkg-query -W` (installed `ii` only)     | Linux                 | `dpkg`                |
+| RPM packages         | `rpm -qa`                                 | Linux                 | `rpm`                 |
+| nvm, fnm             | read `lib/node_modules/<package>` on disk | macOS, Linux          | `npm`                 |
+| pnpm global homes    | read the global `package.json` on disk    | macOS, Linux          | `pnpm`                |
+| Volta                | read package images on disk               | macOS, Linux, Windows | `volta`               |
+| mise (npm backend)   | read install folders on disk              | macOS, Linux, Windows | `mise`                |
+
+Package evidence adds to whatever else is found for a tool (executable on `PATH`, configuration), and several sources can report the same tool.
+
+## Probed managers
+
+### Trusted directories
+
+Each manager (`brew`, `npm`, `pnpm`, `dpkg-query`, `rpm`) is resolved from a short fixed list of system directories, never from your `PATH`:
+
+| Directory                        | Typical owner                  |
+| -------------------------------- | ------------------------------ |
+| `/usr/bin`, `/bin`               | OS package manager             |
+| `/usr/local/bin`                 | Manual or system-wide installs |
+| `/opt/homebrew/bin`              | Homebrew on Apple Silicon      |
+| `/home/linuxbrew/.linuxbrew/bin` | Homebrew on Linux              |
+
+A manager is used only if its binary in one of those directories is an executable regular file whose real path (after resolving symlinks) is still inside a trusted prefix. Corepack shims are rejected. A project-local `node_modules/.bin` or any directory in a repository can therefore never supply the executable. The list is intentionally not configurable, so an untrusted environment variable or project file cannot widen it.
+
+### How a probe runs
+
+- Fixed arguments only (the commands in the table above), without a shell, from `/`.
+- A 5 second timeout and a 2 MiB output cap; Homebrew gets 15 seconds and 8 MiB, because its installed-package JSON is larger and slower to build (about 1.4 MB and 2 to 4 seconds on a typical developer Mac).
+- Offline settings: Homebrew auto-update, GitHub API and analytics off; npm and pnpm offline with no user or global config, and the npm update notifier off; Corepack network and project specs off.
+- A `PATH` limited to the manager's own trusted directory plus the other trusted directories.
+- dpkg and rpm are probed on Linux only. On Windows no manager is probed, because common manager shims require a shell; filesystem and `PATH` inspection still work.
+
+### Findings
+
+| Finding                                       | Severity  | Meaning                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<manager> not probed (not in trusted dirs)`  | `info`    | The manager is on your `PATH`, but not in a trusted directory (for example a per-user install in `~/.local/bin`), so its packages are not listed. For npm and pnpm the message adds that nvm/fnm/pnpm roots are still scanned from disk, and the finding is dropped when the disk scan already found that manager's globals. |
+| `<manager> inventory unavailable`             | `info`    | The manager was found but the query failed. A suffix names the cause when known: `(timed out)` or `(output too large)`.                                                                                                                                                                                                      |
+| `<manager> returned invalid metadata`         | `warning` | The output could not be parsed.                                                                                                                                                                                                                                                                                              |
+| `<manager> returned an invalid package entry` | `warning` | One entry had an unusable name or version; other entries still count.                                                                                                                                                                                                                                                        |
+| `<manager> returned unsupported metadata`     | `warning` | The output parsed but did not have the expected shape.                                                                                                                                                                                                                                                                       |
+
+No finding at all means the manager is not on `PATH` anywhere, so there was nothing to probe (for example `rpm` on a Debian-based machine).
+
+To get package data for a manager outside the trusted directories, install it (or a copy of it) in one of them.
+
+## Managers read from disk
+
+These are read directly, without running the manager. Roots that are symlinks, or reached through a symlink, are not followed. Only cataloged npm package names are looked up.
+
+| Manager           | Roots, in order                                                                                                                                                                       | Packages read from                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| nvm               | `$NVM_DIR`; otherwise `~/.nvm` and `$XDG_CONFIG_HOME/nvm` (default `~/.config/nvm`)                                                                                                   | `versions/node/<version>/lib/node_modules/<package>`                                                                                                      |
+| fnm               | `$FNM_DIR`; otherwise `$XDG_DATA_HOME/fnm` (default `~/.local/share/fnm`), `~/.fnm`, and on macOS `~/Library/Application Support/fnm`                                                 | `node-versions/<version>/installation/lib/node_modules/<package>`                                                                                         |
+| pnpm (global)     | `$PNPM_HOME`; otherwise `$XDG_DATA_HOME/pnpm` (default `~/.local/share/pnpm`), and on macOS `~/Library/pnpm`                                                                          | `global/<n>/package.json` (pnpm 10) or `global/v11/<id>/package.json` (pnpm 11); versions from the sibling `pnpm-lock.yaml`                               |
+| Volta             | `$VOLTA_HOME`; otherwise `~/.volta`, or `%LOCALAPPDATA%/Volta` on Windows                                                                                                             | `tools/image/packages/<package>/lib/node_modules/<package>`; on Windows also `node_modules/<package>` (npm)                                               |
+| mise (legacy npm) | `$MISE_INSTALLS_DIR`; otherwise `$MISE_DATA_DIR/installs`, `$XDG_DATA_HOME/mise/installs`, then `%LOCALAPPDATA%/mise/installs` on Windows or `~/.local/share/mise/installs` elsewhere | `npm-<name>/<version>/node_modules/<package>` or `.../lib/node_modules/<package>`; scoped names are kebab-cased (`@openai/codex` uses `npm-openai-codex`) |
+
+Up to 64 Node versions (nvm, fnm), pnpm installs, or mise versions are read per root or package.
+
+Findings: `managed Node package directories could not be read` (`info`, once per scan) and `managed Node package metadata was invalid` (`warning`).
+
+## Limits and validation
+
+- Package names must be 1 to 256 characters of letters, digits, `_`, `@`, `.`, `/`, `-`; probed managers also allow `+` (Homebrew formulae such as `gtk+3`). Versions must be text of at most 128 characters.
+- At most 10,000 entries are read from one manager's output.
+- Both kinds of source build their results through `src/sources/package-record.ts`, so a new source (such as a planned pip/pipx reader) gets the same validation.
+
+## Not covered
+
+- Corepack-managed packages, and mise's experimental identity layout.
+- Yarn, Bun and Deno globals, except where Volta manages them.
+- pip/pipx, cargo, Go, uv, curl-installer and other non-Node package sources (planned: a read-only pip/pipx reader; see the [roadmap](ROADMAP.md)).
+- Windows package managers (winget, Scoop, Chocolatey) and nvm-windows.
+- Package-manager stores themselves: a skill linked into a package store (for example `fallow agent install` linking into pnpm's store) is listed as an unverified link, and its finding names the owning package; the store is never opened.

@@ -37,6 +37,7 @@ This project is not yet published to npm. Its report schema, repository structur
 
 ## Docs
 
+- `docs/package-managers.md` documents package-manager probes (trusted dirs, limits, findings) and the install folders read from disk; update it when `src/probe.ts`, `src/sources/` or their findings change.
 - `docs/ROADMAP.md` tracks planned work, a "Not covered" section for known detection gaps, and done items; update it when you add detections or defer work.
 - `docs/superpowers/{specs,plans}/` hold design/plan history (dated). README is the user-facing doc; update it when CLI options or catalog entries change.
 - `.superpowers/` is gitignored scratch.
