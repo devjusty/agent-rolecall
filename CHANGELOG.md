@@ -6,7 +6,7 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ### Added
 
-- A `Scanning...` line on stderr while the scan runs, shown only when stderr is a terminal and erased before the report prints.
+- A `Roll call: checking who's here in ~ and <current directory>...` line on stderr while the scan runs, shown only when stderr is a terminal and erased before the report prints.
 - GitHub Copilot in VS Code as its own agent entry (`vscode-copilot`); repository `.github/copilot-instructions.md`, `.github/instructions/` and `.github/skills/` are listed under it and the Copilot CLI.
 
 ### Fixed

@@ -37,7 +37,7 @@ Findings: 1
 Summary: 2 agents, 1 developer tool, 1 finding
 ```
 
-Terminal output shortens your home directory to `~` (the `Scope:` line keeps the full paths), collapses several executable paths to the first one plus `(+N more)`, and, when stdout is a terminal, wraps long plugin, MCP server, and skill lists to the terminal width. Piped output and `--output` files are never wrapped. Wrapping and path shortening apply to the terminal format only. While scanning, a `Scanning...` line is shown on stderr when stderr is a terminal, and erased before the report prints; redirected stderr never receives it.
+Terminal output shortens your home directory to `~` (the `Scope:` line keeps the full paths), collapses several executable paths to the first one plus `(+N more)`, and, when stdout is a terminal, wraps long plugin, MCP server, and skill lists to the terminal width. Piped output and `--output` files are never wrapped. Wrapping and path shortening apply to the terminal format only. While scanning, a `Roll call: checking who's here in ~ and ~/your/project...` line (the home folder and current directory it scans) is shown on stderr when stderr is a terminal, and erased before the report prints; redirected stderr never receives it.
 
 Plugins found in configuration or plugin directories are listed under their tool (names only; local-path entries show as `[unverified plugin]`). Configured MCP server names are also listed under their owning tool; this reports declarations, not installed or running servers. `--lsp` lists configured language-server names in an LSP-only view.
 
