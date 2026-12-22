@@ -63,8 +63,10 @@ Dot-named links are ignored.
 
 ```text
 Skills
-- Claude Code (7, 6 linked)
+- Claude Code (6, 5 linked)
   user: abs-real (linked), broken (broken link), chained (unverified link), escape (unverified link), own, real (linked)
+- Unattributed agent resources (1)
+  user: real
 Total: 7 skill entries, 6 unique
 ```
 
