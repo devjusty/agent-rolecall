@@ -14,6 +14,70 @@
 - [ ] Add a read-only pip/pipx source (e.g. scan `site-packages` / `~/.local/pipx/venvs` dist-info without exec) so Python-installed tools like Headroom (`headroom-ai`) get package evidence, not just executable/footprint.
 - [ ] Verify Headroom Desktop detection on a real install: the `headroom-desktop` executable name and dpkg package `headroom` are inferred from its Tauri config, and Windows (`%APPDATA%`/`%LOCALAPPDATA%` `Headroom`) is not checked. Its `~/.headroom` dir is shared with the Headroom CLI, so either tool's footprint can show up as the other.
 - [ ] Archon: a project `.archon/` directory counts as evidence even if the user never installed Archon (a cloned repo ships it), and the tap formula name `archon` is unverified against a real `brew list`. Consider requiring `~/.archon` for `installed`-grade claims, and cover Archon's curl/binary install location once known.
+- [ ] Agents listed by `npx skills add` (vercel-labs/skills 1.12.2, `dist/_chunks/discovery.mjs`) that rolecall does not detect (57 rows below). Paths and markers are the skills CLI's, not verified against real installs or each product's docs; research each one (config files, MCP, executables, packages) before adding an adapter. Many only use the shared `~/.agents/skills` root, which rolecall already reports as unattributed, so for those an entry adds a footprint and attribution but no new skills. Eve, Replit and PromptScript are project-only (no user-level folder).
+  - Covered agents with gaps the list shows: **GitHub Copilot** (`github-copilot`, `~/.copilot`) is covered only as the CLI, VS Code Copilot Chat is not its own entry; **Claude Code** `CLAUDE_CONFIG_DIR` is not honored; **Codex** system `/etc/codex` is not read.
+  - Not an agent: `universal` (the shared `.agents/skills` and `~/.config/agents/skills` roots).
+
+| Agent                   | `skills` id           | Global skill folder                                                   | `skills` detection marker                                         |
+| ----------------------- | --------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| AiderDesk               | `aider-desk`          | `~/.aider-desk/skills`                                                | `~/.aider-desk`                                                   |
+| AstrBot                 | `astrbot`             | `~/.astrbot/data/skills`                                              | `~/.astrbot`; project `astrbot/` or `data/plugins/`               |
+| Autohand Code CLI       | `autohand-code`       | `~/.agents/skills` (legacy `$AUTOHAND_HOME/skills`)                   | `$AUTOHAND_HOME` or `~/.autohand`                                 |
+| Augment                 | `augment`             | `~/.agents/skills`                                                    | `~/.augment`                                                      |
+| IBM Bob                 | `bob`                 | `~/.bob/skills`                                                       | `~/.bob`                                                          |
+| OpenClaw                | `openclaw`            | `~/.openclaw/skills` (or `~/.clawdbot/skills`, `$OPENCLAW_STATE_DIR`) | `~/.openclaw`, `~/.clawdbot`                                      |
+| CodeArts Agent          | `codearts-agent`      | `~/.codeartsdoer/skills`                                              | `~/.codeartsdoer`                                                 |
+| CodeBuddy               | `codebuddy`           | `~/.codebuddy/skills`                                                 | `~/.codebuddy`, project `.codebuddy/`                             |
+| Codemaker               | `codemaker`           | `~/.codemaker/skills`                                                 | `~/.codemaker`                                                    |
+| Code Studio             | `codestudio`          | `~/.agents/skills`                                                    | `~/.codestudio`                                                   |
+| Command Code            | `command-code`        | `~/.agents/skills`                                                    | `~/.commandcode`                                                  |
+| Continue                | `continue`            | `~/.continue/skills`                                                  | `~/.continue`, project `.continue/`                               |
+| Cortex Code (Snowflake) | `cortex`              | `~/.snowflake/cortex/skills`                                          | `~/.snowflake/cortex`                                             |
+| Deep Agents             | `deepagents`          | `~/.agents/skills`                                                    | `~/.deepagents`                                                   |
+| Dexto                   | `dexto`               | `~/.agents/skills`                                                    | `~/.dexto`                                                        |
+| Droid (Factory)         | `droid`               | `~/.agents/skills`                                                    | `~/.factory`                                                      |
+| Eve                     | `eve`                 | project `agent/skills` only                                           | project `agent/` plus an `eve` dependency in `package.json`       |
+| Firebender              | `firebender`          | `~/.agents/skills`                                                    | `~/.firebender`                                                   |
+| ForgeCode               | `forgecode`           | `~/.agents/skills` (project `.forge/skills`)                          | `~/.forge`                                                        |
+| Hermes Agent            | `hermes-agent`        | `$HERMES_HOME/skills`                                                 | `$HERMES_HOME` (default per platform)                             |
+| inference.sh            | `inference-sh`        | `~/.inferencesh/skills`                                               | `~/.inferencesh`                                                  |
+| Jazz                    | `jazz`                | `~/.agents/skills` (project `.jazz/skills`)                           | `~/.jazz`, project `.jazz/`                                       |
+| Junie (JetBrains)       | `junie`               | `~/.agents/skills`                                                    | `~/.junie`                                                        |
+| Kilo Code               | `kilo`                | `~/.agents/skills`                                                    | `~/.kilo`, `~/.kilocode`                                          |
+| Kimchi                  | `kimchi`              | `~/.agents/skills`                                                    | `~/.config/kimchi`                                                |
+| Kimi Code CLI           | `kimi-code-cli`       | `~/.agents/skills`                                                    | `~/.kimi-code`, `~/.kimi`                                         |
+| Kode                    | `kode`                | `~/.kode/skills`                                                      | `~/.kode`                                                         |
+| Lingma (Alibaba)        | `lingma`              | `~/.lingma/skills`                                                    | `~/.lingma`                                                       |
+| Loaf                    | `loaf`                | `~/.agents/skills`                                                    | `~/.loaf`                                                         |
+| MCPJam                  | `mcpjam`              | `~/.agents/skills`                                                    | `~/.mcpjam`                                                       |
+| MiniMax Code            | `minimax-code`        | `~/.agents/skills`                                                    | `~/.minimax`, `/Applications/MiniMax Code.app`                    |
+| Mistral Vibe            | `mistral-vibe`        | `~/.agents/skills` (legacy `$VIBE_HOME/skills`)                       | `$VIBE_HOME` or `~/.vibe`                                         |
+| Moxby                   | `moxby`               | `~/.moxby/skills`                                                     | `~/.moxby`                                                        |
+| Mux                     | `mux`                 | `~/.agents/skills`                                                    | `~/.mux`                                                          |
+| OpenHands               | `openhands`           | `~/.agents/skills`                                                    | `~/.openhands`                                                    |
+| Ona                     | `ona`                 | `~/.ona/skills`                                                       | `~/.ona`                                                          |
+| Pi                      | `pi`                  | `~/.agents/skills`                                                    | `~/.pi/agent`                                                     |
+| Posit Assistant         | `posit-assistant`     | `~/.agents/skills`                                                    | `~/.posit/assistant`, `~/.positai`                                |
+| Qoder / Qoder CN        | `qoder`, `qoder-cn`   | `~/.agents/skills`                                                    | `~/.qoder`, `~/.qoder-cn`                                         |
+| Qwen Code               | `qwen-code`           | `~/.agents/skills` (legacy `$QWEN_HOME/skills`)                       | `$QWEN_HOME` or `~/.qwen`                                         |
+| Replit                  | `replit`              | project `.agents/skills` only                                         | project `.replit`                                                 |
+| Reasonix                | `reasonix`            | `~/.agents/skills` (legacy `$REASONIX_HOME/skills`)                   | `$REASONIX_HOME`, `~/.reasonix` (`%APPDATA%\reasonix` on Windows) |
+| Rovo Dev (Atlassian)    | `rovodev`             | `~/.agents/skills`                                                    | `~/.rovo`, `~/.rovodev`                                           |
+| Roo Code                | `roo`                 | `~/.agents/skills`                                                    | `~/.roo`                                                          |
+| Sarvam Code             | `sarvam-code`         | `~/.agents/skills`                                                    | `$SARVAM_HOME` or `~/.sarvam`                                     |
+| Tabnine CLI             | `tabnine-cli`         | `~/.agents/skills`                                                    | `~/.tabnine`                                                      |
+| Terramind               | `terramind`           | `~/.terramind/skills`                                                 | `~/.terramind`                                                    |
+| Tinycloud               | `tinycloud`           | `~/.tinycloud/skills`                                                 | `~/.tinycloud`                                                    |
+| Trae / Trae CN          | `trae`, `trae-cn`     | `~/.trae/skills`, `~/.trae-cn/skills`                                 | `~/.trae`, `~/.trae-cn`                                           |
+| Warp                    | `warp`                | `~/.agents/skills`                                                    | `~/.warp`                                                         |
+| Zed                     | `zed`                 | `~/.agents/skills`                                                    | Zed config folder under the config home                           |
+| ZCode                   | `zcode`               | `~/.agents/skills`                                                    | install check in the skills CLI (unread)                          |
+| Zencoder / Zenflow      | `zencoder`, `zenflow` | `~/.agents/skills`                                                    | `~/.zencoder` (shared by both)                                    |
+| Neovate                 | `neovate`             | `~/.neovate/skills`                                                   | `~/.neovate`                                                      |
+| Pochi                   | `pochi`               | `~/.agents/skills`                                                    | `~/.pochi`                                                        |
+| PromptScript            | `promptscript`        | project `.agents/skills` only                                         | project `.promptscript/` or `promptscript.yaml`                   |
+| AdaL                    | `adal`                | `~/.adal/skills`                                                      | `~/.adal`                                                         |
+
 - [ ] Add more developer-tool detections (research package names, executables and footprints first; all details below are unverified):
   - **RTK**: CLI output compressor bundled by Headroom Desktop; also may be installed standalone.
   - **ccusage**: Claude Code usage reporter (npm, typically run via `npx`/`bunx`, so little persistent footprint).
