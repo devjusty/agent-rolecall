@@ -39,6 +39,7 @@ import { createMetadataProbe } from './probe.js';
 import { renderHtml } from './render/html.js';
 import { renderJson } from './render/json.js';
 import { renderMarkdown } from './render/markdown.js';
+import { tilde } from './render/shared.js';
 import { renderTerminal } from './render/terminal.js';
 import { scan } from './scan.js';
 import { dpkgAdapter as dpkg } from './sources/dpkg.js';
@@ -191,6 +192,13 @@ function render(report: Report, options: Options, columns?: number): string {
   return renderTerminal(report, options.expanded, options.output ? undefined : columns);
 }
 
+// The transient status line: the two places scanned, home and the current directory, with home shortened to ~.
+function rollCallLine(context: ScanContext): string {
+  const home = tilde(context.home, context.home);
+  const where = context.cwd === context.home ? home : `${home} and ${tilde(context.cwd, context.home)}`;
+  return `Roll call: checking who's here in ${where}...`;
+}
+
 export async function run(argv: string[], io: CliIo): Promise<number> {
   const parsed = parseArgs(argv);
   if ('code' in parsed) {
@@ -207,7 +215,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
       fs: createReadonlyFs(),
       probe: createMetadataProbe(process.env),
     };
-    io.progress?.('Scanning...');
+    io.progress?.(rollCallLine(context));
     // --lsp is opt-in: without it the LSP adapter never runs, so default reports are unchanged.
     const report = await scan(context, parsed.view.has('lsp') ? [...adapters, lsp] : adapters);
     io.progress?.('');

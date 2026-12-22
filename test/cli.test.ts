@@ -75,7 +75,17 @@ test('a scanning line is shown during the scan and erased before the report prin
     stdout(text);
   };
   assert.equal(await run([], fixture.io), 0);
-  assert.deepEqual(events, ['progress:Scanning...', 'progress:', 'stdout']);
+  assert.deepEqual(events, ["progress:Roll call: checking who's here in ~ and /work...", 'progress:', 'stdout']);
+
+  // Home is shortened to ~, and only named once when it is the current directory.
+  events.length = 0;
+  (fixture.io.context as ScanContext).home = '/work';
+  await run([], fixture.io);
+  assert.equal(events[0], "progress:Roll call: checking who's here in ~...");
+  events.length = 0;
+  (fixture.io.context as ScanContext).cwd = '/work/repo';
+  await run([], fixture.io);
+  assert.equal(events[0], "progress:Roll call: checking who's here in ~ and ~/repo...");
 
   // Help and usage errors do not scan, so they show no scanning line.
   events.length = 0;
@@ -86,7 +96,7 @@ test('a scanning line is shown during the scan and erased before the report prin
 
 test('the bin shows no scanning line when stderr is not a terminal', () => {
   const result = spawnSync(process.execPath, [resolve('bin/rolecall.mjs'), '--format', 'json'], { encoding: 'utf8' });
-  assert.equal(result.stderr.includes('Scanning'), false);
+  assert.equal(result.stderr.includes('Roll call'), false);
   assert.doesNotThrow(() => JSON.parse(result.stdout));
 });
 
