@@ -1,11 +1,11 @@
 # Package managers
 
-Rolecall uses package-manager data as **install evidence**: when a cataloged package is installed, the tool is reported as `installed`, with the package version and `via <source>` in terminal output (JSON: `installSources`). Only package names listed in `src/catalog.ts` are recognized; see [Coding agents](agents.md) and [Developer tools](developer-tools.md) for each tool's package mappings. Every other installed package is ignored.
+Agent Rolecall uses package-manager data as **install evidence**: when a cataloged package is installed, the tool is reported as `installed`, with the package version and `via <source>` in terminal output (JSON: `installSources`). Only package names listed in `src/catalog.ts` are recognized; see [Coding agents](agents.md) and [Developer tools](developer-tools.md) for each tool's package mappings. Every other installed package is ignored.
 
 There are two ways to get this data:
 
-- **Probed managers** (Homebrew, npm, pnpm, dpkg, rpm): rolecall runs one fixed, read-only listing command per manager. These are the only programs a scan ever runs.
-- **Managers read from disk** (nvm, fnm, pnpm global homes, Volta, mise): rolecall reads `package.json` files in their documented install folders and runs nothing.
+- **Probed managers** (Homebrew, npm, pnpm, dpkg, rpm): agent-rolecall runs one fixed, read-only listing command per manager. These are the only programs a scan ever runs.
+- **Managers read from disk** (nvm, fnm, pnpm global homes, Volta, mise): agent-rolecall reads `package.json` files in their documented install folders and runs nothing.
 
 | Source               | How                                       | Platforms             | Report source (`via`) |
 | -------------------- | ----------------------------------------- | --------------------- | --------------------- |

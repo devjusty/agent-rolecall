@@ -45,7 +45,7 @@ export function renderMarkdown(report: Report): string {
         '',
       ];
   return [
-    '# Rolecall',
+    '# Agent Rolecall',
     '',
     `Generated: ${cell(friendlyTime(report.generatedAt))}`,
     `Scope: ${cell(report.scope.home)} + ${cell(report.scope.cwd)}`,

@@ -1,6 +1,6 @@
 # Skills
 
-A skill is a directory containing a `SKILL.md` file. Rolecall lists the skills each agent can see by name, grouped by scope (`user` or `project`), and flags skills that are broken or cannot be verified. It never reads a skill's contents beyond checking that `SKILL.md` exists, and never runs anything in it.
+A skill is a directory containing a `SKILL.md` file. Agent Rolecall lists the skills each agent can see by name, grouped by scope (`user` or `project`), and flags skills that are broken or cannot be verified. It never reads a skill's contents beyond checking that `SKILL.md` exists, and never runs anything in it.
 
 ## Where skills are read
 
@@ -24,7 +24,7 @@ A skill is a directory containing a `SKILL.md` file. Rolecall lists the skills e
 | Devin CLI                                                                  | `$XDG_CONFIG_HOME/devin/skills`, `~/.config/devin/skills` or `%APPDATA%\devin\skills`; Devin Desktop's `~/.codeium/<channel>/skills` (shared, imported) | `.devin/skills` (shared)                              |
 | fx                                                                         | `$FX_HOME/skills` or `~/.fx/skills`                                                                                                                     | `.fx/skills` (skipped when it is the profile folder)  |
 
-Project `.devin/skills` is shared by both Devin products: listed under each one already found, never on its own. The Grok Build Agent CLI (formerly Cursor CLI) reads the desktop app's `~/.cursor/skills`; those skills are listed once, under the desktop app. Project folders are relative to the directory rolecall runs in.
+Project `.devin/skills` is shared by both Devin products: listed under each one already found, never on its own. The Grok Build Agent CLI (formerly Cursor CLI) reads the desktop app's `~/.cursor/skills`; those skills are listed once, under the desktop app. Project folders are relative to the directory agent-rolecall runs in.
 
 ### Shared skill roots
 
@@ -42,11 +42,11 @@ Each directory entry in a skills folder is checked:
 
 ## Symlinked skills
 
-A skills folder reached through a symlink (for example a dotfile manager linking `~/.claude`) is skipped **silently, without a finding**, like every symlinked path rolecall meets. The one exception is a symlink that is itself an entry in a skills folder, such as `~/.claude/skills/x -> ../../.agents/skills/x`:
+A skills folder reached through a symlink (for example a dotfile manager linking `~/.claude`) is skipped **silently, without a finding**, like every symlinked path agent-rolecall meets. The one exception is a symlink that is itself an entry in a skills folder, such as `~/.claude/skills/x -> ../../.agents/skills/x`:
 
 - Its name and raw link target are read as data; the link is never opened or followed.
 - The target is resolved from the link text.
-- If the target lies inside a known skill root (the shared roots above, or the agent's own skills folders), rolecall checks that folder directly:
+- If the target lies inside a known skill root (the shared roots above, or the agent's own skills folders), agent-rolecall checks that folder directly:
 
 | Target                                  | Shown in `--skills` | Finding                             |
 | --------------------------------------- | ------------------- | ----------------------------------- |

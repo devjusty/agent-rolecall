@@ -11,11 +11,11 @@ This project is not yet published to npm. Its report schema, repository structur
 - `npm test` = `tsc` build then `node --test dist/test/*.test.js`. Tests run from compiled `dist/`, so always build first; never edit `dist/` (gitignored).
 - Single test file: `npm run build && node --test dist/test/cli.test.js`. Single test: add `--test-name-pattern "<name>"`.
 - Typecheck only: `npx tsc --noEmit`.
-- Run the CLI: `npm run build && node bin/rolecall.mjs` (`bin/` imports `../dist/src/cli.js`, so a stale build runs stale code).
+- Run the CLI: `npm run build && node bin/agent-rolecall.mjs` (`bin/` imports `../dist/src/cli.js`, so a stale build runs stale code).
 
 ## Architecture
 
-- `src/cli.ts` `run(argv, io)` is the testable entry; `bin/rolecall.mjs` only wires real stdout/stderr/writeFile. Tests inject `io.context` (fake fs/probe) instead of touching the real machine.
+- `src/cli.ts` `run(argv, io)` is the testable entry; `bin/agent-rolecall.mjs` only wires real stdout/stderr/writeFile. Tests inject `io.context` (fake fs/probe) instead of touching the real machine.
 - `src/scan.ts` runs adapters, merges tools by `id`, audits, then passes the report through `sanitizeReport` (`src/redact.ts`). A throwing adapter becomes an `adapter-error` finding, not a crash.
 - Agent adapters in `src/adapters/*.ts` are thin configs built with `agentAdapter()` in `adapters/shared.ts`; developer tools detected only by on-disk footprint (ecc, omo, router9, headroom, archon, beads, gsd, ollama, lmstudio, ...) use `footprintAdapter()` from the same file plus a `catalog.ts` entry (the catalog's `executables` are checked by `adapters/generic.ts` for `developer-tool` entries; agent adapters set their own `executable`); package-manager adapters live in `src/sources/` (homebrew/npm/pnpm, plus dpkg/rpm on Linux only). `sources/managed.ts` is a filesystem-only detector for nvm/fnm/pnpm globals and Volta/mise npm installs (no exec). Both build package tools through `sources/package-record.ts` (`packageTool()`, `validVersion()`, per-source name patterns); new package sources (e.g. a pip/pipx reader) should too. A few adapters are hand-written rather than built on `agentAdapter()`/`footprintAdapter()`: `adapters/vscode.ts` (MCP configs per VS Code profile) and the opt-in `adapters/lsp.ts` (run only with `--lsp`; Claude plugin LSP files via `lsp-claude.ts`). New agents must be registered in `src/cli.ts` and `src/catalog.ts` (catalog is the only source of recognized package names).
 - Adapter exports are uniquely named after their file (`claudeAdapter` in `adapters/claude.ts`, `npmAdapter` in `sources/npm.ts`); never export a bare `adapter` (fallow flags duplicate exports).
@@ -36,7 +36,7 @@ This project is not yet published to npm. Its report schema, repository structur
 
 ## Publishing
 
-- Published to npm as `rolecall` by `.github/workflows/publish.yml` on a `v*` tag, using npm trusted publishing (OIDC, provenance); the tag must equal `package.json`'s version. `prepack` cleans `dist/` and rebuilds, so stale compiled files never ship. Check contents with `npm pack --dry-run`.
+- Published to npm as `agent-rolecall` by `.github/workflows/publish.yml` on a `v*` tag, using npm trusted publishing (OIDC, provenance); the tag must equal `package.json`'s version. `prepack` cleans `dist/` and rebuilds, so stale compiled files never ship. Check contents with `npm pack --dry-run`.
 
 ## Docs
 

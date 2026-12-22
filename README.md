@@ -1,19 +1,19 @@
-# Rolecall
+# Agent Rolecall
 
-Find the coding agents and selected developer tools visible on your machine, then see which configuration, skills, hooks, and plugins they leave in your home directory and current project. Rolecall is a **read-only, offline scanner**: it reports evidence and potential problems without running discovered agent code.
+Find the coding agents and selected developer tools visible on your machine, then see which configuration, skills, hooks, and plugins they leave in your home directory and current project. Agent Rolecall is a **read-only, offline scanner**: it reports evidence and potential problems without running discovered agent code.
 
 Requires **Node.js 22 or newer**. Run it **from the project you want to inspect**:
 
 ```sh
 cd /path/to/your/project
-npx rolecall
+npx agent-rolecall
 ```
 
 Or install it globally:
 
 ```sh
-npm install --global rolecall
-rolecall
+npm install --global agent-rolecall
+agent-rolecall
 ```
 
 The scan covers your home directory and the current working directory; it does not walk all projects on your machine.
@@ -21,7 +21,7 @@ The scan covers your home directory and the current working directory; it does n
 Example terminal output (your agents, tools and paths will differ):
 
 ```text
-Rolecall
+Agent Rolecall
 Scope: /home/you + /home/you/project
 
 Agents (2)
@@ -47,18 +47,18 @@ Plugins found in configuration or plugin directories are listed under their tool
 
 ```sh
 # Show findings beneath the terminal overview
-rolecall --audit
+agent-rolecall --audit
 
 # Focus on part of the inventory (combinable)
-rolecall --agents --skills
+agent-rolecall --agents --skills
 
 # Save reports instead of printing to stdout
-rolecall --format json --output inventory.json
-rolecall --format md --output inventory.md
-rolecall --format html --output inventory.html
+agent-rolecall --format json --output inventory.json
+agent-rolecall --format md --output inventory.md
+agent-rolecall --format html --output inventory.html
 
-rolecall --help
-rolecall --version
+agent-rolecall --help
+agent-rolecall --version
 ```
 
 | Option                              | Behavior                                                                                                                                                                                                                                                 |
@@ -80,9 +80,9 @@ rolecall --version
 Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear; component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
 
 ```sh
-rolecall --agents --skills                    # agents' skills only
-rolecall --skills --mcp                       # skills and MCP servers, any tool
-rolecall --mcp --format md --output mcp.md    # save a focused Markdown report
+agent-rolecall --agents --skills                    # agents' skills only
+agent-rolecall --skills --mcp                       # skills and MCP servers, any tool
+agent-rolecall --mcp --format md --output mcp.md    # save a focused Markdown report
 ```
 
 A focused report says so: the terminal, Markdown and HTML show a `View: ...` line, and JSON gets a `view` array (for example `["agents", "skills"]`; absent for a full report, `schemaVersion` stays 1). Findings follow the view: scan-wide findings always show, a tool's findings show in tool views, and in component views only findings about those components show (JSON `kinds` on each finding). A tool whose config cannot be read stays visible in a component view with its warning. Markdown and HTML leave out tables the view excludes; component views show only the Components and Findings tables. The exit code always comes from the full scan, so a focus never hides an incomplete scan. `--audit` expands findings within the active view.
@@ -125,7 +125,7 @@ Common findings: `<manager> not probed (not in trusted dirs)` when a manager is 
 pnpm install
 npm run build
 npm test
-node bin/rolecall.mjs --help
+node bin/agent-rolecall.mjs --help
 ```
 
 The CLI is defined in `src/cli.ts`; the curated product/package mappings live in `src/catalog.ts`, agent-specific filesystem checks in `src/adapters/`, package metadata readers in `src/sources/`, and output formats in `src/render/`. Tests live in `test/`. `npm test` builds the TypeScript project and runs the compiled Node test suite.

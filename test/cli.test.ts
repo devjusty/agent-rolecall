@@ -62,7 +62,7 @@ test('output writes a single requested file without stdout contamination', async
   assert.equal(fixture.output.length, 0);
   assert.equal(fixture.files.length, 1);
   assert.equal(fixture.files[0].path, 'report.md');
-  assert.match(fixture.files[0].text, /# Rolecall/);
+  assert.match(fixture.files[0].text, /# Agent Rolecall/);
 });
 
 test('a scanning line is shown during the scan and erased before the report prints', async () => {
@@ -95,7 +95,7 @@ test('a scanning line is shown during the scan and erased before the report prin
 });
 
 test('the status line is cut to fit the terminal and never wraps', () => {
-  const line = "Roll call: checking who's here in ~ and ~/code/rolecall...";
+  const line = "Roll call: checking who's here in ~ and ~/code/agent-rolecall...";
   assert.equal(fitStatusLine(line), line);
   assert.equal(fitStatusLine(line, 80), line);
   assert.equal(fitStatusLine(line, 20), 'Roll call: check...');
@@ -111,7 +111,7 @@ test('the status line is cut to fit the terminal and never wraps', () => {
 });
 
 test('the bin shows no scanning line when stderr is not a terminal', () => {
-  const result = spawnSync(process.execPath, [resolve('bin/rolecall.mjs'), '--format', 'json'], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [resolve('bin/agent-rolecall.mjs'), '--format', 'json'], { encoding: 'utf8' });
   assert.equal(result.stderr.includes('Roll call'), false);
   assert.doesNotThrow(() => JSON.parse(result.stdout));
 });
@@ -162,16 +162,16 @@ test('global detector failure preserves a report but returns nonzero', async () 
 });
 
 test('published binary invokes the CLI help without a scan', () => {
-  const result = spawnSync(process.execPath, ['bin/rolecall.mjs', '--help'], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['bin/agent-rolecall.mjs', '--help'], { encoding: 'utf8' });
   assert.equal(result.status, 0);
-  assert.match(result.stdout, /Usage: rolecall/);
+  assert.match(result.stdout, /Usage: agent-rolecall/);
 });
 
 test('published binary exits cleanly when stdout reports EPIPE', () => {
   const script = [
-    "process.argv = [process.execPath, 'rolecall', '--help'];",
+    "process.argv = [process.execPath, 'agent-rolecall', '--help'];",
     "process.stdout.write = () => { const error = Object.assign(new Error('pipe closed'), { code: 'EPIPE' }); process.stdout.emit('error', error); return false; };",
-    "await import('./bin/rolecall.mjs');",
+    "await import('./bin/agent-rolecall.mjs');",
   ].join('\n');
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
@@ -194,7 +194,7 @@ test('synthetic home and project render all formats without Claude, OpenCode or 
       JSON.stringify({ plugin: ['git+https://CANARY@example.invalid/repo', 'https://example.invalid/?access_token=CANARY'] }),
     );
     await writeFile(join(cwd, '.fx.json'), JSON.stringify({ token: 'fx-secret-456' }));
-    const bin = resolve('bin/rolecall.mjs');
+    const bin = resolve('bin/agent-rolecall.mjs');
     for (const format of ['terminal', 'json', 'md', 'html']) {
       const result = spawnSync(process.execPath, [bin, '--format', format], {
         cwd,
@@ -243,7 +243,7 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
     await writeFile(join(vscode, 'profiles', 'profile-id', 'mcp.json'), JSON.stringify({ servers: { 'profile-mcp': {} } }));
     await writeFile(join(cwd, '.vscode', 'mcp.json'), JSON.stringify({ servers: { 'project-mcp': {} } }));
 
-    const bin = resolve('bin/rolecall.mjs');
+    const bin = resolve('bin/agent-rolecall.mjs');
     for (const format of ['terminal', 'json', 'md', 'html']) {
       const result = spawnSync(process.execPath, [bin, '--format', format], {
         cwd,
@@ -500,7 +500,7 @@ test('--help prints the expanded help', async () => {
 test('usage errors still print the short usage', async () => {
   const bad = io();
   assert.equal(await run(['--bogus'], bad.io), 2);
-  assert.ok(bad.errors[0].startsWith('Usage: rolecall [--format'));
+  assert.ok(bad.errors[0].startsWith('Usage: agent-rolecall [--format'));
   assert.ok(!bad.errors[0].includes('Examples:'));
   assert.ok(bad.errors[0].includes('Unknown option: --bogus'));
 });

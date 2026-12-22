@@ -1,6 +1,6 @@
 # Developer tools
 
-Rolecall recognizes these developer tools:
+Agent Rolecall recognizes these developer tools:
 
 | Developer tool                                                                                          | Executable checked                                                                                       | Recognized installed package metadata                                   |
 | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
