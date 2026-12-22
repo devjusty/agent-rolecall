@@ -46,10 +46,7 @@ export const fxAdapter: Adapter = {
       executable: 'fx',
       config: [{ path: join(context.cwd, '.mcp.json'), scope: 'project' }],
       plain: [{ path: join(context.cwd, 'AGENTS.md'), scope: 'project' }],
-      skills: [
-        { path: join(context.home, '.agents', 'skills'), scope: 'user' },
-        { path: join(context.cwd, '.agents', 'skills'), scope: 'project' },
-      ],
+      // Shared ~/.agents/skills and .agents/skills are reported once, unattributed, by `generic`.
     })).scan(context);
 
     const tool = primary.tools[0];
