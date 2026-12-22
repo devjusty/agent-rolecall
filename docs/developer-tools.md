@@ -41,7 +41,7 @@ Herdr is detected by its `herdr` executable or Homebrew formula, and as a footpr
 
 Oh My OpenAgent (OmO) is now a standalone harness: the native `omo` binary (install script, `~/.local/bin`) or the npm `omo-ai` launcher, plus the older OpenCode plugin packages. The bare `omo` command is checked although the unrelated, unmaintained npm package `omo` (2022) also installs one. It is detected as a footprint from its omo home, `$OMO_HOME` (absolute only) or `~/.omo/`: `omo.json[c]`, `install.json` (binary installs) or the legacy `config.jsonc`; from project `.omo/omo.json[c]` in any folder from the current one up to (not including) the home folder; or from legacy `oh-my-openagent.json[c]` / `oh-my-opencode.json[c]` in `~/.config/opencode/` or project `.opencode/`. A bare `.omo/` folder is not evidence.
 
-9Router is detected as a footprint from `~/.9router/`; a custom `DATA_DIR` is not followed.
+9Router is detected as a footprint from `~/.9router/`, or `%APPDATA%\9router` on Windows (its `src/lib/dataDir.js`); a custom `DATA_DIR` is not followed because the name is too generic.
 
 Headroom is a Python (`pip`) tool, and this scanner has no pip source. It is detected by the `headroom` executable or `~/.headroom/` footprint; a custom `HEADROOM_WORKSPACE_DIR` is not followed. The `headroom-ai` npm package is the TypeScript SDK only, with no CLI, and is deliberately not mapped.
 

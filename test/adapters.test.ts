@@ -1523,6 +1523,18 @@ test('Agent Browser is a footprint from ~/.agent-browser or a project agent-brow
     );
   }));
 
+test('9Router on Windows keeps its data in %APPDATA%/9router', async () =>
+  fixture(async ctx => {
+    const appData = join(ctx.home, 'AppData', 'Roaming');
+    await mkdir(join(appData, '9router'), { recursive: true });
+    assert.deepEqual((await scan(ctx, [router9])).tools, []);
+    const report = await scan({ ...ctx, platform: 'win32', env: { PATH: '', APPDATA: appData } }, [router9]);
+    assert.deepEqual(
+      report.tools[0].evidence.map(e => e.path),
+      [join(appData, '9router')],
+    );
+  }));
+
 test('Archon detected from ARCHON_HOME, project .archon and executable', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.home, '.archon'), { recursive: true });
