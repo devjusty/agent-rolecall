@@ -14,6 +14,7 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ### Fixed
 
+- Beads: the `beads` command and the user-level `~/.beads/`, `bd/config.yaml` and `beads/trusted-endpoints.json` files are recognized.
 - 9Router: its Windows data folder `%APPDATA%\9router` is checked.
 - ECC: install state is found for every agent it installs into (Codex, Grok, Antigravity, OpenCode, Qwen, Cursor, Copilot and others), not only Claude Code; its other commands are recognized.
 - Oh My OpenAgent (OmO): the standalone `omo` binary and npm `omo-ai` launcher are recognized, `OMO_HOME` is followed, and project `.omo/omo.json[c]` is found in any folder up to the home folder.

@@ -68,7 +68,8 @@ export const catalog: CatalogEntry[] = [
     name: 'Beads',
     category: 'developer-tool',
     packages: { 'homebrew-formula': ['beads'], npm: ['@beads/bd'], pnpm: ['@beads/bd'] },
-    executables: ['bd'],
+    // Homebrew installs `beads` with `bd` as a link to it; npm and the install script install `bd`.
+    executables: ['bd', 'beads'],
   },
   {
     id: 'gsd-core',

@@ -1535,6 +1535,27 @@ test('9Router on Windows keeps its data in %APPDATA%/9router', async () =>
     );
   }));
 
+test('Beads user config and endpoint pin files are footprints, in every documented config folder', async () =>
+  fixture(async ctx => {
+    for (const file of [
+      join(ctx.home, '.config', 'bd', 'config.yaml'),
+      join(ctx.home, '.config', 'beads', 'trusted-endpoints.json'),
+      join(ctx.home, 'Library', 'Application Support', 'bd', 'config.yaml'),
+    ]) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, '');
+      const report = await scan({ ...ctx, platform: 'darwin' }, [beads]);
+      assert.deepEqual(
+        report.tools[0]?.evidence.map(e => [e.path, e.scope]),
+        [[file, 'user']],
+        file,
+      );
+      await rm(file);
+    }
+    await mkdir(join(ctx.home, '.beads'));
+    assert.deepEqual(toolStates((await scan(ctx, [beads])).tools), [['beads', false, true]]);
+  }));
+
 test('Archon detected from ARCHON_HOME, project .archon and executable', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.home, '.archon'), { recursive: true });
