@@ -4,25 +4,25 @@ A skill is a directory containing a `SKILL.md` file. Rolecall lists the skills e
 
 ## Where skills are read
 
-| Agent              | User skills                                                   | Project skills                                        |
-| ------------------ | ------------------------------------------------------------- | ----------------------------------------------------- |
-| Claude Code        | `~/.claude/skills`                                            | `.claude/skills`                                      |
-| Codex              | `$CODEX_HOME/skills` or `~/.codex/skills`                     | `.codex/skills`                                       |
-| OpenCode           | `~/.config/opencode/skills`                                   | `.opencode/skills`                                    |
-| Cursor             | `~/.cursor/skills`                                            | `.cursor/skills`                                      |
-| Cline              | `~/.cline/skills`                                             | `.cline/skills`                                       |
-| Gemini CLI         | `$GEMINI_CLI_HOME/.gemini/skills` or `~/.gemini/skills`       | `.gemini/skills` (skipped when it is the user folder) |
-| Antigravity        | `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills` | —                                                     |
-| Kiro               | `~/.kiro/skills`                                              | `.kiro/skills`                                        |
-| Crush              | `$XDG_CONFIG_HOME/crush/skills` or `~/.config/crush/skills`   | `.crush/skills`                                       |
-| Grok Build         | `$GROK_HOME/skills` or `~/.grok/skills`                       | `.grok/skills`                                        |
-| Amp                | `~/.config/amp/skills`                                        | —                                                     |
-| GitHub Copilot CLI | `$COPILOT_HOME/skills` or `~/.copilot/skills`                 | —                                                     |
-| Goose              | —                                                             | `.goose/skills`                                       |
-| Devin              | —                                                             | `.devin/skills`                                       |
-| fx                 | `$FX_HOME/skills` or `~/.fx/skills`                           | `.fx/skills` (skipped when it is the profile folder)  |
+| Agent                        | User skills                                                   | Project skills                                        |
+| ---------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
+| Claude Code                  | `~/.claude/skills`                                            | `.claude/skills`                                      |
+| Codex                        | `$CODEX_HOME/skills` or `~/.codex/skills`                     | `.codex/skills`                                       |
+| OpenCode                     | `~/.config/opencode/skills`                                   | `.opencode/skills`                                    |
+| Grok Build (formerly Cursor) | `~/.cursor/skills`                                            | `.cursor/skills`                                      |
+| Cline                        | `~/.cline/skills`                                             | `.cline/skills`                                       |
+| Gemini CLI                   | `$GEMINI_CLI_HOME/.gemini/skills` or `~/.gemini/skills`       | `.gemini/skills` (skipped when it is the user folder) |
+| Antigravity                  | `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills` | —                                                     |
+| Kiro                         | `~/.kiro/skills`                                              | `.kiro/skills`                                        |
+| Crush                        | `$XDG_CONFIG_HOME/crush/skills` or `~/.config/crush/skills`   | `.crush/skills`                                       |
+| Grok Build CLI               | `$GROK_HOME/skills` or `~/.grok/skills`                       | `.grok/skills`                                        |
+| Amp                          | `~/.config/amp/skills`                                        | —                                                     |
+| GitHub Copilot CLI           | `$COPILOT_HOME/skills` or `~/.copilot/skills`                 | —                                                     |
+| Goose                        | —                                                             | `.goose/skills`                                       |
+| Devin                        | —                                                             | `.devin/skills`                                       |
+| fx                           | `$FX_HOME/skills` or `~/.fx/skills`                           | `.fx/skills` (skipped when it is the profile folder)  |
 
-Windsurf has no skills folder in rolecall. Project folders are relative to the directory rolecall runs in.
+Windsurf has no skills folder in rolecall. The Grok Build Agent CLI (formerly Cursor CLI) reads the desktop app's `~/.cursor/skills`; those skills are listed once, under the desktop app. Project folders are relative to the directory rolecall runs in.
 
 ### Shared skill roots
 
