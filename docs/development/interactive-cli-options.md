@@ -1,6 +1,6 @@
 # Interactive CLI: library options
 
-Status: undecided. Companion to the "interactive CLI" item in `docs/ROADMAP.md`.
+Status: undecided. Companion to the "interactive CLI" item in `docs/development/ROADMAP.md`.
 
 Scope of the roadmap item: an opt-in layer (guided menu, browse view, progress on stderr). The default non-interactive path stays unchanged.
 
