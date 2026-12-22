@@ -14,6 +14,7 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ### Fixed
 
+- 9Router: its Windows data folder `%APPDATA%\9router` is checked.
 - ECC: install state is found for every agent it installs into (Codex, Grok, Antigravity, OpenCode, Qwen, Cursor, Copilot and others), not only Claude Code; its other commands are recognized.
 - Oh My OpenAgent (OmO): the standalone `omo` binary and npm `omo-ai` launcher are recognized, `OMO_HOME` is followed, and project `.omo/omo.json[c]` is found in any folder up to the home folder.
 - GSD Core: its install manifest is looked for in every runtime folder it supports (18, from its capability registry) and their absolute override variables; `gsd-mcp-server` and `gsd_run` are recognized.
