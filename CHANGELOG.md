@@ -14,6 +14,7 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ### Fixed
 
+- Ollama: the `ollama-binary` cask and the macOS and Windows app folders are recognized. LM Studio: its desktop app data folders are recognized.
 - Beads: the `beads` command and the user-level `~/.beads/`, `bd/config.yaml` and `beads/trusted-endpoints.json` files are recognized.
 - 9Router: its Windows data folder `%APPDATA%\9router` is checked.
 - ECC: install state is found for every agent it installs into (Codex, Grok, Antigravity, OpenCode, Qwen, Cursor, Copilot and others), not only Claude Code; its other commands are recognized.

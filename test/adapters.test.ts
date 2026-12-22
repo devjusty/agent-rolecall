@@ -1556,6 +1556,40 @@ test('Beads user config and endpoint pin files are footprints, in every document
     assert.deepEqual(toolStates((await scan(ctx, [beads])).tools), [['beads', false, true]]);
   }));
 
+test('Ollama app folders on macOS and Windows are footprints', async () =>
+  fixture(async ctx => {
+    const mac = join(ctx.home, 'Library', 'Application Support', 'Ollama');
+    await mkdir(mac, { recursive: true });
+    const onMac = await scan({ ...ctx, platform: 'darwin' }, [ollama]);
+    assert.deepEqual(
+      onMac.tools[0].evidence.map(e => e.path),
+      [mac],
+    );
+    const local = join(ctx.home, 'AppData', 'Local');
+    await mkdir(join(local, 'Programs', 'Ollama'), { recursive: true });
+    const onWindows = await scan({ ...ctx, platform: 'win32', env: { PATH: '', LOCALAPPDATA: local } }, [ollama]);
+    assert.deepEqual(
+      onWindows.tools[0].evidence.map(e => e.path),
+      [join(local, 'Programs', 'Ollama')],
+    );
+  }));
+
+test('LM Studio app data folders are footprints on macOS and Linux', async () =>
+  fixture(async ctx => {
+    const mac = join(ctx.home, 'Library', 'Application Support', 'LM Studio');
+    await mkdir(mac, { recursive: true });
+    assert.deepEqual(
+      (await scan({ ...ctx, platform: 'darwin' }, [lmstudio])).tools[0].evidence.map(e => e.path),
+      [mac],
+    );
+    const linux = join(ctx.home, '.config', 'LM Studio');
+    await mkdir(linux, { recursive: true });
+    assert.deepEqual(
+      (await scan({ ...ctx, platform: 'linux' }, [lmstudio])).tools[0].evidence.map(e => e.path),
+      [linux],
+    );
+  }));
+
 test('Archon detected from ARCHON_HOME, project .archon and executable', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.home, '.archon'), { recursive: true });

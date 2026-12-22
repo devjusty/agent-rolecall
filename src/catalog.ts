@@ -83,7 +83,7 @@ export const catalog: CatalogEntry[] = [
     id: 'ollama',
     name: 'Ollama',
     category: 'developer-tool',
-    packages: { 'homebrew-formula': ['ollama'], 'homebrew-cask': ['ollama-app'] },
+    packages: { 'homebrew-formula': ['ollama'], 'homebrew-cask': ['ollama-app', 'ollama-binary'] },
     executables: ['ollama'],
   },
   {
