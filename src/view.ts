@@ -1,4 +1,5 @@
 import { compare } from './audit.js';
+import { catalog } from './catalog.js';
 import type { Component, Finding, Report, Tool } from './model.js';
 
 // Focus flags narrow a finished report to part of the inventory, in every output format.
@@ -30,9 +31,17 @@ export function focusReport(report: Report, view: ReadonlySet<FocusFlag>): Repor
   const kinds = selected(view, componentKindOf);
   const toolPasses = (tool: Tool) => !categories.size || categories.has(tool.category);
   const candidates = new Map(report.tools.filter(toolPasses).map(tool => [tool.id, tool]));
+  const listed = new Set(report.tools.map(tool => tool.id));
+  // A finding's tool may be absent from the report (e.g. its only config was unreadable). Its category
+  // then comes from the catalog; when that is unknown too, the finding is kept rather than hidden.
+  const toolIdPasses = (id: string) => {
+    if (listed.has(id)) return candidates.has(id);
+    const category = catalog.find(entry => entry.id === id)?.category;
+    return !categories.size || !category || categories.has(category);
+  };
   const findingPasses = (finding: Finding) => {
     if (!finding.toolId) return true;
-    if (!candidates.has(finding.toolId)) return false;
+    if (!toolIdPasses(finding.toolId)) return false;
     return !kinds.size || (finding.kinds ?? []).some(kind => kinds.has(kind));
   };
   const findings = report.findings.filter(findingPasses);

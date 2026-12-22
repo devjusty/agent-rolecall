@@ -1,5 +1,5 @@
 import type { Component, Report, Tool } from '../model.js';
-import { basisText, summaryLine, tilde, viewLine, visibleSections } from './shared.js';
+import { basisText, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 
 // `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
 function list(indent: string, label: string, items: string[], width?: number): string[] {
@@ -138,13 +138,33 @@ const componentTitles: Record<Component['kind'], string> = {
   config: 'Config',
 };
 
+// Tools that have findings about this kind but no entries of it (e.g. an unreadable config), so a
+// focused section still names them instead of looking empty.
+function findingOnlyLines(report: Report, kind: Component['kind']): string[] {
+  const nameOf = toolNamer(report);
+  const counts = new Map<string, number>();
+  for (const finding of report.findings) {
+    if (!finding.toolId || !finding.kinds?.includes(kind)) continue;
+    const tool = report.tools.find(item => item.id === finding.toolId);
+    if (tool?.components.some(c => c.kind === kind)) continue;
+    counts.set(finding.toolId, (counts.get(finding.toolId) ?? 0) + 1);
+  }
+  return [...counts].map(([id, n]) => `- ${nameOf(id)}: none listed; see findings (${n})`);
+}
+
 // One focused component section: each tool with that kind, then its names grouped by scope (and profile).
 function componentSection(report: Report, kind: Component['kind'], width?: number): string[] {
-  if (kind === 'skill') return skillSection(report, width);
+  const extra = findingOnlyLines(report, kind);
+  if (kind === 'skill') {
+    const [title, ...lines] = skillSection(report, width);
+    if (!extra.length) return [title, ...lines];
+    return [title, ...(lines[0] === '- None detected' ? [] : lines), ...extra];
+  }
   const lines = report.tools.flatMap(tool => {
     const scoped = scopedLines(tool, kind, '', width);
     return scoped.length ? [`- ${tool.name}`, ...scoped] : [];
   });
+  lines.push(...extra);
   return [componentTitles[kind], ...(lines.length ? lines : ['- None detected'])];
 }
 

@@ -501,3 +501,25 @@ test('focus never hides an incomplete scan', async () => {
   const report = JSON.parse(fixture.output[0]);
   assert.ok(report.findings.some((f: { code: string }) => f.code === 'scan-incomplete'));
 });
+
+test('a single adapter error with a focus flag still exits 0', async () => {
+  const fixture = io();
+  const base = fixture.io.context as NonNullable<typeof fixture.io.context>;
+  // Only listing fails, so a few adapters error while the scan as a whole completes.
+  fixture.io.context = {
+    ...base,
+    fs: {
+      ...base.fs,
+      async list() {
+        throw new Error('boom');
+      },
+    },
+  };
+  assert.equal(await run(['--agents', '--format', 'json'], fixture.io), 0);
+  const report = JSON.parse(fixture.output[0]);
+  assert.ok(report.findings.some((f: { code: string }) => f.code === 'adapter-error'));
+  assert.equal(
+    report.findings.some((f: { code: string }) => f.code === 'scan-incomplete'),
+    false,
+  );
+});

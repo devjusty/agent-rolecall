@@ -111,3 +111,26 @@ test('focusReport does not mutate its input', () => {
   focusReport(report, view('agents', 'skills'));
   assert.deepEqual(report, before);
 });
+
+test('findings for tools missing from the report survive component views', () => {
+  const report = sample();
+  report.findings.push(
+    { code: 'unreadable-config', severity: 'warning', message: 'u', toolId: 'cursor', kinds: ['mcp', 'lsp', 'plugin', 'hook'] },
+    { code: 'unreadable-config', severity: 'warning', message: 'v', toolId: 'vscode', kinds: ['mcp'] },
+  );
+  const mcp = focusReport(report, view('mcp'));
+  assert.deepEqual(
+    mcp.findings.filter(f => f.code === 'unreadable-config').map(f => f.toolId),
+    ['cursor', 'vscode'],
+  );
+  // cursor is a catalog agent; vscode is not in the catalog, so its category is unknown and it is kept.
+  const devTools = focusReport(report, view('developer-tools', 'mcp'));
+  assert.deepEqual(
+    devTools.findings.filter(f => f.code === 'unreadable-config').map(f => f.toolId),
+    ['vscode'],
+  );
+  assert.equal(
+    focusReport(report, view('skills')).findings.some(f => f.toolId === 'cursor'),
+    false,
+  );
+});

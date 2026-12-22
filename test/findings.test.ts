@@ -6,6 +6,7 @@ import { claudeAdapter } from '../src/adapters/claude.js';
 import { lspAdapter } from '../src/adapters/lsp.js';
 import { opencodeAdapter } from '../src/adapters/opencode.js';
 import { audit } from '../src/audit.js';
+import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
 import type { ScanContext, Tool } from '../src/model.js';
 import { makeTempDir } from './helpers.js';
@@ -129,7 +130,42 @@ test('every emitted finding code is tagged or declared tool-level', async () => 
   const codes = new Set<string>();
   for (const file of await sourceFiles(resolve('src'))) {
     const text = await readFile(file, 'utf8');
-    for (const match of text.matchAll(/code: '([a-z-]+)'|finding\('([a-z-]+)'/g)) codes.add(match[1] ?? match[2]);
+    for (const match of text.matchAll(/code: ['"]([a-z-]+)['"]|finding\(['"]([a-z-]+)['"]/g)) codes.add(match[1] ?? match[2]);
   }
   assert.deepEqual([...codes].sort(), [...TAGGED, ...TOOL_LEVEL].sort());
+});
+
+test('every tagged finding emitted by a full scan carries kinds', async () => {
+  const output: string[] = [];
+  const unreadable = async () => ({ error: 'unreadable' as const });
+  const io = {
+    stdout: (text: string) => output.push(text),
+    stderr() {},
+    async writeFile() {},
+    context: {
+      home: '/h',
+      cwd: '/w',
+      platform: 'linux' as const,
+      env: { PATH: '' },
+      fs: {
+        stat: async () => ({ value: 'directory' as const }),
+        readText: unreadable,
+        list: unreadable,
+        links: async () => ({}),
+        findOnPath: async () => [],
+      },
+      probe: { run: async () => ({ stdout: '', error: 'unavailable' }) },
+    },
+  };
+  // No focus flag, so nothing is filtered; the LSP adapter only runs under --lsp (a view), so scan it directly.
+  await run(['--format', 'json'], io);
+  const report = JSON.parse(output.join('')) as { findings: { code: string; message?: string; kinds?: string[] }[] };
+  const findings = [...report.findings, ...(await lspAdapter.scan(io.context)).findings];
+  const seen = new Set(findings.map(f => f.code));
+  assert.ok(seen.has('unreadable-config') && seen.has('unreadable-directory'));
+  // Rules directories are not a focus component, so their unreadable-directory findings stay tool-level by design.
+  const rulesDirectory = (f: { code: string; message?: string }) =>
+    f.code === 'unreadable-directory' && f.message?.startsWith('config directory');
+  const untagged = findings.filter(f => TAGGED.includes(f.code) && !rulesDirectory(f) && !f.kinds?.length);
+  assert.deepEqual(untagged, []);
 });

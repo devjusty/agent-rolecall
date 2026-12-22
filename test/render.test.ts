@@ -380,3 +380,13 @@ test('Markdown and HTML omit sections outside the view', () => {
     assert.ok(!mcp.includes('Agents (') && !mcp.includes('Developer tools') && !mcp.includes('Comparison ('));
   }
 });
+
+test('component sections name tools known only through findings', () => {
+  const text = renderTerminal({
+    ...report,
+    tools: [],
+    findings: [{ code: 'unreadable-config', severity: 'warning', message: 'x', toolId: 'cursor', kinds: ['mcp'] }],
+    view: ['mcp'],
+  });
+  assert.match(text, /\nMCP servers\n- cursor: none listed; see findings \(1\)\n/);
+});
