@@ -25,6 +25,7 @@ import { grokAdapter as grok } from '../src/adapters/grok.js';
 import { gsdAdapter as gsd } from '../src/adapters/gsd.js';
 import { headroomAdapter as headroom } from '../src/adapters/headroom.js';
 import { headroomDesktopAdapter as headroomDesktop } from '../src/adapters/headroom-desktop.js';
+import { herdrAdapter as herdr } from '../src/adapters/herdr.js';
 import { kiroAdapter as kiro } from '../src/adapters/kiro.js';
 import { lmstudioAdapter as lmstudio } from '../src/adapters/lmstudio.js';
 import { ollamaAdapter as ollama } from '../src/adapters/ollama.js';
@@ -1440,6 +1441,23 @@ test('Headroom Desktop detected from app data dir, XDG override, and its executa
     await mkdir(join(local, 'Headroom'), { recursive: true });
     const windows = await scan({ ...ctx, platform: 'win32', env: { PATH: '', LOCALAPPDATA: local } }, [headroomDesktop]);
     assert.ok(windows.tools[0].evidence.some(e => e.path === join(local, 'Headroom')));
+  }));
+
+test('Herdr is a footprint from its config or state folder, following XDG and Windows locations', async () =>
+  fixture(async ctx => {
+    assert.deepEqual((await scan(ctx, [herdr])).tools, []);
+    await mkdir(join(ctx.home, '.local', 'state', 'herdr'), { recursive: true });
+    assert.deepEqual(toolStates((await scan(ctx, [herdr])).tools), [['herdr', false, true]]);
+
+    const xdg = join(ctx.home, 'xdg-config');
+    await mkdir(join(xdg, 'herdr'), { recursive: true });
+    const custom = await scan({ ...ctx, env: { PATH: '', XDG_CONFIG_HOME: xdg } }, [herdr]);
+    assert.ok(custom.tools[0].evidence.some(e => e.path === join(xdg, 'herdr')));
+
+    const appData = join(ctx.home, 'AppData', 'Roaming');
+    await mkdir(join(appData, 'herdr'), { recursive: true });
+    const windows = await scan({ ...ctx, platform: 'win32', env: { PATH: '', APPDATA: appData } }, [herdr]);
+    assert.ok(windows.tools[0].evidence.some(e => e.path === join(appData, 'herdr')));
   }));
 
 test('Archon detected from ARCHON_HOME, project .archon and executable', async () =>

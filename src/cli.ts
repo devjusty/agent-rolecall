@@ -24,6 +24,7 @@ import { grokAdapter as grok } from './adapters/grok.js';
 import { gsdAdapter as gsd } from './adapters/gsd.js';
 import { headroomAdapter as headroom } from './adapters/headroom.js';
 import { headroomDesktopAdapter as headroomDesktop } from './adapters/headroom-desktop.js';
+import { herdrAdapter as herdr } from './adapters/herdr.js';
 import { kiroAdapter as kiro } from './adapters/kiro.js';
 import { lmstudioAdapter as lmstudio } from './adapters/lmstudio.js';
 import { lspAdapter as lsp } from './adapters/lsp.js';
@@ -178,6 +179,7 @@ const adapters = [
   omo,
   router9,
   headroom,
+  herdr,
   headroomDesktop,
   archon,
   beads,
