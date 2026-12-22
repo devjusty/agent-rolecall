@@ -85,6 +85,6 @@ Findings: `managed Node package directories could not be read` (`info`, once per
 
 - Corepack-managed packages, and mise's experimental identity layout.
 - Yarn, Bun and Deno globals, except where Volta manages them.
-- pip/pipx, cargo, Go, uv, curl-installer and other non-Node package sources (planned: a read-only pip/pipx reader; see the [roadmap](ROADMAP.md)).
+- pip/pipx, cargo, Go, uv, curl-installer and other non-Node package sources (planned: a read-only pip/pipx reader; see the [roadmap](development/ROADMAP.md)).
 - Windows package managers (winget, Scoop, Chocolatey) and nvm-windows.
 - Package-manager stores themselves: a skill linked into a package store (for example `fallow agent install` linking into pnpm's store) is listed as an unverified link, and its finding names the owning package; the store is never opened.

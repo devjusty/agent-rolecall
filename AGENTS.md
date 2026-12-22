@@ -38,9 +38,11 @@ This project is not yet published to npm. Its report schema, repository structur
 
 ## Docs
 
+- `docs/skills.md` lists each agent's skill folders and the skill, container and symlink rules; update it when an adapter's `skills` paths or `adapters/skills.ts` change.
+- `docs/development/` holds contributor docs (roadmap, design notes); top-level `docs/*.md` are user docs.
 - `docs/mcp.md` lists every MCP configuration file and key read per client; update it when an adapter's config paths or `mcpServersFor()` (`adapters/config-parsers.ts`) change.
 - `docs/package-managers.md` documents package-manager probes (trusted dirs, limits, findings) and the install folders read from disk; update it when `src/probe.ts`, `src/sources/` or their findings change.
-- `docs/ROADMAP.md` tracks planned work, a "Not covered" section for known detection gaps, and done items; update it when you add detections or defer work.
+- `docs/development/ROADMAP.md` tracks planned work, a "Not covered" section for known detection gaps, and done items; update it when you add detections or defer work.
 - `docs/superpowers/{specs,plans}/` hold design/plan history (dated). README is the user-facing doc; update it when CLI options or catalog entries change.
 - `.superpowers/` is gitignored scratch.
 
