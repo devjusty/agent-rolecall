@@ -31,27 +31,7 @@ GitHub Copilot CLI and Goose have no executable check because the bare names col
 
 ## Configured MCP servers
 
-MCP components report **configured server names only**. They do not show whether packages are installed, servers are running, or declarations work at runtime. The scanner never starts a server, runs its configured command, contacts a remote endpoint, or reports command arguments, URLs, headers, or environment values. Components retain the source scope; VS Code saved profiles also retain their profile label. JSON, Markdown, and HTML use the common component output; terminal output groups names by host, scope, and profile. `--mcp` focuses the report (every format) on MCP servers, including agents whose config could not be read.
-
-Supported configuration includes:
-
-- **Claude Code:** `~/.claude.json` current-project entry and project `.mcp.json` (`mcpServers`).
-- **Codex:** `$CODEX_HOME/config.toml` or `~/.codex/config.toml`, plus project `.codex/config.toml` (`mcp_servers`).
-- **OpenCode:** user `~/.config/opencode/opencode.json` / `opencode.jsonc` and project-root or `.opencode/` `opencode.json` / `opencode.jsonc` (`mcp.servers`).
-- **Goose:** `~/.config/goose/config.yaml` or `%APPDATA%/Block/goose/config/config.yaml` (`extensions`).
-- **Cursor:** user `~/.cursor/mcp.json` and project `.cursor/mcp.json` (`mcpServers`).
-- **Cline:** `CLINE_MCP_SETTINGS_PATH`, `~/.cline/data/settings/cline_mcp_settings.json`, and project `.cline/settings.json` (`mcpServers`).
-- **Gemini CLI:** `~/.gemini/settings.json` and project `.gemini/settings.json` (`mcpServers`).
-- **Kiro:** `~/.kiro/settings/mcp.json` and project `.kiro/settings/mcp.json` (`mcpServers`).
-- **Amp:** user `~/.config/amp/settings.json` or `settings.jsonc` and project `.amp/settings.json` or `settings.jsonc` (`amp.mcpServers`).
-- **Windsurf:** user `~/.codeium/windsurf/mcp_config.json` (`mcpServers`).
-- **Devin:** user `~/.config/devin/mcp_config.json` or `%APPDATA%/devin/mcp_config.json`; project `.devin/mcp_config.json` and `.devin/mcp_config.local.json` (`mcpServers`).
-- **Grok Build:** `$GROK_HOME/config.toml` or `~/.grok/config.toml`, project `.grok/config.toml` (`mcp_servers`), plus documented Claude/Cursor-compatible files.
-- **Antigravity:** user `~/.gemini/config/mcp_config.json` (also the legacy `~/.gemini/antigravity/mcp_config.json`) and project `.agents/mcp_config.json` (`mcpServers`).
-- **GitHub Copilot CLI:** `$COPILOT_HOME/mcp-config.json` or `~/.copilot/mcp-config.json`, plus project `.mcp.json` (`mcpServers`).
-- **VS Code:** stable and Insiders `User/mcp.json`, saved profiles' `mcp.json`, and current-project `.vscode/mcp.json` (`servers`).
-
-JSONC, TOML, and Goose YAML are parsed only at these client-specific locations. VS Code profile discovery is bounded. Other clients, custom roots, formats, and server registries are not covered. These documented paths were not verified against every client version or a real installation.
+Configured MCP server names are listed under each agent; see [MCP servers](mcp.md) for the files and keys read per client, output, findings, and gaps.
 
 ## Configured LSP servers (opt-in, `--lsp`)
 

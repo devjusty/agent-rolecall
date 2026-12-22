@@ -91,7 +91,7 @@ The HTML report is self-contained and can be opened locally. Markdown and HTML i
 
 ## What it recognizes
 
-Coding agents: Claude Code, OpenCode, Codex, Cursor, Windsurf, Devin, Grok Build, Cline, fx, Crush, Gemini CLI, Antigravity, GitHub Copilot CLI, Goose, Amp, and Kiro. See [Coding agents](docs/agents.md) for detection sources, caveats, and configured MCP coverage.
+Coding agents: Claude Code, OpenCode, Codex, Cursor, Windsurf, Devin, Grok Build, Cline, fx, Crush, Gemini CLI, Antigravity, GitHub Copilot CLI, Goose, Amp, and Kiro. See [Coding agents](docs/agents.md) for detection sources and caveats, and [MCP servers](docs/mcp.md) for which MCP configuration files are read.
 
 Developer tools: 9Router, Agent Browser, Archon, Beads, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, Ollama, and Visual Studio Code (and Insiders). See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
 
