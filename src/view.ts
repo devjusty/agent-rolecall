@@ -6,9 +6,11 @@ import type { Component, Finding, Report, Tool } from './model.js';
 // narrow each other, and flags of the same kind add up.
 export type FocusFlag = 'agents' | 'developer-tools' | 'skills' | 'plugins' | 'hooks' | 'mcp' | 'lsp';
 
+export const focusFlags: readonly FocusFlag[] = ['agents', 'developer-tools', 'skills', 'plugins', 'hooks', 'mcp', 'lsp'];
+
 const categoryOf: Partial<Record<FocusFlag, Tool['category']>> = { agents: 'agent', 'developer-tools': 'developer-tool' };
 
-const componentKindOf: Partial<Record<FocusFlag, Component['kind']>> = {
+export const componentKindOf: Partial<Record<FocusFlag, Component['kind']>> = {
   skills: 'skill',
   plugins: 'plugin',
   hooks: 'hook',

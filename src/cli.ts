@@ -138,7 +138,9 @@ function render(report: Report, options: Options, columns?: number): string {
   if (options.format === 'json') return renderJson(report);
   if (options.format === 'md') return renderMarkdown(report);
   if (options.format === 'html') return renderHtml(report);
-  return renderTerminal(report, options.expanded, options.skills, options.output ? undefined : columns);
+  // Temporary until focus flags land: --skills maps to a skills view.
+  const viewed = options.skills ? { ...report, view: ['skills'] } : report;
+  return renderTerminal(viewed, options.expanded, options.output ? undefined : columns);
 }
 
 export async function run(argv: string[], io: CliIo): Promise<number> {

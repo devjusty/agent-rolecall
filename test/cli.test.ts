@@ -205,7 +205,7 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
           encoding: 'utf8',
         });
         const report = JSON.parse(json.stdout);
-        const wrapped = renderTerminal(report, false, false, 38);
+        const wrapped = renderTerminal(report, false, 38);
         assert.match(wrapped, /MCP user \(default\): alpha-mcp,\n {22}zeta-mcp/);
       }
     }

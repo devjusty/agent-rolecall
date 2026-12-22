@@ -1,5 +1,5 @@
 import type { Component, Report, Tool } from '../model.js';
-import { basisText, summaryLine, tilde } from './shared.js';
+import { basisText, summaryLine, tilde, viewLine, visibleSections } from './shared.js';
 
 // `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
 function list(indent: string, label: string, items: string[], width?: number): string[] {
@@ -36,7 +36,7 @@ function footprintBasis(tool: Tool): string {
   return tool.footprint && text ? `: ${text}` : '';
 }
 
-// `<label> <scope>[ (profile)]: names` per scope and profile, for name-only components such as MCP and LSP servers.
+// `[<label> ]<scope>[ (profile)]: names` per scope and profile, for name-only components such as MCP and LSP servers.
 function scopedLines(tool: Tool, kind: Component['kind'], label: string, width?: number): string[] {
   const groups = new Map<string, { scope: string; profile?: string; names: Set<string> }>();
   for (const component of tool.components) {
@@ -52,7 +52,9 @@ function scopedLines(tool: Tool, kind: Component['kind'], label: string, width?:
         ['user', 'project', 'system'].indexOf(a.scope) - ['user', 'project', 'system'].indexOf(b.scope) ||
         (a.profile ?? '').localeCompare(b.profile ?? ''),
     )
-    .flatMap(group => list('  ', `${label} ${group.scope}${group.profile ? ` (${group.profile})` : ''}`, [...group.names].sort(), width));
+    .flatMap(group =>
+      list('  ', `${label ? `${label} ` : ''}${group.scope}${group.profile ? ` (${group.profile})` : ''}`, [...group.names].sort(), width),
+    );
 }
 
 function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
@@ -126,9 +128,31 @@ function skillSection(report: Report, width?: number): string[] {
   return ['Skills', ...(lines.length ? [...lines, total] : ['- None detected'])];
 }
 
+const componentTitles: Record<Component['kind'], string> = {
+  skill: 'Skills',
+  plugin: 'Plugins',
+  hook: 'Hooks',
+  mcp: 'MCP servers',
+  lsp: 'LSP servers',
+  cli: 'CLI',
+  config: 'Config',
+};
+
+// One focused component section: each tool with that kind, then its names grouped by scope (and profile).
+function componentSection(report: Report, kind: Component['kind'], width?: number): string[] {
+  if (kind === 'skill') return skillSection(report, width);
+  const lines = report.tools.flatMap(tool => {
+    const scoped = scopedLines(tool, kind, '', width);
+    return scoped.length ? [`- ${tool.name}`, ...scoped] : [];
+  });
+  return [componentTitles[kind], ...(lines.length ? lines : ['- None detected'])];
+}
+
 // `width` (terminal columns) enables wrapping of long lists; omit it for unwrapped output (pipes, files).
-export function renderTerminal(report: Report, expanded = false, skills = false, width?: number): string {
+// `report.view` (set by focus flags) decides which sections are shown.
+export function renderTerminal(report: Report, expanded = false, width?: number): string {
   const home = report.scope.home;
+  const visible = visibleSections(report);
   const agents = report.tools.filter(tool => tool.category === 'agent');
   const developers = report.tools.filter(tool => tool.category === 'developer-tool');
   const section = (title: string, tools: Tool[]): string[] => [
@@ -136,12 +160,15 @@ export function renderTerminal(report: Report, expanded = false, skills = false,
     ...(tools.length ? tools.flatMap(tool => entry(tool, expanded, home, width)) : ['- None detected']),
     '',
   ];
+  const view = viewLine(report);
   const lines = [
     'Agent Inventory',
     `Scope: ${report.scope.home} + ${report.scope.cwd}`,
+    ...(view ? [view] : []),
     '',
-    // --skills is a focused view: the skills section replaces the agent and developer-tool lists.
-    ...(skills ? [...skillSection(report, width), ''] : [...section('Agents', agents), ...section('Developer tools', developers)]),
+    ...(visible.agents ? section('Agents', agents) : []),
+    ...(visible.developerTools ? section('Developer tools', developers) : []),
+    ...visible.components.flatMap(kind => [...componentSection(report, kind, width), '']),
     `Findings: ${report.findings.length}`,
   ];
   if (expanded)
@@ -151,6 +178,6 @@ export function renderTerminal(report: Report, expanded = false, skills = false,
           `- ${finding.severity.toUpperCase()} ${finding.toolId || 'scan'}: ${finding.message}${finding.path ? ` (${tilde(finding.path, home)})` : ''}`,
       ),
     );
-  if (!skills) lines.push('', `Summary: ${summaryLine(report)}`);
+  lines.push('', `Summary: ${summaryLine(report)}`);
   return `${lines.join('\n')}\n`;
 }
