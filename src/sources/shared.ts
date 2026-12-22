@@ -3,6 +3,8 @@ import type { Adapter, Evidence, Finding, ScanContext, Tool } from '../model.js'
 
 const managerBinary = { homebrew: 'brew', npm: 'npm', pnpm: 'pnpm', dpkg: 'dpkg-query', rpm: 'rpm' } as const;
 
+const failureReason: Record<string, string> = { timeout: ' (timed out)', 'too-large': ' (output too large)' };
+
 export async function packages(
   context: ScanContext,
   manager: 'homebrew' | 'npm' | 'pnpm' | 'dpkg' | 'rpm',
@@ -20,7 +22,7 @@ export async function packages(
         ? manager === 'npm' || manager === 'pnpm'
           ? `${manager} not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)`
           : `${manager} not probed (not in trusted dirs)`
-        : `${manager} inventory unavailable`;
+        : `${manager} inventory unavailable${failureReason[result.error] || ''}`;
     return { tools: [], findings: [{ code: 'package-source-unavailable', severity: 'info', message }] };
   }
   let parsed: unknown;

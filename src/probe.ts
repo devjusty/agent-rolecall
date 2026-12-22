@@ -26,6 +26,19 @@ type Runner = (
   },
 ) => Promise<{ stdout: string }>;
 
+// `brew info --json=v2 --installed` builds ~1.5 MB of JSON and takes 2-4s on a busy machine, so it
+// gets more room than the other managers, whose listings are small and fast.
+const mib = 1024 * 1024;
+const limits = { timeout: 5000, maxBuffer: 2 * mib };
+const sourceLimits: Partial<Record<keyof typeof commands, typeof limits>> = { homebrew: { timeout: 15_000, maxBuffer: 8 * mib } };
+
+function failure(error: unknown): 'timeout' | 'too-large' | 'unavailable' {
+  const { killed, signal, code } = (error || {}) as { killed?: boolean; signal?: string; code?: string };
+  if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'too-large';
+  if (killed && signal === 'SIGTERM') return 'timeout';
+  return 'unavailable';
+}
+
 const trustedDirectories = ['/usr/bin', '/bin', '/usr/local/bin', '/opt/homebrew/bin', '/home/linuxbrew/.linuxbrew/bin'];
 type Manager = keyof typeof commands;
 async function resolveManager(source: Manager): Promise<string | undefined> {
@@ -69,8 +82,7 @@ export function createMetadataProbe(
         const probePath = [managerDir, ...trustedDirectories.filter(dir => dir !== managerDir)].join(':');
         const { stdout } = await runner(file, args, {
           shell: false,
-          timeout: 5000,
-          maxBuffer: 2 * 1024 * 1024,
+          ...(sourceLimits[source] || limits),
           cwd: '/',
           env: {
             PATH: probePath,
@@ -93,8 +105,8 @@ export function createMetadataProbe(
           },
         });
         return { stdout };
-      } catch {
-        return { stdout: '', error: 'unavailable' };
+      } catch (error) {
+        return { stdout: '', error: failure(error) };
       }
     },
   };
