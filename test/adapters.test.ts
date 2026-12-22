@@ -421,7 +421,10 @@ test('Claude Code honors an absolute CLAUDE_CONFIG_DIR for its user files and .c
     // A relative value is ignored, so the default folder is used.
     ctx.env.CLAUDE_CONFIG_DIR = 'claude-alt';
     const fallback = toolOf(await scan(ctx, [claude]), 'claude-code');
-    assert.deepEqual(fallback.components.filter(c => c.kind === 'skill').map(c => c.name), ['stale']);
+    assert.deepEqual(
+      fallback.components.filter(c => c.kind === 'skill').map(c => c.name),
+      ['stale'],
+    );
   }));
 
 test('disabled Claude plugins are not reported as configured capabilities', async () =>
