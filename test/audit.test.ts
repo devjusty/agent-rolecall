@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { audit, compare } from '../src/audit.js';
+import { audit, compare, mergeFindings } from '../src/audit.js';
 import type { Adapter, Evidence, Finding, Report, ScanContext, Tool } from '../src/model.js';
 import { sanitizeReport } from '../src/redact.js';
 import { scan } from '../src/scan.js';
@@ -35,7 +35,7 @@ test('audits missing references, deduplicates components, and compares without c
   assert.ok(findings.some(item => item.code === 'missing-reference'));
   const comparison = compare(
     [agent, { ...agent, id: 'herdr', category: 'developer-tool', capabilities: [], installed: true, footprint: false }],
-    findings,
+    mergeFindings(findings),
   );
   assert.deepEqual(
     comparison.tools.map(tool => tool.id),
@@ -55,6 +55,54 @@ test('audits missing references, deduplicates components, and compares without c
   const report = await scan(context, [adapter]);
   assert.equal(report.tools[0].components.length, 1);
   assert.equal(report.comparison.tools[0].findings.warning, 1);
+});
+
+test('findings about one path from several tools merge into one; path-less findings stay apart', () => {
+  const findings = mergeFindings([
+    {
+      code: 'malformed-config',
+      severity: 'warning',
+      message: 'Configuration is malformed',
+      toolId: 'grok',
+      path: '/h/.cursor/mcp.json',
+      kinds: ['mcp'],
+    },
+    {
+      code: 'malformed-config',
+      severity: 'warning',
+      message: 'Configuration is malformed',
+      toolId: 'cursor',
+      path: '/h/.cursor/mcp.json',
+      kinds: ['hook'],
+    },
+    {
+      code: 'malformed-config',
+      severity: 'warning',
+      message: 'Configuration is malformed',
+      toolId: 'cursor-agent',
+      path: '/h/.cursor/mcp.json',
+    },
+    {
+      code: 'malformed-config',
+      severity: 'warning',
+      message: 'Configuration is malformed',
+      toolId: 'cursor',
+      path: '/h/.cursor/hooks.json',
+    },
+    { code: 'malformed-package-metadata', severity: 'warning', message: 'npm returned an invalid package entry' },
+    { code: 'malformed-package-metadata', severity: 'warning', message: 'npm returned an invalid package entry' },
+  ]);
+  assert.deepEqual(
+    findings.map(f => [f.path ?? null, f.toolIds ?? null, f.kinds ?? null]),
+    [
+      [null, null, null],
+      [null, null, null],
+      ['/h/.cursor/hooks.json', ['cursor'], null],
+      ['/h/.cursor/mcp.json', ['cursor', 'cursor-agent', 'grok'], ['mcp', 'hook']],
+    ],
+  );
+  const counts = compare([{ ...agent, id: 'cursor-agent' }], findings).tools[0].findings;
+  assert.equal(counts.warning, 1);
 });
 
 test('removes credential values, command strings and sensitive path segments before rendering', () => {

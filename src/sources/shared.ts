@@ -1,5 +1,5 @@
 import type { PackageSource } from '../catalog.js';
-import type { Adapter, Finding, ScanContext, Tool } from '../model.js';
+import type { Adapter, AdapterFinding, ScanContext, Tool } from '../model.js';
 import { PROBED_PACKAGE_NAME, packageTool, validVersion } from './package-record.js';
 
 type Manager = 'homebrew' | 'npm' | 'pnpm' | 'dpkg' | 'rpm';
@@ -46,7 +46,7 @@ export async function packages(
     };
   }
   const tools: Tool[] = [];
-  const findings: Finding[] = [];
+  const findings: AdapterFinding[] = [];
   try {
     for (const item of entries(parsed).slice(0, 10000)) {
       if (!item || typeof item.name !== 'string' || !PROBED_PACKAGE_NAME.test(item.name) || !validVersion(item.version)) {

@@ -144,10 +144,11 @@ function findingOnlyLines(report: Report, kind: Component['kind']): string[] {
   const nameOf = toolNamer(report);
   const counts = new Map<string, number>();
   for (const finding of report.findings) {
-    if (!finding.toolId || !finding.kinds?.includes(kind)) continue;
-    const tool = report.tools.find(item => item.id === finding.toolId);
-    if (tool?.components.some(c => c.kind === kind)) continue;
-    counts.set(finding.toolId, (counts.get(finding.toolId) ?? 0) + 1);
+    if (!finding.kinds?.includes(kind)) continue;
+    for (const id of finding.toolIds ?? []) {
+      const tool = report.tools.find(item => item.id === id);
+      if (!tool?.components.some(c => c.kind === kind)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
   }
   return [...counts].map(([id, n]) => `- ${nameOf(id)}: none listed; see findings (${n})`);
 }
@@ -195,7 +196,7 @@ export function renderTerminal(report: Report, expanded = false, width?: number)
     lines.push(
       ...report.findings.map(
         finding =>
-          `- ${finding.severity.toUpperCase()} ${finding.toolId || 'scan'}: ${finding.message}${finding.path ? ` (${tilde(finding.path, home)})` : ''}`,
+          `- ${finding.severity.toUpperCase()} ${finding.toolIds?.join(', ') || 'scan'}: ${finding.message}${finding.path ? ` (${tilde(finding.path, home)})` : ''}`,
       ),
     );
   lines.push('', `Summary: ${summaryLine(report)}`);

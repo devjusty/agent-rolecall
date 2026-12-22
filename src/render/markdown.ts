@@ -69,7 +69,7 @@ export function renderMarkdown(report: Report): string {
     '| --- | --- | --- | --- |',
     ...report.findings.map(
       finding =>
-        `| ${finding.severity} | ${cell(finding.toolId ? nameOf(finding.toolId) : 'scan')} | ${cell(finding.message)} | ${finding.path ? home(finding.path) : '—'} |`,
+        `| ${finding.severity} | ${cell(finding.toolIds ? finding.toolIds.map(nameOf).join(', ') : 'scan')} | ${cell(finding.message)} | ${finding.path ? home(finding.path) : '—'} |`,
     ),
     '',
   ].join('\n');

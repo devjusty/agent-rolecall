@@ -37,7 +37,7 @@ const report: Report = {
       installSources: ['homebrew'],
     },
   ],
-  findings: [{ code: 'malformed-config', severity: 'warning', message: 'Invalid <config>', toolId: 'agent', path }],
+  findings: [{ code: 'malformed-config', severity: 'warning', message: 'Invalid <config>', toolIds: ['agent'], path }],
   comparison: {
     tools: [
       { id: 'agent', installed: false, footprint: true, capabilities: ['skills'], findings: { info: 0, warning: 1, error: 0 } },
@@ -210,7 +210,7 @@ test('terminal shortens home paths, collapses extra executables, counts sections
   const sample: Report = {
     ...report,
     findings: [
-      { code: 'x', severity: 'warning', message: 'w', toolId: 'cursor', path: '/home/a/.cursor/x' },
+      { code: 'x', severity: 'warning', message: 'w', toolIds: ['cursor'], path: '/home/a/.cursor/x' },
       { code: 'y', severity: 'info', message: 'i' },
     ],
     tools: [
@@ -262,7 +262,7 @@ test('Markdown and HTML show footprint basis, component scope and tool names', (
     comparison: {
       tools: [{ id: 'devin', installed: false, footprint: true, capabilities: [], findings: { info: 0, warning: 0, error: 0 } }],
     },
-    findings: [{ code: 'c', severity: 'info', message: 'm', toolId: 'devin' }],
+    findings: [{ code: 'c', severity: 'info', message: 'm', toolIds: ['devin'] }],
   };
   const md = renderMarkdown(withTools);
   assert.ok(md.includes('| Devin | not installed; footprint: config only |'));
@@ -299,7 +299,7 @@ test('Markdown and HTML add counts, a summary, short home paths and a readable t
     generatedAt: '2026-12-18T21:28:45.949Z',
     scope: { ...report.scope, home },
     tools: [tool],
-    findings: [{ code: 'c', severity: 'warning', message: 'm', toolId: 'a', path: `${home}/.a/x` }],
+    findings: [{ code: 'c', severity: 'warning', message: 'm', toolIds: ['a'], path: `${home}/.a/x` }],
   };
   const md = renderMarkdown(r);
   for (const text of [
@@ -385,7 +385,7 @@ test('component sections name tools known only through findings', () => {
   const text = renderTerminal({
     ...report,
     tools: [],
-    findings: [{ code: 'unreadable-config', severity: 'warning', message: 'x', toolId: 'cursor', kinds: ['mcp'] }],
+    findings: [{ code: 'unreadable-config', severity: 'warning', message: 'x', toolIds: ['cursor'], kinds: ['mcp'] }],
     view: ['mcp'],
   });
   assert.match(text, /\nMCP servers\n- cursor: none listed; see findings \(1\)\n/);

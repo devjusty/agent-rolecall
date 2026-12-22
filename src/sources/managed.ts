@@ -1,11 +1,11 @@
 import { join } from 'node:path';
 import { catalog, classify, type PackageSource } from '../catalog.js';
-import type { Adapter, Finding, ScanContext, Tool } from '../model.js';
+import type { Adapter, AdapterFinding, ScanContext, Tool } from '../model.js';
 import { NODE_PACKAGE_NAME, packageTool, validVersion } from './package-record.js';
 
 const MAX_VERSIONS = 64;
 
-type Result = { tools: Tool[]; findings: Finding[] };
+type Result = { tools: Tool[]; findings: AdapterFinding[] };
 type ClassificationSource = 'npm' | 'pnpm';
 type InstallSource = ClassificationSource | 'volta' | 'mise';
 
