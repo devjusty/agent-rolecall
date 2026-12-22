@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type CliIo, run } from '../src/cli.js';
@@ -81,6 +81,13 @@ test('unknown flags fail usage, help and version do not scan', async () => {
   assert.equal(await run(['--help'], help.io), 0);
   assert.ok(help.output[0].includes('--format'));
   assert.equal(await run(['--version'], help.io), 0);
+});
+
+test('--version matches the package.json version', async () => {
+  const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
+  const fixture = io();
+  assert.equal(await run(['--version'], fixture.io), 0);
+  assert.equal(fixture.output.join('').trim(), pkg.version);
 });
 
 test('ordinary adapter findings do not make partial scans fail', async () => {

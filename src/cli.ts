@@ -99,7 +99,7 @@ const exits: Record<string, Exit> = {
   '--help': help,
   '-help': help,
   '-H': help,
-  '--version': { code: 0, stdout: '0.0.1\n' },
+  '--version': { code: 0, stdout: '0.1.0\n' },
 };
 const focusArgs = new Map(focusFlags.map(flag => [`--${flag}`, flag]));
 // A value flag returns the options it sets, or undefined when its value is missing or invalid.
