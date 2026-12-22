@@ -29,7 +29,11 @@ This project is not yet published to npm. Its report schema, repository structur
 - Package-manager probing (`src/probe.ts`) uses `execFile` with `shell: false`, trusted dirs only, offline env flags, `cwd: '/'`, 5s timeout. Keep that hardening when changing it.
 - Anything reaching a report must survive `sanitizeReport` (URLs, tokens, `.env` paths, command-like strings become `[REDACTED]`).
 - Exit codes: `2` bad usage, `1` incomplete scan or unwritable `--output`, `0` otherwise. README documents these; keep in sync.
-- `--version` output is hardcoded in `src/cli.ts`; keep it equal to the `package.json` (and `package-lock.json`) version.
+- `--version` output is hardcoded in `src/cli.ts`; keep it equal to the `package.json` version (a test in `test/cli.test.ts` enforces this).
+
+## Publishing
+
+- Published to npm as `rolecall` by `.github/workflows/publish.yml` on a `v*` tag, using npm trusted publishing (OIDC, provenance); the tag must equal `package.json`'s version. `prepack` cleans `dist/` and rebuilds, so stale compiled files never ship. Check contents with `npm pack --dry-run`.
 
 ## Docs
 

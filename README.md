@@ -2,22 +2,21 @@
 
 Find the coding agents and selected developer tools visible on your machine, then see which configuration, skills, hooks, and plugins they leave in your home directory and current project. Rolecall is a **read-only, offline scanner**: it reports evidence and potential problems without running discovered agent code.
 
-Requires **Node.js 22 or newer**. This package is not published to npm, so start from a local clone:
-
-```sh
-npm install
-npm run build
-node bin/rolecall.mjs
-```
-
-Run the CLI **from the project you want to inspect**, using the absolute path to your clone's entry point (the relative `node bin/...` form only works inside the clone):
+Requires **Node.js 22 or newer**. Run it **from the project you want to inspect**:
 
 ```sh
 cd /path/to/your/project
-node /path/to/rolecall/bin/rolecall.mjs
+npx rolecall
 ```
 
-The examples below use the short form for brevity. The scan covers your home directory and the current working directory; it does not walk all projects on your machine. If the package is published to npm later, `npx rolecall` will be the corresponding package invocation.
+Or install it globally:
+
+```sh
+npm install --global rolecall
+rolecall
+```
+
+The scan covers your home directory and the current working directory; it does not walk all projects on your machine.
 
 An _illustrative_ terminal report (not output from your machine):
 
@@ -48,18 +47,18 @@ Plugins found in configuration or plugin directories are listed under their tool
 
 ```sh
 # Show findings beneath the terminal overview
-node bin/rolecall.mjs --audit
+rolecall --audit
 
 # Focus on part of the inventory (combinable)
-node bin/rolecall.mjs --agents --skills
+rolecall --agents --skills
 
 # Save reports instead of printing to stdout
-node bin/rolecall.mjs --format json --output inventory.json
-node bin/rolecall.mjs --format md --output inventory.md
-node bin/rolecall.mjs --format html --output inventory.html
+rolecall --format json --output inventory.json
+rolecall --format md --output inventory.md
+rolecall --format html --output inventory.html
 
-node bin/rolecall.mjs --help
-node bin/rolecall.mjs --version
+rolecall --help
+rolecall --version
 ```
 
 | Option                              | Behavior                                                                                                                                                                                                                   |
@@ -81,9 +80,9 @@ node bin/rolecall.mjs --version
 Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear; component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
 
 ```sh
-node bin/rolecall.mjs --agents --skills                    # agents' skills only
-node bin/rolecall.mjs --skills --mcp                       # skills and MCP servers, any tool
-node bin/rolecall.mjs --mcp --format md --output mcp.md    # save a focused Markdown report
+rolecall --agents --skills                    # agents' skills only
+rolecall --skills --mcp                       # skills and MCP servers, any tool
+rolecall --mcp --format md --output mcp.md    # save a focused Markdown report
 ```
 
 A focused report says so: the terminal, Markdown and HTML show a `View: ...` line, and JSON gets a `view` array (for example `["agents", "skills"]`; absent for a full report, `schemaVersion` stays 1). Findings follow the view: scan-wide findings always show, a tool's findings show in tool views, and in component views only findings about those components show (JSON `kinds` on each finding). A tool whose config cannot be read stays visible in a component view with its warning. Markdown and HTML leave out tables the view excludes; component views show only the Components and Findings tables. The exit code always comes from the full scan, so a focus never hides an incomplete scan. `--audit` expands findings within the active view.
@@ -140,10 +139,25 @@ What this means in practice:
 ## Development
 
 ```sh
-npm install
+pnpm install
 npm run build
 npm test
 node bin/rolecall.mjs --help
 ```
 
 The CLI is defined in `src/cli.ts`; the curated product/package mappings live in `src/catalog.ts`, agent-specific filesystem checks in `src/adapters/`, package metadata readers in `src/sources/`, and output formats in `src/render/`. Tests live in `test/`. `npm test` builds the TypeScript project and runs the compiled Node test suite.
+
+### Releasing
+
+Releases publish from GitHub Actions (`.github/workflows/publish.yml`) with npm trusted publishing, so no npm token is stored. To release, bump the version in `package.json` and in `--version` (`src/cli.ts`), merge, then push a matching tag:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The workflow refuses to publish when the tag does not match `package.json`.
+
+## License
+
+MIT
