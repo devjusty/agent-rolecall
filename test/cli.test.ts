@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { type CliIo, run } from '../src/cli.js';
+import { type CliIo, fitStatusLine, run } from '../src/cli.js';
 import type { ScanContext } from '../src/model.js';
 import { renderTerminal } from '../src/render/terminal.js';
 import { focusFlags } from '../src/view.js';
@@ -63,6 +63,57 @@ test('output writes a single requested file without stdout contamination', async
   assert.equal(fixture.files.length, 1);
   assert.equal(fixture.files[0].path, 'report.md');
   assert.match(fixture.files[0].text, /# Rolecall/);
+});
+
+test('a scanning line is shown during the scan and erased before the report prints', async () => {
+  const fixture = io();
+  const events: string[] = [];
+  fixture.io.progress = text => events.push(`progress:${text}`);
+  const stdout = fixture.io.stdout;
+  fixture.io.stdout = text => {
+    events.push('stdout');
+    stdout(text);
+  };
+  assert.equal(await run([], fixture.io), 0);
+  assert.deepEqual(events, ["progress:Roll call: checking who's here in ~ and /work...", 'progress:', 'stdout']);
+
+  // Home is shortened to ~, and only named once when it is the current directory.
+  events.length = 0;
+  (fixture.io.context as ScanContext).home = '/work';
+  await run([], fixture.io);
+  assert.equal(events[0], "progress:Roll call: checking who's here in ~...");
+  events.length = 0;
+  (fixture.io.context as ScanContext).cwd = '/work/repo';
+  await run([], fixture.io);
+  assert.equal(events[0], "progress:Roll call: checking who's here in ~ and ~/repo...");
+
+  // Help and usage errors do not scan, so they show no scanning line.
+  events.length = 0;
+  await run(['--help'], fixture.io);
+  await run(['--bogus'], fixture.io);
+  assert.ok(events.every(event => !event.startsWith('progress')));
+});
+
+test('the status line is cut to fit the terminal and never wraps', () => {
+  const line = "Roll call: checking who's here in ~ and ~/code/rolecall...";
+  assert.equal(fitStatusLine(line), line);
+  assert.equal(fitStatusLine(line, 80), line);
+  assert.equal(fitStatusLine(line, 20), 'Roll call: check...');
+  for (const columns of [1, 3, 7]) assert.equal(fitStatusLine(line, columns), '');
+  // Wide characters take two cells: 'in ~/文档/项目' must not fill more than columns - 1 cells.
+  const wide = fitStatusLine('in ~/文档/项目/文档/项目', 16);
+  const cells = [...wide].reduce((sum, ch) => sum + ((ch.codePointAt(0) ?? 0) < 0x80 ? 1 : 2), 0);
+  assert.ok(cells < 16, `${wide} uses ${cells} cells`);
+  assert.ok(wide.endsWith('...'));
+  // A newline or tab in a folder name must not break the line.
+  assert.equal(fitStatusLine('in ~/a\nb\tc\u001b[2J', 80), 'in ~/a?b?c?[2J');
+  assert.equal(fitStatusLine('in ~/a\nb'), 'in ~/a?b');
+});
+
+test('the bin shows no scanning line when stderr is not a terminal', () => {
+  const result = spawnSync(process.execPath, [resolve('bin/rolecall.mjs'), '--format', 'json'], { encoding: 'utf8' });
+  assert.equal(result.stderr.includes('Roll call'), false);
+  assert.doesNotThrow(() => JSON.parse(result.stdout));
 });
 
 test('unknown flags fail usage, help and version do not scan', async () => {

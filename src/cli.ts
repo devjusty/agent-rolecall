@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { agentBrowserAdapter as agentBrowser } from './adapters/agent-browser.js';
 import { ampAdapter as amp } from './adapters/amp.js';
 import { antigravityAdapter as antigravity } from './adapters/antigravity.js';
 import { antigravityCliAdapter as antigravityCli } from './adapters/antigravity-cli.js';
@@ -7,6 +8,7 @@ import { archonAdapter as archon } from './adapters/archon.js';
 import { beadsAdapter as beads } from './adapters/beads.js';
 import { claudeAdapter as claude } from './adapters/claude.js';
 import { clineAdapter as cline } from './adapters/cline.js';
+import { coderabbitAdapter as coderabbit } from './adapters/coderabbit.js';
 import { codexAdapter as codex } from './adapters/codex.js';
 import { copilotAdapter as copilot } from './adapters/copilot.js';
 import { crushAdapter as crush } from './adapters/crush.js';
@@ -23,6 +25,7 @@ import { grokAdapter as grok } from './adapters/grok.js';
 import { gsdAdapter as gsd } from './adapters/gsd.js';
 import { headroomAdapter as headroom } from './adapters/headroom.js';
 import { headroomDesktopAdapter as headroomDesktop } from './adapters/headroom-desktop.js';
+import { herdrAdapter as herdr } from './adapters/herdr.js';
 import { kiroAdapter as kiro } from './adapters/kiro.js';
 import { lmstudioAdapter as lmstudio } from './adapters/lmstudio.js';
 import { lspAdapter as lsp } from './adapters/lsp.js';
@@ -39,6 +42,7 @@ import { createMetadataProbe } from './probe.js';
 import { renderHtml } from './render/html.js';
 import { renderJson } from './render/json.js';
 import { renderMarkdown } from './render/markdown.js';
+import { tilde } from './render/shared.js';
 import { renderTerminal } from './render/terminal.js';
 import { scan } from './scan.js';
 import { dpkgAdapter as dpkg } from './sources/dpkg.js';
@@ -90,6 +94,8 @@ export type CliIo = {
   writeFile(path: string, text: string): Promise<void>;
   context?: ScanContext;
   columns?: number;
+  // Transient status on an interactive stderr: called with a message while scanning, then with '' to erase it.
+  progress?(text: string): void;
 };
 
 const formats = ['terminal', 'json', 'md', 'html'] as const;
@@ -168,12 +174,15 @@ const adapters = [
   goose,
   amp,
   kiro,
+  coderabbit,
   fallow,
   ecc,
   omo,
   router9,
   headroom,
+  herdr,
   headroomDesktop,
+  agentBrowser,
   archon,
   beads,
   gsd,
@@ -187,6 +196,34 @@ function render(report: Report, options: Options, columns?: number): string {
   if (options.format === 'md') return renderMarkdown(report);
   if (options.format === 'html') return renderHtml(report);
   return renderTerminal(report, options.expanded, options.output ? undefined : columns);
+}
+
+// Cuts the status line so it never wraps (a wrapped line would leave its first rows behind when erased). Non-ASCII
+// characters count as two cells, which may cut early but never overflows; too narrow a terminal gets no line.
+export function fitStatusLine(status: string, columns?: number): string {
+  // Control characters (a newline or tab in a folder name) would break the single-line status: show them as '?'.
+  const isControl = (code: number): boolean => code < 0x20 || (code >= 0x7f && code < 0xa0);
+  const chars = [...status].map(ch => (isControl(ch.codePointAt(0) ?? 0) ? '?' : ch));
+  const text = chars.join('');
+  if (!columns) return text;
+  const cells = (ch: string): number => ((ch.codePointAt(0) ?? 0) < 0x80 ? 1 : 2);
+  if (chars.reduce((sum, ch) => sum + cells(ch), 0) < columns) return text;
+  if (columns < 8) return '';
+  let out = '';
+  let used = 0;
+  for (const ch of chars) {
+    if (used + cells(ch) > columns - 4) break;
+    out += ch;
+    used += cells(ch);
+  }
+  return `${out}...`;
+}
+
+// The transient status line: the two places scanned, home and the current directory, with home shortened to ~.
+function rollCallLine(context: ScanContext): string {
+  const home = tilde(context.home, context.home);
+  const where = context.cwd === context.home ? home : `${home} and ${tilde(context.cwd, context.home)}`;
+  return `Roll call: checking who's here in ${where}...`;
 }
 
 export async function run(argv: string[], io: CliIo): Promise<number> {
@@ -205,8 +242,10 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
       fs: createReadonlyFs(),
       probe: createMetadataProbe(process.env),
     };
+    io.progress?.(rollCallLine(context));
     // --lsp is opt-in: without it the LSP adapter never runs, so default reports are unchanged.
     const report = await scan(context, parsed.view.has('lsp') ? [...adapters, lsp] : adapters);
+    io.progress?.('');
     // The exit code comes from the full scan, so a focus view never hides an incomplete scan.
     const code = report.findings.some(finding => finding.code === 'scan-incomplete') ? 1 : 0;
     const text = render(focusReport(report, parsed.view), parsed, io.columns);
@@ -214,6 +253,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     else io.stdout(text);
     return code;
   } catch {
+    io.progress?.('');
     io.stderr('Inventory could not complete.\n');
     return 1;
   }

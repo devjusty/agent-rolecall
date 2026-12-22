@@ -38,10 +38,14 @@ export const catalog: CatalogEntry[] = [
   },
   {
     id: 'oh-my-openagent',
-    name: 'Oh My OpenAgent',
+    name: 'Oh My OpenAgent (OmO)',
     category: 'developer-tool',
-    packages: { npm: ['oh-my-openagent', 'oh-my-opencode'], pnpm: ['oh-my-openagent', 'oh-my-opencode'] },
-    executables: ['oh-my-openagent', 'oh-my-opencode'],
+    packages: {
+      npm: ['omo-ai', 'oh-my-openagent', 'oh-my-opencode'],
+      pnpm: ['omo-ai', 'oh-my-openagent', 'oh-my-opencode'],
+    },
+    // `omo` is the native binary and the omo-ai launcher; the unrelated npm package `omo` (2022) also installs one.
+    executables: ['omo', 'oh-my-openagent', 'oh-my-opencode', 'omo-agent-toolkit', 'lazycodex', 'lazycodex-ai'],
   },
   {
     id: '9router',
@@ -64,20 +68,22 @@ export const catalog: CatalogEntry[] = [
     name: 'Beads',
     category: 'developer-tool',
     packages: { 'homebrew-formula': ['beads'], npm: ['@beads/bd'], pnpm: ['@beads/bd'] },
-    executables: ['bd'],
+    // Homebrew installs `beads` with `bd` as a link to it; npm and the install script install `bd`.
+    executables: ['bd', 'beads'],
   },
   {
     id: 'gsd-core',
     name: 'GSD Core',
     category: 'developer-tool',
     packages: { npm: ['@opengsd/gsd-core'], pnpm: ['@opengsd/gsd-core'] },
-    executables: ['gsd-core', 'gsd-tools'],
+    // The package's bin entries; usually run through npx, so rarely on PATH.
+    executables: ['gsd-core', 'gsd-tools', 'gsd-mcp-server', 'gsd_run'],
   },
   {
     id: 'ollama',
     name: 'Ollama',
     category: 'developer-tool',
-    packages: { 'homebrew-formula': ['ollama'], 'homebrew-cask': ['ollama-app'] },
+    packages: { 'homebrew-formula': ['ollama'], 'homebrew-cask': ['ollama-app', 'ollama-binary'] },
     executables: ['ollama'],
   },
   {
@@ -100,7 +106,16 @@ export const catalog: CatalogEntry[] = [
     name: 'ECC',
     category: 'developer-tool',
     packages: { npm: ['ecc-universal'], pnpm: ['ecc-universal'] },
-    executables: ['ecc-install', 'ecc-universal'],
+    // The package's bin entries, except the bare `ecc` (too generic).
+    executables: ['ecc-install', 'ecc-universal', 'ecc-control-pane', 'ecc-memory-mcp', 'ecc-plan-canvas', 'ecc-ui-canvas'],
+  },
+  {
+    id: 'coderabbit',
+    name: 'CodeRabbit CLI',
+    category: 'developer-tool',
+    packages: { 'homebrew-cask': ['coderabbit'] },
+    // Its `cr` alias is not checked: the name is too short to be distinctive.
+    executables: ['coderabbit'],
   },
   {
     id: 'fallow',

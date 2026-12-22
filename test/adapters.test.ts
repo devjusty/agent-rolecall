@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { agentBrowserAdapter as agentBrowser } from '../src/adapters/agent-browser.js';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
 import { antigravityAdapter as antigravityApp } from '../src/adapters/antigravity.js';
 import { antigravityIdeAdapter as antigravityIde } from '../src/adapters/antigravity-ide.js';
@@ -9,6 +10,7 @@ import { archonAdapter as archon } from '../src/adapters/archon.js';
 import { beadsAdapter as beads } from '../src/adapters/beads.js';
 import { claudeAdapter as claude } from '../src/adapters/claude.js';
 import { clineAdapter as cline } from '../src/adapters/cline.js';
+import { coderabbitAdapter as coderabbit } from '../src/adapters/coderabbit.js';
 import { codexAdapter as codex } from '../src/adapters/codex.js';
 import { copilotAdapter as copilot } from '../src/adapters/copilot.js';
 import { crushAdapter as crush } from '../src/adapters/crush.js';
@@ -24,6 +26,7 @@ import { grokAdapter as grok } from '../src/adapters/grok.js';
 import { gsdAdapter as gsd } from '../src/adapters/gsd.js';
 import { headroomAdapter as headroom } from '../src/adapters/headroom.js';
 import { headroomDesktopAdapter as headroomDesktop } from '../src/adapters/headroom-desktop.js';
+import { herdrAdapter as herdr } from '../src/adapters/herdr.js';
 import { kiroAdapter as kiro } from '../src/adapters/kiro.js';
 import { lmstudioAdapter as lmstudio } from '../src/adapters/lmstudio.js';
 import { ollamaAdapter as ollama } from '../src/adapters/ollama.js';
@@ -1306,6 +1309,28 @@ test('fx corroborates executable with fx-specific footprint and suppresses ambig
     );
   }));
 
+test('ECC is found by the install state each of its targets writes', async () =>
+  fixture(async ctx => {
+    const files = [
+      join(ctx.home, '.codex', 'ecc-install-state.json'),
+      join(ctx.home, '.grok', 'ecc', 'install-state.json'),
+      join(ctx.home, '.gemini', 'config', 'plugins', 'ecc', 'ecc-install-state.json'),
+      join(ctx.cwd, '.cursor', 'ecc-install-state.json'),
+      join(ctx.cwd, '.agents', 'ecc-install-state.json'),
+    ];
+    for (const file of files) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, '{}');
+      const report = await scan(ctx, [ecc]);
+      assert.deepEqual(
+        report.tools[0]?.evidence.map(e => e.path),
+        [file],
+        file,
+      );
+      await rm(file);
+    }
+  }));
+
 test('ECC detected from install state footprint and npm executable', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.home, '.claude', 'ecc'), { recursive: true });
@@ -1355,6 +1380,37 @@ test('OpenCode lists V1 tuple, V2 object plugins and both plugin directories', a
     assert.deepEqual(names, ['@c/plugin', 'a-plugin', 'b-plugin', 'new.ts', 'old.ts']);
     assert.equal(JSON.stringify(report).includes('CANARY'), false);
     assert.match(renderTerminal(report), /Plugins: @c\/plugin, a-plugin, b-plugin, new\.ts, old\.ts/);
+  }));
+
+test('OmO follows OMO_HOME, binary-install state and project .omo files up to home', async () =>
+  fixture(async ctx => {
+    // ctx.cwd is a sibling of home in the fixture; put the project under home to test the upward walk.
+    const project = join(ctx.home, 'code', 'repo', 'pkg');
+    await mkdir(project, { recursive: true });
+    await mkdir(join(ctx.home, 'code', '.omo'), { recursive: true });
+    await writeFile(join(ctx.home, 'code', '.omo', 'omo.jsonc'), '{}');
+    const walked = await scan({ ...ctx, cwd: project }, [omo]);
+    assert.deepEqual(
+      walked.tools[0].evidence.map(e => [e.path, e.scope]),
+      [[join(ctx.home, 'code', '.omo', 'omo.jsonc'), 'project']],
+    );
+
+    const custom = join(ctx.home, 'omo-home');
+    await mkdir(custom);
+    await writeFile(join(custom, 'install.json'), '{}');
+    const moved = await scan({ ...ctx, env: { ...ctx.env, OMO_HOME: custom } }, [omo]);
+    assert.deepEqual(
+      moved.tools[0].evidence.map(e => e.path),
+      [join(custom, 'install.json')],
+    );
+    assert.deepEqual((await scan({ ...ctx, env: { ...ctx.env, OMO_HOME: 'omo-home' } }, [omo])).tools, []);
+
+    // A native binary run from outside PATH leaves only its provisioned runtime.
+    await mkdir(join(ctx.home, '.omo', 'binary-runtime', '1.0.0'), { recursive: true });
+    assert.deepEqual(
+      (await scan(ctx, [omo])).tools[0].evidence.map(e => e.path),
+      [join(ctx.home, '.omo', 'binary-runtime')],
+    );
   }));
 
 test('review fixes: URL plugin names, Gemini extension files, dot skill dirs, bare .omo', async () =>
@@ -1433,6 +1489,121 @@ test('Headroom Desktop detected from app data dir, XDG override, and its executa
     await chmod(join(bin, 'headroom-desktop'), 0o755);
     const installed = await scan({ ...ctx, env: { PATH: bin } }, [headroomDesktop, generic]);
     assert.deepEqual(toolStates(installed.tools), [['headroom-desktop', true, true]]);
+
+    // Windows keeps it in %LOCALAPPDATA%/Headroom (dirs::data_local_dir).
+    const local = join(ctx.home, 'AppData', 'Local');
+    await mkdir(join(local, 'Headroom'), { recursive: true });
+    const windows = await scan({ ...ctx, platform: 'win32', env: { PATH: '', LOCALAPPDATA: local } }, [headroomDesktop]);
+    assert.ok(windows.tools[0].evidence.some(e => e.path === join(local, 'Headroom')));
+  }));
+
+test('Herdr is a footprint from its config or state folder, following XDG and Windows locations', async () =>
+  fixture(async ctx => {
+    assert.deepEqual((await scan(ctx, [herdr])).tools, []);
+    await mkdir(join(ctx.home, '.local', 'state', 'herdr'), { recursive: true });
+    assert.deepEqual(toolStates((await scan(ctx, [herdr])).tools), [['herdr', false, true]]);
+
+    const xdg = join(ctx.home, 'xdg-config');
+    await mkdir(join(xdg, 'herdr'), { recursive: true });
+    const custom = await scan({ ...ctx, env: { PATH: '', XDG_CONFIG_HOME: xdg } }, [herdr]);
+    assert.ok(custom.tools[0].evidence.some(e => e.path === join(xdg, 'herdr')));
+
+    const appData = join(ctx.home, 'AppData', 'Roaming');
+    await mkdir(join(appData, 'herdr'), { recursive: true });
+    const windows = await scan({ ...ctx, platform: 'win32', env: { PATH: '', APPDATA: appData } }, [herdr]);
+    assert.ok(windows.tools[0].evidence.some(e => e.path === join(appData, 'herdr')));
+
+    // Without APPDATA/LOCALAPPDATA, Herdr falls back to the profile's AppData folders.
+    const local = join(ctx.home, 'AppData', 'Local', 'herdr');
+    await mkdir(local, { recursive: true });
+    const bare = await scan({ ...ctx, platform: 'win32', env: { PATH: '' } }, [herdr]);
+    assert.deepEqual(
+      bare.tools[0].evidence.map(e => e.path),
+      [join(appData, 'herdr'), local],
+    );
+  }));
+
+test('Agent Browser is a footprint from ~/.agent-browser or a project agent-browser.json', async () =>
+  fixture(async ctx => {
+    assert.deepEqual((await scan(ctx, [agentBrowser])).tools, []);
+    await mkdir(join(ctx.home, '.agent-browser'));
+    await writeFile(join(ctx.cwd, 'agent-browser.json'), '{}');
+    const report = await scan(ctx, [agentBrowser]);
+    assert.deepEqual(toolStates(report.tools), [['agent-browser', false, true]]);
+    assert.deepEqual(
+      report.tools[0].evidence.map(e => [e.path, e.scope]),
+      [
+        [join(ctx.home, '.agent-browser'), 'user'],
+        [join(ctx.cwd, 'agent-browser.json'), 'project'],
+      ],
+    );
+  }));
+
+test('9Router on Windows keeps its data in %APPDATA%/9router', async () =>
+  fixture(async ctx => {
+    const appData = join(ctx.home, 'AppData', 'Roaming');
+    await mkdir(join(appData, '9router'), { recursive: true });
+    assert.deepEqual((await scan(ctx, [router9])).tools, []);
+    const report = await scan({ ...ctx, platform: 'win32', env: { PATH: '', APPDATA: appData } }, [router9]);
+    assert.deepEqual(
+      report.tools[0].evidence.map(e => e.path),
+      [join(appData, '9router')],
+    );
+  }));
+
+test('Beads user config and endpoint pin files are footprints, in every documented config folder', async () =>
+  fixture(async ctx => {
+    for (const file of [
+      join(ctx.home, '.config', 'bd', 'config.yaml'),
+      join(ctx.home, '.config', 'beads', 'trusted-endpoints.json'),
+      join(ctx.home, 'Library', 'Application Support', 'bd', 'config.yaml'),
+    ]) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, '');
+      const report = await scan({ ...ctx, platform: 'darwin' }, [beads]);
+      assert.deepEqual(
+        report.tools[0]?.evidence.map(e => [e.path, e.scope]),
+        [[file, 'user']],
+        file,
+      );
+      await rm(file);
+    }
+    await mkdir(join(ctx.home, '.beads'));
+    assert.deepEqual(toolStates((await scan(ctx, [beads])).tools), [['beads', false, true]]);
+  }));
+
+test('Ollama app folders on macOS and Windows are footprints', async () =>
+  fixture(async ctx => {
+    const mac = join(ctx.home, 'Library', 'Application Support', 'Ollama');
+    await mkdir(mac, { recursive: true });
+    const onMac = await scan({ ...ctx, platform: 'darwin' }, [ollama]);
+    assert.deepEqual(
+      onMac.tools[0].evidence.map(e => e.path),
+      [mac],
+    );
+    const local = join(ctx.home, 'AppData', 'Local');
+    await mkdir(join(local, 'Programs', 'Ollama'), { recursive: true });
+    const onWindows = await scan({ ...ctx, platform: 'win32', env: { PATH: '', LOCALAPPDATA: local } }, [ollama]);
+    assert.deepEqual(
+      onWindows.tools[0].evidence.map(e => e.path),
+      [join(local, 'Programs', 'Ollama')],
+    );
+  }));
+
+test('LM Studio app data folders are footprints on macOS and Linux', async () =>
+  fixture(async ctx => {
+    const mac = join(ctx.home, 'Library', 'Application Support', 'LM Studio');
+    await mkdir(mac, { recursive: true });
+    assert.deepEqual(
+      (await scan({ ...ctx, platform: 'darwin' }, [lmstudio])).tools[0].evidence.map(e => e.path),
+      [mac],
+    );
+    const linux = join(ctx.home, '.config', 'LM Studio');
+    await mkdir(linux, { recursive: true });
+    assert.deepEqual(
+      (await scan({ ...ctx, platform: 'linux' }, [lmstudio])).tools[0].evidence.map(e => e.path),
+      [linux],
+    );
   }));
 
 test('Archon detected from ARCHON_HOME, project .archon and executable', async () =>
@@ -1498,6 +1669,30 @@ test('GSD Core detected from install manifest and executable, not bare .planning
     await chmod(join(bin, 'gsd-tools'), 0o755);
     const installed = await scan({ ...ctx, env: { PATH: bin } }, [gsd, generic]);
     assert.deepEqual(toolStates(installed.tools), [['gsd-core', true, true]]);
+  }));
+
+test('GSD Core finds its manifest in every runtime folder of its registry and absolute overrides', async () =>
+  fixture(async ctx => {
+    for (const parts of [['.cursor'], ['.gemini', 'antigravity-cli'], ['.pi', 'agent'], ['.codeium', 'windsurf'], ['.agents']]) {
+      const dir = join(ctx.home, ...parts);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'gsd-file-manifest.json'), '{}');
+      const report = await scan(ctx, [gsd]);
+      assert.deepEqual(toolStates(report.tools), [['gsd-core', false, true]], parts.join('/'));
+      await rm(join(dir, 'gsd-file-manifest.json'));
+    }
+
+    const custom = join(ctx.home, 'qwen-alt');
+    await mkdir(custom);
+    await writeFile(join(custom, 'gsd-file-manifest.json'), '{}');
+    assert.deepEqual((await scan(ctx, [gsd])).tools, []);
+    // A relative override is ignored; an absolute one is followed.
+    assert.deepEqual((await scan({ ...ctx, env: { ...ctx.env, QWEN_CONFIG_DIR: 'qwen-alt' } }, [gsd])).tools, []);
+    const followed = await scan({ ...ctx, env: { ...ctx.env, QWEN_CONFIG_DIR: custom } }, [gsd]);
+    assert.deepEqual(
+      followed.tools[0].evidence.map(e => e.path),
+      [join(custom, 'gsd-file-manifest.json')],
+    );
   }));
 
 test('Copilot CLI, Goose, Amp and Kiro inventory config footprints without claiming shared paths', async () =>
@@ -1711,6 +1906,30 @@ test('footprint basis says what the footprint rests on', async () =>
     const report = await scan(ctx, [ecc, windsurf, generic]);
     assert.deepEqual(report.tools.find(t => t.id === 'ecc')?.basis, ['config']);
     assert.deepEqual(report.tools.find(t => t.id === 'windsurf')?.basis, ['instructions']);
+  }));
+
+test('CodeRabbit CLI is installed by its executable and a footprint by ~/.coderabbit or repository config', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.coderabbit'));
+    await writeFile(join(ctx.home, '.coderabbit', 'auth.json'), '{"token":"secret-value"}');
+    await writeFile(join(ctx.cwd, '.coderabbit.yaml'), 'reviews: {}\n');
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'coderabbit'), '');
+    await chmod(join(bin, 'coderabbit'), 0o755);
+
+    const report = await scan({ ...ctx, env: { PATH: bin } }, [coderabbit, generic]);
+    assert.deepEqual(toolStates(report.tools), [['coderabbit', true, true]]);
+    const tool = toolOf(report, 'coderabbit');
+    assert.deepEqual(
+      tool.evidence.filter(e => e.kind !== 'executable').map(e => [e.path, e.scope]),
+      [
+        [join(ctx.home, '.coderabbit'), 'user'],
+        [join(ctx.cwd, '.coderabbit.yaml'), 'project'],
+      ],
+    );
+    // Only presence is checked: the sign-in file's contents never reach the report.
+    assert.equal(JSON.stringify(report).includes('secret-value'), false);
   }));
 
 test('Fallow project config files create footprint only and .fallow cache does not', async () =>
