@@ -1474,6 +1474,16 @@ test('Beads detected from project .beads, BEADS_DIR and bd executable', async ()
     assert.deepEqual(toolStates(installed.tools), [['beads', true, true]]);
   }));
 
+test('GSD Core finds its Claude manifest under an absolute CLAUDE_CONFIG_DIR', async () =>
+  fixture(async ctx => {
+    const dir = join(ctx.home, 'claude-alt');
+    await mkdir(dir);
+    await writeFile(join(dir, 'gsd-file-manifest.json'), '{}');
+    assert.deepEqual(toolStates((await scan(ctx, [gsd])).tools), []);
+    ctx.env.CLAUDE_CONFIG_DIR = dir;
+    assert.deepEqual(toolStates((await scan(ctx, [gsd])).tools), [['gsd-core', false, true]]);
+  }));
+
 test('GSD Core detected from install manifest and executable, not bare .planning', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.cwd, '.planning'), { recursive: true });
