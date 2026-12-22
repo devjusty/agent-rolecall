@@ -6,6 +6,7 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ### Added
 
+- CodeRabbit CLI as a developer tool: the `coderabbit` executable, Homebrew cask `coderabbit`, and the `~/.coderabbit` folder (presence only) or repository `.coderabbit.yaml`, `.coderabbit.yml`, `.coderabbit.config.ts` and `.coderabbit/`.
 - A `Roll call: checking who's here in ~ and <current directory>...` line on stderr while the scan runs, shown only when stderr is a terminal and erased before the report prints.
 - GitHub Copilot in VS Code as its own agent entry (`vscode-copilot`); repository `.github/copilot-instructions.md`, `.github/instructions/` and `.github/skills/` are listed under it and the Copilot CLI.
 
@@ -21,7 +22,7 @@ First public release: a read-only, offline scanner that inventories the coding a
 ### Added
 
 - **Coding agents:** Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, GitHub Copilot in VS Code, Goose, Amp and Kiro, each reported as `installed` (executable or package found) and/or `footprint` (configuration or resources found), with the evidence behind it. See [docs/agents.md](docs/agents.md).
-- **Developer tools:** 9Router, Agent Browser, Archon, Beads, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, Ollama, and Visual Studio Code (and Insiders). See [docs/developer-tools.md](docs/developer-tools.md).
+- **Developer tools:** 9Router, Agent Browser, Archon, Beads, CodeRabbit CLI, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, Ollama, and Visual Studio Code (and Insiders). See [docs/developer-tools.md](docs/developer-tools.md).
 - **Package-manager evidence** from Homebrew, npm, pnpm, and on Linux dpkg and rpm (fixed read-only queries from trusted system directories only), plus nvm, fnm, pnpm global homes, Volta and mise read from disk. See [docs/package-managers.md](docs/package-managers.md).
 - **Skills** per agent, including container folders and symlinked skills; shared skill roots (`~/.agents/skills` and friends) are reported once, unattributed. See [docs/skills.md](docs/skills.md).
 - **MCP servers:** configured server names per client, scope and VS Code profile, never commands, URLs or environment values. See [docs/mcp.md](docs/mcp.md).
