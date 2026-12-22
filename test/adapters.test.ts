@@ -9,6 +9,7 @@ import { archonAdapter as archon } from '../src/adapters/archon.js';
 import { beadsAdapter as beads } from '../src/adapters/beads.js';
 import { claudeAdapter as claude } from '../src/adapters/claude.js';
 import { clineAdapter as cline } from '../src/adapters/cline.js';
+import { coderabbitAdapter as coderabbit } from '../src/adapters/coderabbit.js';
 import { codexAdapter as codex } from '../src/adapters/codex.js';
 import { copilotAdapter as copilot } from '../src/adapters/copilot.js';
 import { crushAdapter as crush } from '../src/adapters/crush.js';
@@ -1711,6 +1712,30 @@ test('footprint basis says what the footprint rests on', async () =>
     const report = await scan(ctx, [ecc, windsurf, generic]);
     assert.deepEqual(report.tools.find(t => t.id === 'ecc')?.basis, ['config']);
     assert.deepEqual(report.tools.find(t => t.id === 'windsurf')?.basis, ['instructions']);
+  }));
+
+test('CodeRabbit CLI is installed by its executable and a footprint by ~/.coderabbit or repository config', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.coderabbit'));
+    await writeFile(join(ctx.home, '.coderabbit', 'auth.json'), '{"token":"secret-value"}');
+    await writeFile(join(ctx.cwd, '.coderabbit.yaml'), 'reviews: {}\n');
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'coderabbit'), '');
+    await chmod(join(bin, 'coderabbit'), 0o755);
+
+    const report = await scan({ ...ctx, env: { PATH: bin } }, [coderabbit, generic]);
+    assert.deepEqual(toolStates(report.tools), [['coderabbit', true, true]]);
+    const tool = toolOf(report, 'coderabbit');
+    assert.deepEqual(
+      tool.evidence.filter(e => e.kind !== 'executable').map(e => [e.path, e.scope]),
+      [
+        [join(ctx.home, '.coderabbit'), 'user'],
+        [join(ctx.cwd, '.coderabbit.yaml'), 'project'],
+      ],
+    );
+    // Only presence is checked: the sign-in file's contents never reach the report.
+    assert.equal(JSON.stringify(report).includes('secret-value'), false);
   }));
 
 test('Fallow project config files create footprint only and .fallow cache does not', async () =>

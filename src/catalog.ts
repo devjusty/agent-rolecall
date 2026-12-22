@@ -103,6 +103,14 @@ export const catalog: CatalogEntry[] = [
     executables: ['ecc-install', 'ecc-universal'],
   },
   {
+    id: 'coderabbit',
+    name: 'CodeRabbit CLI',
+    category: 'developer-tool',
+    packages: { 'homebrew-cask': ['coderabbit'] },
+    // Its `cr` alias is not checked: the name is too short to be distinctive.
+    executables: ['coderabbit'],
+  },
+  {
     id: 'fallow',
     name: 'Fallow',
     category: 'developer-tool',

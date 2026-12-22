@@ -7,6 +7,7 @@ import { archonAdapter as archon } from './adapters/archon.js';
 import { beadsAdapter as beads } from './adapters/beads.js';
 import { claudeAdapter as claude } from './adapters/claude.js';
 import { clineAdapter as cline } from './adapters/cline.js';
+import { coderabbitAdapter as coderabbit } from './adapters/coderabbit.js';
 import { codexAdapter as codex } from './adapters/codex.js';
 import { copilotAdapter as copilot } from './adapters/copilot.js';
 import { crushAdapter as crush } from './adapters/crush.js';
@@ -171,6 +172,7 @@ const adapters = [
   goose,
   amp,
   kiro,
+  coderabbit,
   fallow,
   ecc,
   omo,

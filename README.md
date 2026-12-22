@@ -93,7 +93,7 @@ The HTML report is self-contained and can be opened locally. Markdown and HTML i
 
 Coding agents: Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, GitHub Copilot in VS Code, Goose, Amp, and Kiro. See [Coding agents](docs/agents.md) for detection sources and caveats, and [MCP servers](docs/mcp.md) for which MCP configuration files are read.
 
-Developer tools: 9Router, Agent Browser, Archon, Beads, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, Ollama, and Visual Studio Code (and Insiders). See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
+Developer tools: 9Router, Agent Browser, Archon, Beads, CodeRabbit CLI, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, Ollama, and Visual Studio Code (and Insiders). See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
 
 The scan checks supported files and directories for configuration, skills, hooks, plugins, MCP declarations, and rules. It reads bounded configuration data to identify _presence and capability_, not to reproduce settings or command bodies. Skill folders, containers of skills, and symlinked skills are covered in [Skills](docs/skills.md). Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
 
