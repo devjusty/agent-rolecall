@@ -57,6 +57,22 @@ async function linkStatus(context: ScanContext, target: string, manifest: string
   return chained ? 'unverified' : 'missing';
 }
 
+// Package that owns a link target, read from the path text only: the segment after the last `node_modules`
+// (npm and Yarn globals, pnpm's store and `.pnpm` layouts). The target itself is never opened.
+const PACKAGE_IN_PATH = /[\\/]node_modules[\\/]((?:@[\w.-]+[\\/])?[\w.-]+)(?=[\\/]|$)/g;
+
+function owningPackage(target: string): string | undefined {
+  const last = [...target.matchAll(PACKAGE_IN_PATH)].at(-1)?.[1];
+  return last?.replace('\\', '/');
+}
+
+function outsideRootsMessage(target: string): string {
+  const owner = owningPackage(target);
+  return owner
+    ? `Skill link points into the ${owner} package, outside known skill directories`
+    : 'Skill link points outside known skill directories';
+}
+
 // Symlinked skills (e.g. ~/.claude/skills/x -> ../../.agents/skills/x). Links are never followed or read:
 // the raw target is resolved textually and only trusted inside known skill roots.
 export async function addLinkedSkills(
@@ -79,7 +95,7 @@ export async function addLinkedSkills(
         code: 'skill-link-outside-roots',
         kinds: ['skill'],
         severity: 'info',
-        message: 'Skill link points outside known skill directories',
+        message: outsideRootsMessage(target),
         path,
         toolId: id,
       });

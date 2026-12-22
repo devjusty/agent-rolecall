@@ -237,7 +237,16 @@ test('fx uses FX_HOME profile and discovers scoped configuration and skills with
         .filter((component: { kind: string }) => component.kind === 'skill')
         .map((component: { name: string }) => component.name)
         .sort(),
-      ['design', 'local', 'review', 'shared'],
+      ['design', 'review'],
+    );
+    // Shared .agents/skills roots belong to the unattributed `generic` entry, never to fx.
+    const shared = report.tools.find((tool: { id: string }) => tool.id === 'generic');
+    assert.deepEqual(
+      shared.components
+        .filter((component: { kind: string }) => component.kind === 'skill')
+        .map((component: { name: string }) => component.name)
+        .sort(),
+      ['local', 'shared'],
     );
     assert.equal(output[0].includes('CANARY'), false);
     assert.equal(
@@ -1306,6 +1315,26 @@ test('symlinked skills are surfaced without being followed: linked, broken, outs
       /abs-real \(linked\), broken \(broken link\), chained \(unverified link\), escape \(unverified link\), nomani \(broken link\), own, real \(linked\)/,
     );
     assert.match(text, /Total: 7 skill entries, 6 unique/);
+  }));
+
+test('skill links into a package name the owning package without following the link', async () =>
+  fixture(async ctx => {
+    const skills = join(ctx.home, '.claude', 'skills');
+    await mkdir(skills, { recursive: true });
+    const store = join(ctx.home, 'Library', 'pnpm', 'store', 'v11', 'links', '@', 'fallow', '3.56.0', 'abc', 'node_modules');
+    await symlink(join(store, 'fallow', 'skills', 'fallow'), join(skills, 'fallow'));
+    await symlink(join(ctx.home, 'lib', 'node_modules', '@acme', 'kit', 'skills', 'kit'), join(skills, 'kit'));
+    await symlink(join(ctx.home, 'elsewhere', 'plain'), join(skills, 'plain'));
+    await symlink(join(ctx.home, 'lib', 'node_modules', 'outer', 'node_modules', 'inner', 'skills'), join(skills, 'nested'));
+    const report = await scan(ctx, [claude]);
+    const message = (name: string) =>
+      report.findings.find(f => f.code === 'skill-link-outside-roots' && f.path === join(skills, name))?.message;
+    assert.equal(message('fallow'), 'Skill link points into the fallow package, outside known skill directories');
+    assert.equal(message('kit'), 'Skill link points into the @acme/kit package, outside known skill directories');
+    assert.equal(message('plain'), 'Skill link points outside known skill directories');
+    assert.equal(message('nested'), 'Skill link points into the inner package, outside known skill directories');
+    const skill = report.tools[0].components.find(c => c.kind === 'skill' && c.name === 'fallow');
+    assert.equal(skill?.status, 'unverified');
   }));
 
 test('ReadonlyFs.links lists symlink names and raw targets only, never through a symlinked directory', async () =>
