@@ -1,15 +1,21 @@
 import type { Comparison, Finding, Tool } from './model.js';
 
+const managedLayouts = [
+  { source: 'npm', path: /[\\/]lib[\\/]node_modules[\\/]/ },
+  { source: 'pnpm', path: /[\\/]global[\\/]/ },
+] as const;
+
 export function audit(tools: Tool[], findings: Finding[]): Finding[] {
   const confirmedPackages = new Set(tools.filter(tool => tool.evidence.some(item => item.kind === 'package')).map(tool => tool.id));
-  const managedCovered = new Set<string>();
-  for (const tool of tools) {
-    for (const item of tool.evidence) {
-      if (item.detector !== 'managed') continue;
-      if (tool.installSources.includes('npm') && /[\\/]lib[\\/]node_modules[\\/]/.test(item.path)) managedCovered.add('npm');
-      if (tool.installSources.includes('pnpm') && /[\\/]global[\\/]/.test(item.path)) managedCovered.add('pnpm');
-    }
-  }
+  // npm/pnpm "not probed" findings are moot when managed.ts already read that manager's globals from disk.
+  const managedCovered = new Set<string>(
+    tools.flatMap(tool =>
+      tool.evidence
+        .filter(item => item.detector === 'managed')
+        .flatMap(item => managedLayouts.filter(layout => tool.installSources.includes(layout.source) && layout.path.test(item.path)))
+        .map(layout => layout.source),
+    ),
+  );
   const output = findings.filter(finding => {
     if (finding.code === 'ambiguous-executable' && finding.toolId && confirmedPackages.has(finding.toolId)) return false;
     if (finding.code === 'package-source-unavailable' && finding.message.includes('not probed')) {
@@ -26,18 +32,20 @@ export function audit(tools: Tool[], findings: Finding[]): Finding[] {
       seen.add(key);
       return true;
     });
-    for (const component of tool.components) {
-      if (component.status === 'missing' && ['hook', 'skill'].includes(component.kind)) {
-        output.push({
-          code: 'missing-reference',
-          kinds: [component.kind],
-          severity: 'warning',
-          message: `Referenced ${component.kind} is missing`,
-          toolId: tool.id,
-          path: component.referencedPath,
-        });
-      }
-    }
+    output.push(
+      ...tool.components
+        .filter(component => component.status === 'missing' && ['hook', 'skill'].includes(component.kind))
+        .map(
+          (component): Finding => ({
+            code: 'missing-reference',
+            kinds: [component.kind],
+            severity: 'warning',
+            message: `Referenced ${component.kind} is missing`,
+            toolId: tool.id,
+            path: component.referencedPath,
+          }),
+        ),
+    );
   }
   return output.sort((a, b) => `${a.toolId || ''}:${a.code}:${a.path || ''}`.localeCompare(`${b.toolId || ''}:${b.code}:${b.path || ''}`));
 }

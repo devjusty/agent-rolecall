@@ -426,6 +426,22 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
   );
 });
 
+test('package entries are validated at the name and version length limits', async () => {
+  const npmOutput = JSON.stringify({
+    dependencies: {
+      'agent-browser': { version: '1'.repeat(128) },
+      'oh-my-openagent': {},
+      '@anthropic-ai/claude-code': { version: '1'.repeat(129) },
+      fallow: { version: 3 },
+      'bad name': { version: '1' },
+      ['a'.repeat(257)]: { version: '1' },
+    },
+  });
+  const report = await scan(context({ ...output, npm: npmOutput }), [npm]);
+  assert.deepEqual(report.tools.map(tool => tool.id).sort(), ['agent-browser', 'oh-my-openagent']);
+  assert.equal(report.findings.filter(finding => finding.message === 'npm returned an invalid package entry').length, 4);
+});
+
 test('pnpm dependency maps are recognized and malformed package versions remain local warnings', async () => {
   const ctx = context({
     ...output,
