@@ -2,24 +2,24 @@
 
 Rolecall recognizes these developer tools:
 
-| Developer tool                                                                                    | Executable checked                  | Recognized installed package metadata                                 |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------- |
-| 9Router ([decolua/9router](https://github.com/decolua/9router))                                   | `9router`                           | npm/pnpm `9router`                                                    |
-| Agent Browser ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser))         | `agent-browser`                     | npm/pnpm `agent-browser`; Homebrew formula `agent-browser`            |
-| Archon ([coleam00/Archon](https://github.com/coleam00/Archon))                                    | `archon`                            | Homebrew formula `archon` (tap `coleam00/archon`)                     |
-| Beads ([gastownhall/beads](https://github.com/gastownhall/beads))                                 | `bd`                                | npm/pnpm `@beads/bd`; Homebrew formula `beads`                        |
-| CodeRabbit CLI ([docs](https://docs.coderabbit.ai/cli))                                           | `coderabbit`                        | Homebrew cask `coderabbit`                                            |
-| ECC ([affaan-m/ECC](https://github.com/affaan-m/ECC))                                             | `ecc-install`, `ecc-universal`      | npm/pnpm `ecc-universal`                                              |
-| Fallow                                                                                            | `fallow`                            | npm/pnpm `fallow`                                                     |
-| GSD Core ([open-gsd/gsd-core](https://github.com/open-gsd/gsd-core))                              | `gsd-core`, `gsd-tools`             | npm/pnpm `@opengsd/gsd-core`                                          |
-| Headroom ([headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom))                | `headroom`                          | —                                                                     |
-| Headroom Desktop ([gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop))      | `headroom-desktop`                  | Homebrew cask `headroom`; dpkg `headroom`                             |
-| Herdr ([herdrdev/herdr](https://github.com/herdrdev/herdr))                                       | `herdr`                             | Homebrew formula `herdr`                                              |
-| LM Studio                                                                                         | `lms`                               | Homebrew cask `lm-studio`                                             |
-| Oh My OpenAgent ([code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)) | `oh-my-openagent`, `oh-my-opencode` | npm/pnpm `oh-my-openagent`, `oh-my-opencode`                          |
-| Ollama                                                                                            | `ollama`                            | Homebrew formula `ollama`; Homebrew cask `ollama-app`                 |
-| Visual Studio Code                                                                                | `code`                              | Homebrew cask `visual-studio-code`; dpkg/rpm `code`                   |
-| Visual Studio Code Insiders                                                                       | `code-insiders`                     | Homebrew cask `visual-studio-code@insiders`; dpkg/rpm `code-insiders` |
+| Developer tool                                                                                    | Executable checked                                   | Recognized installed package metadata                                 |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------- |
+| 9Router ([decolua/9router](https://github.com/decolua/9router))                                   | `9router`                                            | npm/pnpm `9router`                                                    |
+| Agent Browser ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser))         | `agent-browser`                                      | npm/pnpm `agent-browser`; Homebrew formula `agent-browser`            |
+| Archon ([coleam00/Archon](https://github.com/coleam00/Archon))                                    | `archon`                                             | Homebrew formula `archon` (tap `coleam00/archon`)                     |
+| Beads ([gastownhall/beads](https://github.com/gastownhall/beads))                                 | `bd`                                                 | npm/pnpm `@beads/bd`; Homebrew formula `beads`                        |
+| CodeRabbit CLI ([docs](https://docs.coderabbit.ai/cli))                                           | `coderabbit`                                         | Homebrew cask `coderabbit`                                            |
+| ECC ([affaan-m/ECC](https://github.com/affaan-m/ECC))                                             | `ecc-install`, `ecc-universal`                       | npm/pnpm `ecc-universal`                                              |
+| Fallow                                                                                            | `fallow`                                             | npm/pnpm `fallow`                                                     |
+| GSD Core ([open-gsd/gsd-core](https://github.com/open-gsd/gsd-core))                              | `gsd-core`, `gsd-tools`, `gsd-mcp-server`, `gsd_run` | npm/pnpm `@opengsd/gsd-core`                                          |
+| Headroom ([headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom))                | `headroom`                                           | —                                                                     |
+| Headroom Desktop ([gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop))      | `headroom-desktop`                                   | Homebrew cask `headroom`; dpkg `headroom`                             |
+| Herdr ([herdrdev/herdr](https://github.com/herdrdev/herdr))                                       | `herdr`                                              | Homebrew formula `herdr`                                              |
+| LM Studio                                                                                         | `lms`                                                | Homebrew cask `lm-studio`                                             |
+| Oh My OpenAgent ([code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)) | `oh-my-openagent`, `oh-my-opencode`                  | npm/pnpm `oh-my-openagent`, `oh-my-opencode`                          |
+| Ollama                                                                                            | `ollama`                                             | Homebrew formula `ollama`; Homebrew cask `ollama-app`                 |
+| Visual Studio Code                                                                                | `code`                                               | Homebrew cask `visual-studio-code`; dpkg/rpm `code`                   |
+| Visual Studio Code Insiders                                                                       | `code-insiders`                                      | Homebrew cask `visual-studio-code@insiders`; dpkg/rpm `code-insiders` |
 
 An em dash means this scanner has no package mapping or executable check for that entry; it does not mean the product cannot be installed another way.
 
@@ -47,6 +47,6 @@ Archon is detected as a footprint from `$ARCHON_HOME` (absolute only; default `~
 
 Beads is detected as a project footprint from `.beads/` in the working directory or an absolute `$BEADS_DIR`. A cloned repository can ship `.beads/`, so this shows as `footprint`, not `installed`.
 
-GSD Core is detected as a footprint from the `gsd-file-manifest.json` its installer writes into a runtime config directory: `~/.claude`, `~/.codex`, `~/.config/opencode`, `~/.opencode`, `~/.config/kilo`, `~/.kilo`, `~/.copilot`, or project `.claude`/`.codex`/`.opencode`. A project `.planning/` directory is not used as evidence. Custom config dirs (`CLAUDE_CONFIG_DIR` and similar) are not followed.
+GSD Core is detected as a footprint from the `gsd-file-manifest.json` its installer writes into each runtime's config folder, as listed in its capability registry: `~/.claude` (or `CLAUDE_CONFIG_DIR`), `~/.codex`, `~/.copilot`, `~/.config/opencode`, `~/.opencode`, `~/.config/kilo`, `~/.kilo`, `~/.gemini/antigravity`, `~/.gemini/antigravity-ide`, `~/.gemini/antigravity-cli`, `~/.augment`, `~/.cline`, `~/.codebuddy`, `~/.cursor`, `~/.hermes`, `~/.kimi-code`, `~/.config/agents`, `~/.agents`, `~/.pi/agent`, `~/.qwen`, `~/.trae`, `~/.codeium/windsurf` and `~/.zcode`. Each runtime's override variable (for example `CODEX_HOME`, `OPENCODE_CONFIG_DIR`, `QWEN_CONFIG_DIR`, and `XDG_CONFIG_HOME` for OpenCode and Kilo) is followed when it is an absolute path. Local installs are checked in project `.claude`, `.codex` and `.opencode`. A project `.planning/` directory is not used as evidence. Its commands (`gsd-core`, `gsd-tools`, `gsd-mcp-server`, `gsd_run`) are usually run through `npx`, so they are rarely on `PATH`.
 
 Product-specific coverage varies. Custom roots and installation methods may not be detected. This is not an exhaustive application, extension, package, or security inventory.

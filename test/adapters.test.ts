@@ -1507,6 +1507,30 @@ test('GSD Core detected from install manifest and executable, not bare .planning
     assert.deepEqual(toolStates(installed.tools), [['gsd-core', true, true]]);
   }));
 
+test('GSD Core finds its manifest in every runtime folder of its registry and absolute overrides', async () =>
+  fixture(async ctx => {
+    for (const parts of [['.cursor'], ['.gemini', 'antigravity-cli'], ['.pi', 'agent'], ['.codeium', 'windsurf'], ['.agents']]) {
+      const dir = join(ctx.home, ...parts);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'gsd-file-manifest.json'), '{}');
+      const report = await scan(ctx, [gsd]);
+      assert.deepEqual(toolStates(report.tools), [['gsd-core', false, true]], parts.join('/'));
+      await rm(join(dir, 'gsd-file-manifest.json'));
+    }
+
+    const custom = join(ctx.home, 'qwen-alt');
+    await mkdir(custom);
+    await writeFile(join(custom, 'gsd-file-manifest.json'), '{}');
+    assert.deepEqual((await scan(ctx, [gsd])).tools, []);
+    // A relative override is ignored; an absolute one is followed.
+    assert.deepEqual((await scan({ ...ctx, env: { ...ctx.env, QWEN_CONFIG_DIR: 'qwen-alt' } }, [gsd])).tools, []);
+    const followed = await scan({ ...ctx, env: { ...ctx.env, QWEN_CONFIG_DIR: custom } }, [gsd]);
+    assert.deepEqual(
+      followed.tools[0].evidence.map(e => e.path),
+      [join(custom, 'gsd-file-manifest.json')],
+    );
+  }));
+
 test('Copilot CLI, Goose, Amp and Kiro inventory config footprints without claiming shared paths', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.home, '.copilot', 'skills', 'review'), { recursive: true });

@@ -71,7 +71,8 @@ export const catalog: CatalogEntry[] = [
     name: 'GSD Core',
     category: 'developer-tool',
     packages: { npm: ['@opengsd/gsd-core'], pnpm: ['@opengsd/gsd-core'] },
-    executables: ['gsd-core', 'gsd-tools'],
+    // The package's bin entries; usually run through npx, so rarely on PATH.
+    executables: ['gsd-core', 'gsd-tools', 'gsd-mcp-server', 'gsd_run'],
   },
   {
     id: 'ollama',
