@@ -36,7 +36,7 @@ Each entry under the listed key whose value is an object counts as one server, s
 
 VS Code's `User` folder is `~/Library/Application Support/Code/User` on macOS, `$XDG_CONFIG_HOME/Code/User` (default `~/.config/Code/User`) on Linux, and `%APPDATA%/Code/User` on Windows; Insiders uses `Code - Insiders`.
 
-A shared file such as project `.mcp.json` is listed under every tool that reads it (Claude Code, Grok Build, GitHub Copilot CLI, and fx).
+Files that several clients read (project `.mcp.json`; Grok Build's Claude- and Cursor-compatible files; fx's project `.mcp.json`) are shared: they are read only for a tool already shown by its own files or executable, and then listed under each such tool. On their own they never make a tool appear.
 
 JSON, JSONC, TOML and Goose YAML are parsed only at these locations. These paths come from each client's documentation and were not verified against every client version or a real installation.
 

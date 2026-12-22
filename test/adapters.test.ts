@@ -140,6 +140,38 @@ test('Cursor, Cline and Windsurf own distinct local evidence', async () =>
     assert.equal(JSON.stringify(report).includes('never disclose'), false);
   }));
 
+test('shared MCP files only add to a tool that its own files or executable already show', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.cursor'), { recursive: true });
+    await mkdir(join(ctx.cwd, '.cursor'), { recursive: true });
+    await writeFile(join(ctx.home, '.claude.json'), JSON.stringify({ mcpServers: { claudeGlobal: {} } }));
+    await writeFile(join(ctx.home, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { cursorUser: {} } }));
+    await writeFile(join(ctx.cwd, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { cursorProject: {} } }));
+    await writeFile(join(ctx.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { projectShared: {} } }));
+    // Claude's and Cursor's files and a project .mcp.json alone must not make Grok Build or Copilot CLI appear.
+    const borrowed = await scan(ctx, [grok, copilot]);
+    assert.deepEqual(borrowed.tools, []);
+
+    // A project .mcp.json alone does not make Claude Code appear either.
+    await rm(join(ctx.home, '.claude.json'));
+    assert.deepEqual((await scan(ctx, [claude])).tools, []);
+
+    // Once a tool has its own evidence, the shared files' servers are listed under it.
+    await mkdir(join(ctx.home, '.grok'), { recursive: true });
+    await writeFile(join(ctx.home, '.grok', 'config.toml'), '');
+    await mkdir(join(ctx.home, '.copilot'), { recursive: true });
+    await writeFile(join(ctx.home, '.copilot', 'config.json'), '{}');
+    const own = await scan(ctx, [grok, copilot]);
+    const servers = (id: string) =>
+      own.tools
+        .find(tool => tool.id === id)
+        ?.components.filter(component => component.kind === 'mcp')
+        .map(component => component.name)
+        .sort();
+    assert.deepEqual(servers('grok'), ['cursorProject', 'cursorUser', 'projectShared']);
+    assert.deepEqual(servers('copilot-cli'), ['projectShared']);
+  }));
+
 test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
