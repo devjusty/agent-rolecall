@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to rolecall are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may change the CLI, the report format, or detection results.
+
+## [Unreleased]
+
+## [0.1.0] - Unreleased
+
+First public release: a read-only, offline scanner that inventories the coding agents and selected developer tools on your machine, and the configuration, skills, hooks, plugins and MCP servers they leave in your home directory and current project.
+
+### Added
+
+- **Coding agents:** Claude Code, OpenCode, Codex, Cursor, Windsurf, Devin, Grok Build, Cline, fx, Crush, Gemini CLI, Antigravity, GitHub Copilot CLI, Goose, Amp and Kiro, each reported as `installed` (executable or package found) and/or `footprint` (configuration or resources found), with the evidence behind it. See [docs/agents.md](docs/agents.md).
+- **Developer tools:** 9Router, Agent Browser, Archon, Beads, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent, Ollama, and Visual Studio Code (and Insiders). See [docs/developer-tools.md](docs/developer-tools.md).
+- **Package-manager evidence** from Homebrew, npm, pnpm, and on Linux dpkg and rpm (fixed read-only queries from trusted system directories only), plus nvm, fnm, pnpm global homes, Volta and mise read from disk. See [docs/package-managers.md](docs/package-managers.md).
+- **Skills** per agent, including container folders and symlinked skills; shared skill roots (`~/.agents/skills` and friends) are reported once, unattributed. See [docs/skills.md](docs/skills.md).
+- **MCP servers:** configured server names per client, scope and VS Code profile, never commands, URLs or environment values. See [docs/mcp.md](docs/mcp.md).
+- **LSP servers** (opt-in `--lsp`): configured language-server names, including Claude Code plugin servers. See [docs/lsp.md](docs/lsp.md).
+- Hooks and plugins declared in agent configuration (names only).
+- **Output formats:** terminal (default), JSON (`schemaVersion: 1`), Markdown and self-contained HTML, via `--format` and `--output`.
+- **`--audit`:** findings expanded beneath the terminal overview, with per-tool skill and hook counts.
+- **Focus flags** `--agents`, `--developer-tools`, `--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`, combinable, in every format.
+- **Findings** for unreadable or malformed configuration, missing skill references, skill links outside known skill folders (naming the owning package for links into `node_modules`), unavailable package sources (with the cause when a probe times out or its output is too large), and detector failures.
+- **Exit codes:** `0` success, `1` incomplete scan or unwritable `--output`, `2` bad usage.
+
+### Security
+
+- Never executes discovered agent code; does not follow symlinks; reads only known locations with bounded file sizes and listings; redacts URLs, tokens, `.env` paths and command-like strings from reports. See [SECURITY.md](SECURITY.md).
+
+[Unreleased]: https://github.com/devjusty/rolecall/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/devjusty/rolecall/releases/tag/v0.1.0
