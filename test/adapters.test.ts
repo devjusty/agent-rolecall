@@ -1359,6 +1359,30 @@ test('OpenCode lists V1 tuple, V2 object plugins and both plugin directories', a
     assert.match(renderTerminal(report), /Plugins: @c\/plugin, a-plugin, b-plugin, new\.ts, old\.ts/);
   }));
 
+test('OmO follows OMO_HOME, binary-install state and project .omo files up to home', async () =>
+  fixture(async ctx => {
+    // ctx.cwd is a sibling of home in the fixture; put the project under home to test the upward walk.
+    const project = join(ctx.home, 'code', 'repo', 'pkg');
+    await mkdir(project, { recursive: true });
+    await mkdir(join(ctx.home, 'code', '.omo'), { recursive: true });
+    await writeFile(join(ctx.home, 'code', '.omo', 'omo.jsonc'), '{}');
+    const walked = await scan({ ...ctx, cwd: project }, [omo]);
+    assert.deepEqual(
+      walked.tools[0].evidence.map(e => [e.path, e.scope]),
+      [[join(ctx.home, 'code', '.omo', 'omo.jsonc'), 'project']],
+    );
+
+    const custom = join(ctx.home, 'omo-home');
+    await mkdir(custom);
+    await writeFile(join(custom, 'install.json'), '{}');
+    const moved = await scan({ ...ctx, env: { ...ctx.env, OMO_HOME: custom } }, [omo]);
+    assert.deepEqual(
+      moved.tools[0].evidence.map(e => e.path),
+      [join(custom, 'install.json')],
+    );
+    assert.deepEqual((await scan({ ...ctx, env: { ...ctx.env, OMO_HOME: 'omo-home' } }, [omo])).tools, []);
+  }));
+
 test('review fixes: URL plugin names, Gemini extension files, dot skill dirs, bare .omo', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
