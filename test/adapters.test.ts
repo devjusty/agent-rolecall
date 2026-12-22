@@ -402,6 +402,28 @@ test('Cursor includes user hook config and skill directories without manifests t
     assert.ok(report.findings.some(finding => finding.code === 'missing-reference' && finding.toolIds?.includes('cursor')));
   }));
 
+test('Claude Code honors an absolute CLAUDE_CONFIG_DIR for its user files and .claude.json', async () =>
+  fixture(async ctx => {
+    const dir = join(ctx.home, 'claude-alt');
+    await mkdir(join(dir, 'skills', 'moved'), { recursive: true });
+    await writeFile(join(dir, 'skills', 'moved', 'SKILL.md'), '---\nname: moved\n---\n');
+    await writeFile(join(dir, '.claude.json'), JSON.stringify({ mcpServers: { movedServer: {} } }));
+    // The default locations are ignored once the variable points elsewhere.
+    await mkdir(join(ctx.home, '.claude', 'skills', 'stale'), { recursive: true });
+    await writeFile(join(ctx.home, '.claude', 'skills', 'stale', 'SKILL.md'), '---\nname: stale\n---\n');
+    ctx.env.CLAUDE_CONFIG_DIR = dir;
+    const tool = toolOf(await scan(ctx, [claude]), 'claude-code');
+    const names = (kind: string) => tool.components.filter(c => c.kind === kind).map(c => c.name);
+    assert.deepEqual(names('skill'), ['moved']);
+    assert.deepEqual(names('mcp'), ['movedServer']);
+    assert.ok(tool.evidence.every(e => !e.path.includes(join('.claude', 'skills'))));
+
+    // A relative value is ignored, so the default folder is used.
+    ctx.env.CLAUDE_CONFIG_DIR = 'claude-alt';
+    const fallback = toolOf(await scan(ctx, [claude]), 'claude-code');
+    assert.deepEqual(fallback.components.filter(c => c.kind === 'skill').map(c => c.name), ['stale']);
+  }));
+
 test('disabled Claude plugins are not reported as configured capabilities', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.home, '.claude'));

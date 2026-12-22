@@ -4,6 +4,10 @@ All notable changes to rolecall are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Fixed
+
+- Claude Code: an absolute `CLAUDE_CONFIG_DIR` is honored for user settings, skills, plugins and `.claude.json`.
+
 ## [0.1.0] - Unreleased
 
 First public release: a read-only, offline scanner that inventories the coding agents and selected developer tools on your machine, and the configuration, skills, hooks, plugins and MCP servers they leave in your home directory and current project.

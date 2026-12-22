@@ -33,7 +33,7 @@ Combine it with other focus flags, for example `--lsp --skills`. In JSON, Markdo
 
 Claude Code declares language servers through plugins, so rolecall finds them in steps, reading data only:
 
-1. **Enabled plugins** come from `enabledPlugins` in the settings files, with Claude Code's precedence: project `.claude/settings.local.json`, then `.claude/settings.json`, then `~/.claude/settings.json`. A plugin's scope is the scope of the settings file that decided it.
+1. **Enabled plugins** come from `enabledPlugins` in the settings files, with Claude Code's precedence: project `.claude/settings.local.json`, then `.claude/settings.json`, then `~/.claude/settings.json`. With an absolute `CLAUDE_CONFIG_DIR`, the user settings file and the `plugins` folder below are read from that folder instead of `~/.claude`. A plugin's scope is the scope of the settings file that decided it.
 2. **Install folders** come from the active install records in `~/.claude/plugins/installed_plugins.json`. User installs always count; project and local installs count only for the current project.
 3. An install folder is used only if it lies inside the plugin cache: `~/.claude/plugins/cache`, or an absolute `CLAUDE_CODE_PLUGIN_CACHE_DIR`.
 4. **Server names** come from the plugin's `.lsp.json` and from the inline `lspServers` object (or array of objects) in `.claude-plugin/plugin.json`. `lspServers` given as a file path is not followed.
