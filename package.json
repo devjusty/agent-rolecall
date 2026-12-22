@@ -4,7 +4,7 @@
   "description": "Offline inventory of coding agents and curated developer tools",
   "type": "module",
   "bin": {
-    "agent-rolecall": "./bin/agent-rolecall.mjs"
+    "agent-rolecall": "bin/agent-rolecall.mjs"
   },
   "files": [
     "bin",
