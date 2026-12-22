@@ -61,6 +61,8 @@ export type Report = {
   tools: Tool[];
   findings: Finding[];
   comparison: Comparison;
+  // Active focus flags (sorted, without dashes) when the report was narrowed; absent for a full report.
+  view?: string[];
 };
 
 export type ReadResult<T> = { value?: T; error?: 'unreadable' | 'too-large' };
