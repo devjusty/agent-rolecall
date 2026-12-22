@@ -1434,6 +1434,12 @@ test('Headroom Desktop detected from app data dir, XDG override, and its executa
     await chmod(join(bin, 'headroom-desktop'), 0o755);
     const installed = await scan({ ...ctx, env: { PATH: bin } }, [headroomDesktop, generic]);
     assert.deepEqual(toolStates(installed.tools), [['headroom-desktop', true, true]]);
+
+    // Windows keeps it in %LOCALAPPDATA%/Headroom (dirs::data_local_dir).
+    const local = join(ctx.home, 'AppData', 'Local');
+    await mkdir(join(local, 'Headroom'), { recursive: true });
+    const windows = await scan({ ...ctx, platform: 'win32', env: { PATH: '', LOCALAPPDATA: local } }, [headroomDesktop]);
+    assert.ok(windows.tools[0].evidence.some(e => e.path === join(local, 'Headroom')));
   }));
 
 test('Archon detected from ARCHON_HOME, project .archon and executable', async () =>
