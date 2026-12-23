@@ -1,6 +1,7 @@
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { catalog, classify, type PackageSource } from '../catalog.js';
-import type { Adapter, AdapterFinding, ScanContext, Tool } from '../model.js';
+import type { Adapter, AdapterFinding, NodeOrigin, ScanContext, Tool } from '../model.js';
+import { installsOnPath, type OnPath } from './node-origin.js';
 import { NODE_PACKAGE_NAME, packageTool, validVersion } from './package-record.js';
 
 const MAX_VERSIONS = 64;
@@ -29,8 +30,9 @@ function addTool(
   name: string,
   version: string | undefined,
   path: string,
+  node?: NodeOrigin,
 ): void {
-  const tool = packageTool(classificationSource, name, version, { path, detector: 'managed', scope: 'user' }, installSource);
+  const tool = packageTool(classificationSource, name, version, { path, detector: 'managed', scope: 'user', node }, installSource);
   if (tool) result.tools.push(tool);
 }
 
@@ -43,8 +45,12 @@ function nvmRoots(context: ScanContext): string[] {
   return [join(context.home, '.nvm'), join(context.env.XDG_CONFIG_HOME || join(context.home, '.config'), 'nvm')];
 }
 
+// fnm's base folder (`default_base_dir` in fnm's `src/directories.rs`): on Windows `%APPDATA%\fnm` or `~/.fnm`.
 function fnmRoots(context: ScanContext): string[] {
   if (context.env.FNM_DIR) return [context.env.FNM_DIR];
+  if (context.platform === 'win32') {
+    return [join(context.env.APPDATA || join(context.home, 'AppData/Roaming'), 'fnm'), join(context.home, '.fnm')];
+  }
   return [
     join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'fnm'),
     join(context.home, '.fnm'),
@@ -67,6 +73,82 @@ function miseInstallsRoot(context: ScanContext): string {
   return join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'mise/installs');
 }
 
+// mise's own Node.js (`mise use node@22`), whose `npm install -g` goes into that version's folder. On Windows the
+// install folder itself holds `node.exe` and `node_modules`. Shims live in the data folder, beside `installs`.
+function miseNodeLayout(context: ScanContext): NodeLayout {
+  const installs = miseInstallsRoot(context);
+  const versionsDir = join(installs, 'node');
+  const dataDir = context.env.MISE_DATA_DIR || dirname(installs);
+  return {
+    manager: 'mise',
+    versionsDir,
+    installFor: version => join(versionsDir, version),
+    modules: context.platform === 'win32' ? 'node_modules' : 'lib/node_modules',
+    shims: join(dataDir, 'shims'),
+  };
+}
+
+// asdf's Node.js plugin (`nodejs`): versions under `<data>/installs/nodejs`, run only through `<data>/shims`.
+function asdfNodeLayout(context: ScanContext): NodeLayout {
+  const dataDir = context.env.ASDF_DATA_DIR || join(context.home, '.asdf');
+  const versionsDir = join(dataDir, 'installs/nodejs');
+  return {
+    manager: 'asdf',
+    versionsDir,
+    installFor: version => join(versionsDir, version),
+    modules: 'lib/node_modules',
+    shims: join(dataDir, 'shims'),
+  };
+}
+
+// nodenv: versions under `<root>/versions`, run only through `<root>/shims`.
+function nodenvLayout(context: ScanContext): NodeLayout {
+  const root = context.env.NODENV_ROOT || join(context.home, '.nodenv');
+  const versionsDir = join(root, 'versions');
+  return {
+    manager: 'nodenv',
+    versionsDir,
+    installFor: version => join(versionsDir, version),
+    modules: 'lib/node_modules',
+    shims: join(root, 'shims'),
+  };
+}
+
+// The Windows installer's npm prefix: its built-in `npmrc` sets `prefix=${APPDATA}\npm` and adds that folder to PATH.
+// Globals sit in `<prefix>\node_modules` and launchers in the prefix itself. Package managers are not probed on
+// Windows, so this is the only source for them there. A prefix changed in a user's `.npmrc` is not followed.
+async function scanWindowsNpm(context: ScanContext, onPath: OnPath | undefined, result: Result): Promise<void> {
+  if (context.platform !== 'win32' || !context.env.APPDATA) return;
+  const prefix = join(context.env.APPDATA, 'npm');
+  const node: NodeOrigin = { manager: 'system', ...(onPath ? { active: onPath.has(prefix) } : {}) };
+  for (const name of names('npm')) {
+    await scanPackage(context, 'npm', 'npm', name, join(prefix, 'node_modules', name, 'package.json'), result, node);
+  }
+}
+
+// nvm-windows (Windows only). v1 keeps versions in `%NVM_HOME%\v<version>` and links `NVM_SYMLINK` (on PATH) to the
+// active one; its `settings.txt` can move the root but also holds proxy settings, so it is not read. v2 keeps versions
+// in `%LOCALAPPDATA%\Author Software\nvm\installs\v<version>` by default (a custom root is in the registry, not
+// read) and puts `.shim` (default) or a `.nodejs` link to the active version on PATH. Globals sit in each version's
+// `node_modules`, beside `node.exe`.
+function nvmWindowsLayouts(context: ScanContext): NodeLayout[] {
+  if (context.platform !== 'win32') return [];
+  const versions = /^v\d/;
+  const layout = (versionsDir: string, shims?: string): NodeLayout => ({
+    manager: 'nvm-windows',
+    versionsDir,
+    installFor: version => join(versionsDir, version),
+    modules: 'node_modules',
+    versions,
+    ...(shims ? { shims } : {}),
+  });
+  const data = context.env.LOCALAPPDATA ? join(context.env.LOCALAPPDATA, 'Author Software/nvm') : undefined;
+  return [
+    ...(context.env.NVM_HOME ? [layout(context.env.NVM_HOME)] : []),
+    ...(data ? [layout(join(data, 'installs'), join(data, '.shim'))] : []),
+  ];
+}
+
 async function scanPackage(
   context: ScanContext,
   classificationSource: ClassificationSource,
@@ -74,6 +156,7 @@ async function scanPackage(
   name: string,
   path: string,
   result: Result,
+  node?: NodeOrigin,
 ): Promise<boolean> {
   const file = await context.fs.readText(path);
   if (file.error) {
@@ -89,33 +172,62 @@ async function scanPackage(
     }
     const version = manifest.version;
     if (!validVersion(version)) malformed(result);
-    else addTool(result, classificationSource, installSource, name, version, path);
+    else addTool(result, classificationSource, installSource, name, version, path, node);
   } catch {
     malformed(result);
   }
   return true;
 }
 
-async function scanNpmModules(context: ScanContext, dir: string, result: Result): Promise<void> {
-  for (const name of names('npm')) {
-    const path = join(dir, name, 'package.json');
-    await scanPackage(context, 'npm', 'npm', name, path, result);
-  }
+// A Node.js version manager's layout: the install folder of a version and its global `node_modules` inside it.
+// `shims`: a shim folder that can run a version without that version's own folder being on PATH.
+type NodeLayout = {
+  manager: NodeOrigin['manager'];
+  versionsDir: string;
+  installFor: (version: string) => string;
+  modules: string;
+  shims?: string;
+  // Only folder names matching this are versions (the folder also holds the manager's own files).
+  versions?: RegExp;
+};
+
+// Whether each install's global bin folder is on PATH, or undefined when that cannot be told from PATH: an empty
+// PATH, or a shim folder on PATH while none of the manager's installs is (the shim picks the version from config).
+function activeFor(layout: NodeLayout, installs: string[], onPath: OnPath | undefined): ((install: string) => boolean) | undefined {
+  if (!onPath) return undefined;
+  const direct = installs.some(install => onPath.has(install));
+  if (!direct && layout.shims && onPath.has(layout.shims)) return undefined;
+  return install => onPath.has(install);
 }
 
-async function scanNode(context: ScanContext, versionsDir: string, modulesFor: (version: string) => string, result: Result): Promise<void> {
-  const listed = await context.fs.list(versionsDir);
+async function scanNode(context: ScanContext, layout: NodeLayout, onPath: OnPath | undefined, result: Result): Promise<void> {
+  const listed = await context.fs.list(layout.versionsDir);
   if (listed.error) {
     unreadable(result);
     return;
   }
-  for (const version of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
-    await scanNpmModules(context, modulesFor(version), result);
+  const versions = (listed.value ?? []).filter(name => !layout.versions || layout.versions.test(name)).slice(0, MAX_VERSIONS);
+  const active = activeFor(
+    layout,
+    versions.map(version => layout.installFor(version)),
+    onPath,
+  );
+  for (const version of versions) {
+    const install = layout.installFor(version);
+    const node: NodeOrigin = { manager: layout.manager, version, ...(active ? { active: active(install) } : {}) };
+    for (const name of names('npm')) {
+      await scanPackage(context, 'npm', 'npm', name, join(install, layout.modules, name, 'package.json'), result, node);
+    }
   }
 }
 
+// pnpm's home: `PNPM_HOME`, then `XDG_DATA_HOME/pnpm`, then the platform default (`getDataDir` in pnpm's config).
 function pnpmRoots(context: ScanContext): string[] {
   if (context.env.PNPM_HOME) return [context.env.PNPM_HOME];
+  if (context.platform === 'win32') {
+    const fallback = context.env.LOCALAPPDATA ? join(context.env.LOCALAPPDATA, 'pnpm') : join(context.home, '.pnpm');
+    return [...(context.env.XDG_DATA_HOME ? [join(context.env.XDG_DATA_HOME, 'pnpm')] : []), fallback];
+  }
   return [
     join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'pnpm'),
     ...(context.platform === 'darwin' ? [join(context.home, 'Library/pnpm')] : []),
@@ -223,17 +335,27 @@ export const managedAdapter: Adapter = {
   id: 'managed',
   async scan(context) {
     const result: Result = { tools: [], findings: [] };
+    const onPath = await installsOnPath(context);
+    await scanWindowsNpm(context, onPath, result);
     for (const root of nvmRoots(context)) {
-      const versions = join(root, 'versions/node');
-      await scanNode(context, versions, version => join(versions, version, 'lib/node_modules'), result);
+      const versionsDir = join(root, 'versions/node');
+      const installFor = (version: string) => join(versionsDir, version);
+      await scanNode(context, { manager: 'nvm', versionsDir, installFor, modules: 'lib/node_modules' }, onPath, result);
     }
     for (const root of fnmRoots(context)) {
-      const versions = join(root, 'node-versions');
-      await scanNode(context, versions, version => join(versions, version, 'installation/lib/node_modules'), result);
+      const versionsDir = join(root, 'node-versions');
+      const installFor = (version: string) => join(versionsDir, version, 'installation');
+      // On Windows the install folder holds `node.exe` and `node_modules` (npm's prefix is the `node.exe` folder).
+      const modules = context.platform === 'win32' ? 'node_modules' : 'lib/node_modules';
+      await scanNode(context, { manager: 'fnm', versionsDir, installFor, modules }, onPath, result);
     }
     for (const root of pnpmRoots(context)) await scanPnpm(context, root, result);
     await scanVolta(context, voltaRoot(context), result);
     await scanMise(context, miseInstallsRoot(context), result);
+    await scanNode(context, miseNodeLayout(context), onPath, result);
+    await scanNode(context, asdfNodeLayout(context), onPath, result);
+    await scanNode(context, nodenvLayout(context), onPath, result);
+    for (const layout of nvmWindowsLayouts(context)) await scanNode(context, layout, onPath, result);
     return result;
   },
 };

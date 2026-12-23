@@ -110,6 +110,7 @@ const TOOL_LEVEL = [
   'malformed-package-metadata',
   'package-source-unreadable',
   'package-source-unavailable',
+  'package-not-on-path',
   'adapter-error',
   'scan-incomplete',
 ];
@@ -152,6 +153,7 @@ test('every tagged finding emitted by a full scan carries kinds', async () => {
         readText: unreadable,
         list: unreadable,
         links: async () => ({}),
+        readLink: async () => ({}),
         findOnPath: async () => [],
       },
       probe: { run: async () => ({ stdout: '', error: 'unavailable' }) },

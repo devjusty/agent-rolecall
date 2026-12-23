@@ -25,7 +25,7 @@ export function evidencePresence(evidence: Evidence[]): Pick<Tool, 'installed' |
   };
 }
 
-function pathDirectories(context: Pick<ScanContext, 'env' | 'platform'>, windows: boolean): string[] {
+export function pathDirectories(context: Pick<ScanContext, 'env' | 'platform'>, windows: boolean): string[] {
   return (context.env.PATH || context.env.Path || '')
     .split(windows ? ';' : delimiter)
     .map(path => (windows ? path.replace(/^"(.*)"$/, '$1') : path))
@@ -120,6 +120,15 @@ export function createReadonlyFs(): ReadonlyFs {
           if ((await lstat(entry)).isSymbolicLink()) found.push({ name, target: await readlink(entry) });
         }
         return { value: found };
+      } catch (error) {
+        return missing(error) ? {} : { error: 'unreadable' };
+      }
+    },
+    async readLink(path) {
+      try {
+        if (await hasSymlinkAncestor(dirname(path))) return {};
+        if (!(await lstat(path)).isSymbolicLink()) return {};
+        return { value: await readlink(path) };
       } catch (error) {
         return missing(error) ? {} : { error: 'unreadable' };
       }

@@ -57,7 +57,12 @@ export async function packages(
         item.source,
         item.name,
         item.version,
-        { path: `${manager}:${item.name}`, detector: manager, scope: 'system' },
+        {
+          path: `${manager}:${item.name}`,
+          detector: manager,
+          scope: 'system',
+          ...(manager === 'npm' ? { node: { manager: 'system' } } : {}),
+        },
         manager,
       );
       if (tool) tools.push(tool);

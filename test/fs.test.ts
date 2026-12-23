@@ -67,3 +67,21 @@ test('PATH inspection handles Unix executables and Windows PATHEXT without spawn
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('readLink returns a symlink target as text and nothing for files or paths under a linked folder', async () => {
+  const root = await makeTempDir('inventory-readlink-');
+  try {
+    await mkdir(join(root, 'real'));
+    await writeFile(join(root, 'real', 'file'), '');
+    await symlink('../missing/target', join(root, 'real', 'dangling'));
+    await symlink(join(root, 'real'), join(root, 'linked'));
+    const fs = createReadonlyFs();
+    // Windows reports the target with backslashes.
+    assert.equal((await fs.readLink(join(root, 'real', 'dangling'))).value?.replaceAll('\\', '/'), '../missing/target');
+    assert.deepEqual(await fs.readLink(join(root, 'real', 'file')), {});
+    assert.deepEqual(await fs.readLink(join(root, 'absent')), {});
+    assert.deepEqual(await fs.readLink(join(root, 'linked', 'dangling')), {});
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

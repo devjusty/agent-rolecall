@@ -8,6 +8,14 @@ export type Evidence = {
   scope: 'user' | 'project' | 'system';
   kind: 'executable' | 'extension' | 'config' | 'directory' | 'package';
   role?: Basis;
+  // For npm packages: the Node.js install that holds the package. `active`: its global bin folder is on PATH.
+  node?: NodeOrigin;
+};
+
+export type NodeOrigin = {
+  manager: 'system' | 'nvm' | 'fnm' | 'mise' | 'asdf' | 'nodenv' | 'nvm-windows';
+  version?: string;
+  active?: boolean;
 };
 
 export type Component = {
@@ -77,6 +85,8 @@ export type ReadonlyFs = {
   list(path: string): Promise<ReadResult<string[]>>;
   // Symlink entries of a directory as name + raw link target. Data only: links are never followed or opened.
   links(path: string): Promise<ReadResult<{ name: string; target: string }[]>>;
+  // Raw target of one symlink. Data only: never followed or opened. Empty when `path` is not a symlink.
+  readLink(path: string): Promise<ReadResult<string>>;
   findOnPath(name: string, context: Pick<ScanContext, 'env' | 'platform'>): Promise<string[]>;
 };
 export type MetadataProbe = {

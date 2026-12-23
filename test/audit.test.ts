@@ -170,3 +170,60 @@ test('mise global-prefix evidence does not imply npm inventory coverage', () => 
 
   assert.deepEqual(audit([miseTool], [npmUnavailable]), [npmUnavailable]);
 });
+
+const npmPackage = (path: string, node: Evidence['node']): Evidence => ({
+  ...source,
+  path,
+  detector: 'managed',
+  kind: 'package',
+  node,
+});
+const npmTool = (evidence: Evidence[]): Tool => ({
+  ...agent,
+  id: 'opencode',
+  name: 'OpenCode',
+  installed: true,
+  footprint: false,
+  evidence,
+  components: [],
+  installSources: ['npm'],
+});
+
+test('package-not-on-path names the inactive Node.js installs when no install is on PATH and no launcher was found', () => {
+  const tool = npmTool([
+    npmPackage('/home/a/.nvm/versions/node/v18.0.0/lib/node_modules/opencode-ai/package.json', {
+      manager: 'nvm',
+      version: 'v18.0.0',
+      active: false,
+    }),
+    npmPackage('/home/a/fnm/v20/package.json', { manager: 'fnm', version: 'v20.0.0', active: false }),
+  ]);
+  const [finding] = audit([tool], []);
+  assert.equal(finding.code, 'package-not-on-path');
+  assert.equal(finding.severity, 'info');
+  assert.equal(finding.toolId, 'opencode');
+  assert.equal(finding.path, '/home/a/.nvm/versions/node/v18.0.0/lib/node_modules/opencode-ai/package.json');
+  assert.match(finding.message, /\(nvm v18\.0\.0, fnm v20\.0\.0\)$/);
+  // The message must survive redaction unchanged.
+  const report = sanitizeReport({
+    schemaVersion: 1,
+    generatedAt: '',
+    scope: { home: '/home/a', cwd: '/', platform: 'linux' },
+    tools: [],
+    findings: [finding],
+    comparison: { tools: [] },
+  });
+  assert.equal(report.findings[0].message, finding.message);
+});
+
+test('package-not-on-path is not raised when an install is on PATH, active is unknown, a launcher exists, or the npm is the system one', () => {
+  const inactive = npmPackage('/a/package.json', { manager: 'nvm', version: 'v18.0.0', active: false });
+  const cases = [
+    [inactive, npmPackage('/b/package.json', { manager: 'nvm', version: 'v22.0.0', active: true })],
+    [npmPackage('/a/package.json', { manager: 'nvm', version: 'v18.0.0' })],
+    [inactive, { ...source, kind: 'executable' as const, path: '/usr/local/bin/opencode' }],
+    [inactive, npmPackage('npm:opencode-ai', { manager: 'system' })],
+    [{ ...inactive, node: undefined }],
+  ];
+  for (const evidence of cases) assert.deepEqual(audit([npmTool(evidence)], []), [], JSON.stringify(evidence));
+});
