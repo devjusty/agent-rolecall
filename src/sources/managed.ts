@@ -1,7 +1,7 @@
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { catalog, classify, type PackageSource } from '../catalog.js';
 import type { Adapter, AdapterFinding, NodeOrigin, ScanContext, Tool } from '../model.js';
-import { installsOnPath } from './node-origin.js';
+import { installsOnPath, type OnPath } from './node-origin.js';
 import { NODE_PACKAGE_NAME, packageTool, validVersion } from './package-record.js';
 
 const MAX_VERSIONS = 64;
@@ -117,10 +117,10 @@ function nodenvLayout(context: ScanContext): NodeLayout {
 // The Windows installer's npm prefix: its built-in `npmrc` sets `prefix=${APPDATA}\npm` and adds that folder to PATH.
 // Globals sit in `<prefix>\node_modules` and launchers in the prefix itself. Package managers are not probed on
 // Windows, so this is the only source for them there. A prefix changed in a user's `.npmrc` is not followed.
-async function scanWindowsNpm(context: ScanContext, onPath: Set<string> | undefined, result: Result): Promise<void> {
+async function scanWindowsNpm(context: ScanContext, onPath: OnPath | undefined, result: Result): Promise<void> {
   if (context.platform !== 'win32' || !context.env.APPDATA) return;
   const prefix = join(context.env.APPDATA, 'npm');
-  const node: NodeOrigin = { manager: 'system', ...(onPath ? { active: onPath.has(resolve(prefix)) } : {}) };
+  const node: NodeOrigin = { manager: 'system', ...(onPath ? { active: onPath.has(prefix) } : {}) };
   for (const name of names('npm')) {
     await scanPackage(context, 'npm', 'npm', name, join(prefix, 'node_modules', name, 'package.json'), result, node);
   }
@@ -193,14 +193,14 @@ type NodeLayout = {
 
 // Whether each install's global bin folder is on PATH, or undefined when that cannot be told from PATH: an empty
 // PATH, or a shim folder on PATH while none of the manager's installs is (the shim picks the version from config).
-function activeFor(layout: NodeLayout, installs: string[], onPath: Set<string> | undefined): ((install: string) => boolean) | undefined {
+function activeFor(layout: NodeLayout, installs: string[], onPath: OnPath | undefined): ((install: string) => boolean) | undefined {
   if (!onPath) return undefined;
   const direct = installs.some(install => onPath.has(install));
-  if (!direct && layout.shims && onPath.has(resolve(layout.shims))) return undefined;
+  if (!direct && layout.shims && onPath.has(layout.shims)) return undefined;
   return install => onPath.has(install);
 }
 
-async function scanNode(context: ScanContext, layout: NodeLayout, onPath: Set<string> | undefined, result: Result): Promise<void> {
+async function scanNode(context: ScanContext, layout: NodeLayout, onPath: OnPath | undefined, result: Result): Promise<void> {
   const listed = await context.fs.list(layout.versionsDir);
   if (listed.error) {
     unreadable(result);
@@ -209,12 +209,12 @@ async function scanNode(context: ScanContext, layout: NodeLayout, onPath: Set<st
   const versions = (listed.value ?? []).filter(name => !layout.versions || layout.versions.test(name)).slice(0, MAX_VERSIONS);
   const active = activeFor(
     layout,
-    versions.map(version => resolve(layout.installFor(version))),
+    versions.map(version => layout.installFor(version)),
     onPath,
   );
   for (const version of versions) {
     const install = layout.installFor(version);
-    const node: NodeOrigin = { manager: layout.manager, version, ...(active ? { active: active(resolve(install)) } : {}) };
+    const node: NodeOrigin = { manager: layout.manager, version, ...(active ? { active: active(install) } : {}) };
     for (const name of names('npm')) {
       await scanPackage(context, 'npm', 'npm', name, join(install, layout.modules, name, 'package.json'), result, node);
     }

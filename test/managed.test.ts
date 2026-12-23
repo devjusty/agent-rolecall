@@ -318,6 +318,21 @@ test('nvm-windows is not read on other platforms', async () => {
   assert.deepEqual((await managedAdapter.scan(context(files, { NVM_HOME: '/home/a/nvm' }))).tools, []);
 });
 
+test('a PATH folder that links to a version bin folder marks that version active', async () => {
+  const files = { [nvm('v22.1.0', 'opencode-ai')]: '{"version":"1.0.0"}' };
+  const symlinks = { '/home/a/launchers': '/home/a/.nvm/versions/node/v22.1.0/bin' };
+  const result = await managedAdapter.scan(context(files, { PATH: posixPath('/usr/bin', '/home/a/launchers') }, 'linux', symlinks));
+  assert.equal(result.tools[0].evidence[0].node?.active, true);
+});
+
+test('Windows PATH matches install folders regardless of case', async () => {
+  const files = { 'C:/Users/A/AppData/Roaming/npm/node_modules/opencode-ai/package.json': '{"version":"1.0.0"}' };
+  const result = await managedAdapter.scan(
+    context(files, { APPDATA: 'C:/Users/A/AppData/Roaming', PATH: 'c:/users/a/appdata/roaming/npm' }, 'win32'),
+  );
+  assert.equal(result.tools[0].evidence[0].node?.active, true);
+});
+
 test('NVM_DIR override replaces the default root', async () => {
   const files = {
     '/opt/nvm/versions/node/v22.0.0/lib/node_modules/opencode-ai/package.json': '{"version":"1.0.0"}',

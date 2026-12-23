@@ -84,7 +84,7 @@ Findings: `managed Node package directories could not be read` (`info`, once per
 
 Each npm package's evidence names the Node.js install that holds it in a `node` field: `system` for the probed npm, or `nvm`/`fnm`/`mise`/`asdf`/`nodenv`/`nvm-windows` with the version folder (`v20.11.0`, `22.11.0`). `--audit` shows it in the terminal, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. Volta packages, mise npm-backend tools (`npm:<package>`) and pnpm packages have no `node` field: Volta and the mise npm backend run packages through their own shims, and pnpm globals have their own bin folder.
 
-For these managers, `active` says whether that version's global bin folder is on `PATH`, which decides whether its packages' launchers run. It is read from the `PATH` variable. A `PATH` folder that is a link counts as the folder it links to; its target is read as text, following at most one further link, and never opened.
+For these managers, `active` says whether that version's global bin folder is on `PATH`, which decides whether its packages' launchers run. It is read from the `PATH` variable. A `PATH` folder that is a link counts as the folder it links to; its target is read as text, following at most one further link, and never opened. A `bin` folder, on `PATH` or as a link target, counts for its install folder. On Windows, paths are compared without regard to case.
 
 - nvm: a `PATH` entry equal to `<root>/versions/node/<version>/bin`.
 - fnm: a `PATH` entry equal to `<root>/node-versions/<version>/installation/bin`, or `fnm_multishells/<id>/bin` (on Windows the `installation` and `fnm_multishells/<id>` folders themselves), where `fnm_multishells/<id>` is a link to a version's `installation` folder, or to `aliases/<name>`, itself a link to one.
