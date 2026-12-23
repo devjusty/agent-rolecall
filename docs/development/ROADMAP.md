@@ -152,6 +152,14 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 - **Copilot CLI / Goose / Amp / Kiro:** paths come from docs, not real installs. Copilot CLI and Goose have no executable check (name collisions); Goose `GOOSE_PATH_ROOT`, Copilot config roots other than `COPILOT_HOME`, and Kiro `KIRO_AGENT_CONFIG_DIR` are not followed; Kiro agents (`~/.kiro/agents`), the `kiro` IDE launcher, Amp's shared skill roots and hosted/workspace plugins, and the Goose/Copilot/Kiro desktop or IDE apps are not inventoried.
 - **Ollama / LM Studio:** reported only as developer tools with path/package evidence; no version, no list of installed models or running server (`127.0.0.1:11434` / `1234` are deliberately not probed); paths checked against Ollama's docs and install script and LM Studio's cask and docs (2026-12-22), not a real install; LM Studio's Windows folder is assumed; Linux AppImage/dpkg installs are not checked; Ollama's `~/.ollama` can exist from the desktop app alone; `OLLAMA_MODELS` pointing at a non-absolute path is ignored. Whether local runtimes belong in this inventory at all (vs. a separate category) is undecided.
 
+- **Windows (audited 2026-12-23):**
+  - No package-manager probe runs on Windows (`src/probe.ts`; manager shims need a shell), so Homebrew/npm/pnpm package lists are never queried there.
+  - Node.js globals read from disk: plain npm's `%APPDATA%\npm\node_modules`, pnpm's default `%LOCALAPPDATA%\pnpm` (only `$PNPM_HOME` works), fnm's Windows layout (`installation\node_modules`, no `lib`) and nvm-windows (`%APPDATA%\nvm\<version>\node_modules`) are not read.
+  - Scoop (`~/scoop/apps/<app>/current`), winget and Chocolatey installs are not read.
+  - Suspected, not checked against source: Goose (`%APPDATA%\Block\goose\config`?), Crush (`%LOCALAPPDATA%\crush`?), Amp and OpenCode use `~/.config/<tool>` in their adapters, which may not be their Windows config folder.
+  - Desktop apps installed under `%LOCALAPPDATA%\Programs\...` with no launcher on `PATH` are missed (VS Code excepted: its `%APPDATA%` profiles are read).
+  - Covered: dot-folders in the home folder (`~/.claude`, `~/.codex`, ...), `PATHEXT` executables, Volta, mise, VS Code, the Codex admin folder, Ollama, LM Studio, Herdr, 9Router, Headroom Desktop, CodeRabbit and Beads Windows folders.
+
 ## Deferred minors (from the managed Node sources review)
 
 - [ ] `MAX_VERSIONS` (64) is applied to a lexicographically sorted list, so `v9.x` sorts after `v22.x` and newer Node versions can be cut for users with more than 64 installed versions. Add a test for the cap and sort numerically.
