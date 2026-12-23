@@ -192,6 +192,29 @@ test('mise active: its bin folder on PATH decides; shims alone leave it unknown'
   ]);
 });
 
+const asdfNode = (version: string, root = '/home/a/.asdf') => `${root}/installs/nodejs/${version}/lib/node_modules/opencode-ai/package.json`;
+
+test('asdf Node.js globals are reported via npm; ASDF_DATA_DIR replaces ~/.asdf', async () => {
+  const files = { [asdfNode('20.11.0')]: '{"version":"1.0.0"}', [asdfNode('22.0.0', '/opt/asdf')]: '{"version":"1.0.0"}' };
+  for (const [env, version] of [
+    [{}, '20.11.0'],
+    [{ ASDF_DATA_DIR: '/opt/asdf' }, '22.0.0'],
+  ] as const) {
+    const result = await managedAdapter.scan(context(files, env));
+    assert.deepEqual(
+      result.tools.map(tool => [tool.installSources, tool.evidence[0].node]),
+      [[['npm'], { manager: 'asdf', version }]],
+    );
+  }
+});
+
+test('asdf active is unknown behind its shims and false when asdf is not on PATH', async () => {
+  const files = { [asdfNode('20.11.0')]: '{"version":"1.0.0"}' };
+  const activeBy = async (PATH: string) => (await managedAdapter.scan(context(files, { PATH }))).tools[0].evidence[0].node?.active;
+  assert.equal(await activeBy('/home/a/.asdf/shims:/usr/bin'), undefined);
+  assert.equal(await activeBy('/usr/bin'), false);
+});
+
 test('NVM_DIR override replaces the default root', async () => {
   const files = {
     '/opt/nvm/versions/node/v22.0.0/lib/node_modules/opencode-ai/package.json': '{"version":"1.0.0"}',

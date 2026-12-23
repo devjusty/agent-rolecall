@@ -68,6 +68,7 @@ These are read directly, without running the manager. Roots that are symlinks, o
 | nvm               | `$NVM_DIR`; otherwise `~/.nvm` and `$XDG_CONFIG_HOME/nvm` (default `~/.config/nvm`)                                                                                                   | `versions/node/<version>/lib/node_modules/<package>`                                                                                                      |
 | fnm               | `$FNM_DIR`; otherwise `$XDG_DATA_HOME/fnm` (default `~/.local/share/fnm`), `~/.fnm`, and on macOS `~/Library/Application Support/fnm`                                                 | `node-versions/<version>/installation/lib/node_modules/<package>`                                                                                         |
 | mise (Node.js)    | the mise installs root, as for mise (legacy npm) below                                                                                                                                | `node/<version>/lib/node_modules/<package>`; on Windows `node/<version>/node_modules/<package>`                                                           |
+| asdf (Node.js)    | `$ASDF_DATA_DIR`; otherwise `~/.asdf` | `installs/nodejs/<version>/lib/node_modules/<package>` |
 | pnpm (global)     | `$PNPM_HOME`; otherwise `$XDG_DATA_HOME/pnpm` (default `~/.local/share/pnpm`), and on macOS `~/Library/pnpm`                                                                          | `global/<n>/package.json` (pnpm 10) or `global/v11/<id>/package.json` (pnpm 11); versions from the sibling `pnpm-lock.yaml`                               |
 | Volta             | `$VOLTA_HOME`; otherwise `~/.volta`, or `%LOCALAPPDATA%/Volta` on Windows                                                                                                             | `tools/image/packages/<package>/lib/node_modules/<package>`; on Windows also `node_modules/<package>` (npm)                                               |
 | mise (legacy npm) | `$MISE_INSTALLS_DIR`; otherwise `$MISE_DATA_DIR/installs`, `$XDG_DATA_HOME/mise/installs`, then `%LOCALAPPDATA%/mise/installs` on Windows or `~/.local/share/mise/installs` elsewhere | `npm-<name>/<version>/node_modules/<package>` or `.../lib/node_modules/<package>`; scoped names are kebab-cased (`@openai/codex` uses `npm-openai-codex`) |
@@ -78,13 +79,14 @@ Findings: `managed Node package directories could not be read` (`info`, once per
 
 ### Which Node.js holds a package
 
-Each npm package's evidence names the Node.js install that holds it in a `node` field: `system` for the probed npm, or `nvm`/`fnm`/`mise` with the version folder (`v20.11.0`, `22.11.0`). `--audit` shows it in the terminal, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. Volta packages, mise npm-backend tools (`npm:<package>`) and pnpm packages have no `node` field: Volta and the mise npm backend run packages through their own shims, and pnpm globals have their own bin folder.
+Each npm package's evidence names the Node.js install that holds it in a `node` field: `system` for the probed npm, or `nvm`/`fnm`/`mise`/`asdf` with the version folder (`v20.11.0`, `22.11.0`). `--audit` shows it in the terminal, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. Volta packages, mise npm-backend tools (`npm:<package>`) and pnpm packages have no `node` field: Volta and the mise npm backend run packages through their own shims, and pnpm globals have their own bin folder.
 
-For nvm, fnm and mise, `active` says whether that version's global bin folder is on `PATH`, which decides whether its packages' launchers run. It is read from the `PATH` variable only:
+For nvm, fnm, mise and asdf, `active` says whether that version's global bin folder is on `PATH`, which decides whether its packages' launchers run. It is read from the `PATH` variable only:
 
 - nvm: a `PATH` entry equal to `<root>/versions/node/<version>/bin`.
 - fnm: a `PATH` entry equal to `<root>/node-versions/<version>/installation/bin`, or `fnm_multishells/<id>/bin`, where `fnm_multishells/<id>` is a link to a version's `installation` folder, or to `aliases/<name>`, itself a link to one. The link targets are read as text and never opened.
 - mise: a `PATH` entry equal to `<installs>/node/<version>/bin` (the install folder itself on Windows), as `mise activate` sets it. When only the mise shims folder (`<mise data>/shims`) is on `PATH`, the shim picks the version from mise config, which is not read, so `active` is left out for every mise Node.js version.
+- asdf: runs Node.js only through `<asdf data>/shims`, which picks the version from `.tool-versions`, not read here. With that folder on `PATH`, `active` is left out; without it, asdf's versions are not on `PATH` and `active` is false.
 
 `active` is left out when `PATH` is empty. The system npm gets no `active`, because system bin folders are normally on `PATH` whatever Node.js version is in use.
 

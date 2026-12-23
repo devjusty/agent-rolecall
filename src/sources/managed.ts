@@ -84,6 +84,19 @@ function miseNodeLayout(context: ScanContext): NodeLayout {
   };
 }
 
+// asdf's Node.js plugin (`nodejs`): versions under `<data>/installs/nodejs`, run only through `<data>/shims`.
+function asdfNodeLayout(context: ScanContext): NodeLayout {
+  const dataDir = context.env.ASDF_DATA_DIR || join(context.home, '.asdf');
+  const versionsDir = join(dataDir, 'installs/nodejs');
+  return {
+    manager: 'asdf',
+    versionsDir,
+    installFor: version => join(versionsDir, version),
+    modules: 'lib/node_modules',
+    shims: join(dataDir, 'shims'),
+  };
+}
+
 async function scanPackage(
   context: ScanContext,
   classificationSource: ClassificationSource,
@@ -278,6 +291,7 @@ export const managedAdapter: Adapter = {
     await scanVolta(context, voltaRoot(context), result);
     await scanMise(context, miseInstallsRoot(context), result);
     await scanNode(context, miseNodeLayout(context), onPath, result);
+    await scanNode(context, asdfNodeLayout(context), onPath, result);
     return result;
   },
 };

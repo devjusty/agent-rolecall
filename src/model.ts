@@ -12,7 +12,7 @@ export type Evidence = {
   node?: NodeOrigin;
 };
 
-export type NodeOrigin = { manager: 'system' | 'nvm' | 'fnm' | 'mise'; version?: string; active?: boolean };
+export type NodeOrigin = { manager: 'system' | 'nvm' | 'fnm' | 'mise' | 'asdf'; version?: string; active?: boolean };
 
 export type Component = {
   kind: 'skill' | 'hook' | 'plugin' | 'cli' | 'config' | 'mcp' | 'lsp';
