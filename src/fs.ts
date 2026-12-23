@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { access, stat as followStat, lstat, readdir, readFile, readlink } from 'node:fs/promises';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { Basis, Evidence, ReadonlyFs, ReadResult, ScanContext, Tool } from './model.js';
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -26,8 +26,9 @@ export function evidencePresence(evidence: Evidence[]): Pick<Tool, 'installed' |
 }
 
 export function pathDirectories(context: Pick<ScanContext, 'env' | 'platform'>, windows: boolean): string[] {
+  // Split by the scanned platform, not the host: a Windows host scanning a POSIX context still splits on ':'.
   return (context.env.PATH || context.env.Path || '')
-    .split(windows ? ';' : delimiter)
+    .split(windows ? ';' : ':')
     .map(path => (windows ? path.replace(/^"(.*)"$/, '$1') : path))
     .filter(Boolean)
     .slice(0, 256);

@@ -76,7 +76,8 @@ test('readLink returns a symlink target as text and nothing for files or paths u
     await symlink('../missing/target', join(root, 'real', 'dangling'));
     await symlink(join(root, 'real'), join(root, 'linked'));
     const fs = createReadonlyFs();
-    assert.deepEqual(await fs.readLink(join(root, 'real', 'dangling')), { value: '../missing/target' });
+    // Windows reports the target with backslashes.
+    assert.equal((await fs.readLink(join(root, 'real', 'dangling'))).value?.replaceAll('\\', '/'), '../missing/target');
     assert.deepEqual(await fs.readLink(join(root, 'real', 'file')), {});
     assert.deepEqual(await fs.readLink(join(root, 'absent')), {});
     assert.deepEqual(await fs.readLink(join(root, 'linked', 'dangling')), {});
