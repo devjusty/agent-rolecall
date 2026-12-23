@@ -19,7 +19,7 @@ Notes on each option come from Context7 doc lookups (what the library is for) pl
 
 ## Considerations
 
-- **Dependency footprint.** The CLI is currently dependency-free, which matters for a tool that audits a machine. Check install size and transitive dependencies of the chosen library.
+- **Dependency footprint.** The CLI currently has three runtime dependencies, all config parsers (`jsonc-parser`, `smol-toml`, `yaml`), and no UI library. Keeping that small matters for a tool that audits a machine. Check install size and transitive dependencies of the chosen library.
 - **Lazy loading.** Import the library only when interactive mode is requested and stdout is a TTY, so the default path never loads it.
 - **Safety invariants still apply.** Interactive code must go through the read-only `ctx.fs` and must not change exit codes or the sanitized report output.
 
