@@ -6,15 +6,16 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ### Added
 
-- **Which Node.js holds an npm package:** npm package evidence in the JSON report carries a new `node` field: `{ manager: "system" | "nvm" | "fnm" | "mise" | "asdf" | "nodenv", version?, active? }`. `system` is the npm found by the package-manager probe; `nvm`/`fnm`/`mise`/`asdf`/`nodenv` name the version folder. `active` says whether that Node.js install's global bin folder is on `PATH` (an fnm shell's `fnm_multishells` link target is read as text to decide this), and is absent when `PATH` is empty. Adding the field does not change `schemaVersion`.
+- **Which Node.js holds an npm package:** npm package evidence in the JSON report carries a new `node` field: `{ manager: "system" | "nvm" | "fnm" | "mise" | "asdf" | "nodenv" | "nvm-windows", version?, active? }`. `system` is the npm found by the package-manager probe; `nvm`/`fnm`/`mise`/`asdf`/`nodenv`/`nvm-windows` name the version folder. `active` says whether that Node.js install's global bin folder is on `PATH` (a `PATH` folder that is a link, such as an fnm shell's `fnm_multishells/<id>`, has its target read as text to decide this), and is absent when `PATH` is empty. Adding the field does not change `schemaVersion`.
 - **mise's own Node.js:** packages installed with `npm install -g` into a mise Node.js version (`<mise installs>/node/<version>`) are now detected and reported `via npm`. When only mise's shims folder is on `PATH`, `active` is left out.
 - **asdf's Node.js:** packages installed with `npm install -g` into an asdf Node.js version (`${ASDF_DATA_DIR:-~/.asdf}/installs/nodejs/<version>`) are now detected and reported `via npm`. asdf runs them through its shims, so `active` is left out when its shims folder is on `PATH`.
 - **nodenv's Node.js:** the same for nodenv versions (`${NODENV_ROOT:-~/.nodenv}/versions/<version>`), also run through shims.
 - **npm globals on Windows:** packages in `%APPDATA%\npm\node_modules` (the prefix the Node.js installer sets) are now read from disk and reported `via npm`, with `node.manager` `system`. No package manager is probed on Windows, so before this they were found only through a launcher on `PATH`.
 - **pnpm globals on Windows:** pnpm's default Windows home `%LOCALAPPDATA%\pnpm` (or `~/.pnpm`) is now read; before, only an explicit `PNPM_HOME` worked there.
 - **fnm on Windows:** fnm's Windows base folder `%APPDATA%\fnm` is now read, and globals are read from `installation\node_modules` (no `lib` folder on Windows); before, fnm Node.js versions on Windows were never found.
+- **nvm-windows:** Node.js versions from nvm-windows v1 (`%NVM_HOME%\v<version>`) and v2 (default `%LOCALAPPDATA%\Author Software\nvm\installs\v<version>`) are now read, with globals in each version's `node_modules`. A custom v1 root in `settings.txt` or v2 root in the registry is not followed.
 - `--audit` terminal output expands `npm` into those installs, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. The default terminal line is unchanged.
-- **`package-not-on-path` finding** (`info`): a tool is installed with npm only in nvm/fnm/mise/asdf/nodenv Node.js versions whose global bin folder is not on `PATH`, and no launcher for it was found on `PATH`. The message names those versions.
+- **`package-not-on-path` finding** (`info`): a tool is installed with npm only in nvm/fnm/mise/asdf/nodenv/nvm-windows Node.js versions whose global bin folder is not on `PATH`, and no launcher for it was found on `PATH`. The message names those versions.
 
 ## [0.1.0] - 2026-12-22
 

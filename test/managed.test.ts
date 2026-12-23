@@ -272,6 +272,46 @@ test('fnm on Windows: %APPDATA%\\fnm, globals in installation\\node_modules, mul
   );
 });
 
+test('nvm-windows v1: %NVM_HOME%\\v<version>, active through the NVM_SYMLINK link on PATH', async () => {
+  const home = 'C:/Users/a/AppData/Roaming/nvm';
+  const files = {
+    [`${home}/v20.11.0/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}',
+    [`${home}/v22.1.0/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}',
+    [`${home}/settings.txt`]: 'root: C:/elsewhere',
+  };
+  const symlink = 'C:/nvm4w/nodejs';
+  const result = await managedAdapter.scan(
+    context(files, { NVM_HOME: home, NVM_SYMLINK: symlink, PATH: `C:/Windows;${home};${symlink}` }, 'win32', {
+      [symlink]: `${home}/v22.1.0`,
+    }),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.evidence[0].node),
+    [
+      { manager: 'nvm-windows', version: 'v20.11.0', active: false },
+      { manager: 'nvm-windows', version: 'v22.1.0', active: true },
+    ],
+  );
+});
+
+test('nvm-windows v2: default install root; .shim leaves active unknown, a .nodejs link decides it', async () => {
+  const local = 'C:/Users/a/AppData/Local';
+  const data = `${local}/Author Software/nvm`;
+  const files = { [`${data}/installs/v22.1.0/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}' };
+  const nodeBy = async (PATH: string, symlinks: Record<string, string> = {}) =>
+    (await managedAdapter.scan(context(files, { LOCALAPPDATA: local, PATH }, 'win32', symlinks))).tools.map(tool => tool.evidence[0].node);
+  assert.deepEqual(await nodeBy(`${data}/.shim;C:/Windows`), [{ manager: 'nvm-windows', version: 'v22.1.0' }]);
+  assert.deepEqual(await nodeBy(`${data}/.nodejs`, { [`${data}/.nodejs`]: `${data}/installs/v22.1.0` }), [
+    { manager: 'nvm-windows', version: 'v22.1.0', active: true },
+  ]);
+  assert.deepEqual(await nodeBy('C:/Windows'), [{ manager: 'nvm-windows', version: 'v22.1.0', active: false }]);
+});
+
+test('nvm-windows is not read on other platforms', async () => {
+  const files = { '/home/a/nvm/v22.1.0/node_modules/opencode-ai/package.json': '{"version":"1.0.0"}' };
+  assert.deepEqual((await managedAdapter.scan(context(files, { NVM_HOME: '/home/a/nvm' }))).tools, []);
+});
+
 test('NVM_DIR override replaces the default root', async () => {
   const files = {
     '/opt/nvm/versions/node/v22.0.0/lib/node_modules/opencode-ai/package.json': '{"version":"1.0.0"}',

@@ -24,7 +24,7 @@ function list(indent: string, label: string, items: string[], width?: number): s
   return out;
 }
 
-const nodeOrder = ['system', 'nvm', 'fnm', 'mise', 'asdf', 'nodenv'];
+const nodeOrder = ['system', 'nvm', 'fnm', 'mise', 'asdf', 'nodenv', 'nvm-windows'];
 
 // `npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`: the Node.js installs holding a tool's npm packages.
 function npmSource(tool: Tool): string {

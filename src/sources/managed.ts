@@ -126,6 +126,29 @@ async function scanWindowsNpm(context: ScanContext, onPath: Set<string> | undefi
   }
 }
 
+// nvm-windows (Windows only). v1 keeps versions in `%NVM_HOME%\v<version>` and links `NVM_SYMLINK` (on PATH) to the
+// active one; its `settings.txt` can move the root but also holds proxy settings, so it is not read. v2 keeps versions
+// in `%LOCALAPPDATA%\Author Software\nvm\installs\v<version>` by default (a custom root is in the registry, not
+// read) and puts `.shim` (default) or a `.nodejs` link to the active version on PATH. Globals sit in each version's
+// `node_modules`, beside `node.exe`.
+function nvmWindowsLayouts(context: ScanContext): NodeLayout[] {
+  if (context.platform !== 'win32') return [];
+  const versions = /^v\d/;
+  const layout = (versionsDir: string, shims?: string): NodeLayout => ({
+    manager: 'nvm-windows',
+    versionsDir,
+    installFor: version => join(versionsDir, version),
+    modules: 'node_modules',
+    versions,
+    ...(shims ? { shims } : {}),
+  });
+  const data = context.env.LOCALAPPDATA ? join(context.env.LOCALAPPDATA, 'Author Software/nvm') : undefined;
+  return [
+    ...(context.env.NVM_HOME ? [layout(context.env.NVM_HOME)] : []),
+    ...(data ? [layout(join(data, 'installs'), join(data, '.shim'))] : []),
+  ];
+}
+
 async function scanPackage(
   context: ScanContext,
   classificationSource: ClassificationSource,
@@ -164,6 +187,8 @@ type NodeLayout = {
   installFor: (version: string) => string;
   modules: string;
   shims?: string;
+  // Only folder names matching this are versions (the folder also holds the manager's own files).
+  versions?: RegExp;
 };
 
 // Whether each install's global bin folder is on PATH, or undefined when that cannot be told from PATH: an empty
@@ -181,7 +206,7 @@ async function scanNode(context: ScanContext, layout: NodeLayout, onPath: Set<st
     unreadable(result);
     return;
   }
-  const versions = (listed.value ?? []).slice(0, MAX_VERSIONS);
+  const versions = (listed.value ?? []).filter(name => !layout.versions || layout.versions.test(name)).slice(0, MAX_VERSIONS);
   const active = activeFor(
     layout,
     versions.map(version => resolve(layout.installFor(version))),
@@ -330,6 +355,7 @@ export const managedAdapter: Adapter = {
     await scanNode(context, miseNodeLayout(context), onPath, result);
     await scanNode(context, asdfNodeLayout(context), onPath, result);
     await scanNode(context, nodenvLayout(context), onPath, result);
+    for (const layout of nvmWindowsLayouts(context)) await scanNode(context, layout, onPath, result);
     return result;
   },
 };

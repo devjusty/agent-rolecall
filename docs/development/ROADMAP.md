@@ -154,12 +154,12 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 
 - **Windows (audited 2026-12-23):**
   - No package-manager probe runs on Windows (`src/probe.ts`; manager shims need a shell), so Homebrew/npm/pnpm package lists are never queried there.
-  - Node.js globals read from disk: nvm-windows (`%APPDATA%\nvm\<version>\node_modules`) are not read.
+  - nvm-windows: a v1 root moved in `settings.txt` (which also holds proxy settings) and a custom v2 root (registry) are not followed.
   - Scoop (`~/scoop/apps/<app>/current`), winget and Chocolatey installs are not read.
   - Suspected, not checked against source: Goose (`%APPDATA%\Block\goose\config`?), Crush (`%LOCALAPPDATA%\crush`?), Amp and OpenCode use `~/.config/<tool>` in their adapters, which may not be their Windows config folder.
   - Desktop apps installed under `%LOCALAPPDATA%\Programs\...` with no launcher on `PATH` are missed (VS Code excepted: its `%APPDATA%` profiles are read).
   - Only the installer's npm prefix `%APPDATA%\npm` is read; a prefix set in a user's `.npmrc` is not followed (`.npmrc` can hold tokens).
-  - Covered: dot-folders in the home folder (`~/.claude`, `~/.codex`, ...), `PATHEXT` executables, `%APPDATA%\npm`, pnpm (`%LOCALAPPDATA%\pnpm`) and fnm (`%APPDATA%\fnm`) globals, Volta, mise, VS Code, the Codex admin folder, Ollama, LM Studio, Herdr, 9Router, Headroom Desktop, CodeRabbit and Beads Windows folders.
+  - Covered: dot-folders in the home folder (`~/.claude`, `~/.codex`, ...), `PATHEXT` executables, `%APPDATA%\npm`, pnpm (`%LOCALAPPDATA%\pnpm`) fnm (`%APPDATA%\fnm`) and nvm-windows globals, Volta, mise, VS Code, the Codex admin folder, Ollama, LM Studio, Herdr, 9Router, Headroom Desktop, CodeRabbit and Beads Windows folders.
 
 ## Deferred minors (from the managed Node sources review)
 
@@ -171,7 +171,7 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 
 ## Done
 
-- [x] Which Node.js holds an npm package: npm package evidence carries `node` (`system`, or `nvm`/`fnm`/`mise` with the version and `active` from `PATH`, including fnm `fnm_multishells` links read with `ReadonlyFs.readLink()`; mise's own, asdf's and nodenv's Node.js globals are now detected, with `active` unknown behind shims); `--audit` prints `via npm (system, nvm v24.18.0 on PATH, ...)`; `package-not-on-path` flags tools installed only in Node.js versions off `PATH`. Not covered: which bin folder the system npm uses. Design: `docs/superpowers/specs/2026-12-23-npm-node-origin-design.md`.
+- [x] Which Node.js holds an npm package: npm package evidence carries `node` (`system`, or `nvm`/`fnm`/`mise` with the version and `active` from `PATH`, including fnm `fnm_multishells` links read with `ReadonlyFs.readLink()`; mise's own, asdf's and nodenv's Node.js globals are now detected, with `active` unknown behind shims; on Windows `%APPDATA%\npm`, pnpm's default home, fnm and nvm-windows v1/v2 are read, and any `PATH` folder that is a link counts as its target); `--audit` prints `via npm (system, nvm v24.18.0 on PATH, ...)`; `package-not-on-path` flags tools installed only in Node.js versions off `PATH`. Not covered: which bin folder the system npm uses. Design: `docs/superpowers/specs/2026-12-23-npm-node-origin-design.md`.
 - [x] Focus flags and expanded help: `--agents`, `--developer-tools`, `--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp` narrow the report in every format via `focusReport` (`src/view.ts`); findings carry `kinds` set where they are created, guarded by `test/findings.test.ts`; `--help` lists options, exit codes and examples. Decided: no `--verbose`, `--audit` is the detail switch. Design: `docs/superpowers/specs/2026-12-20-focus-flags-design.md`.
 - [x] Agent LSP server inventory behind opt-in `--lsp` (`src/adapters/lsp.ts`, `src/adapters/lsp-claude.ts`): configured server names as `lsp` components for OpenCode, Crush, GitHub Copilot CLI, Kiro CLI and enabled Claude Code plugins; the adapter is registered only with the flag, so default reports are unchanged. Design: `docs/superpowers/specs/2026-12-19-lsp-inventory-design.md`.
 - [x] Health score 96 to 98: split the 203-line `agentAdapter().scan` into `scanConfig`/`scanDirectory` plus `config-parsers.ts`, `skills.ts` and `sink.ts` (JSON report byte-identical before and after on the dev machine). Remaining health targets (fallow health): `scanDirectory`, `agentAdapter().scan`, `findSkills`, `run` in `src/cli.ts`, `packages` in `src/sources/shared.ts`, `findOnPath`, `skillSection`, `scan` in `src/scan.ts`, `audit`.
