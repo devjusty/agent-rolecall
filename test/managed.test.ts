@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { join, win32 } from 'node:path';
+import { delimiter, join, win32 } from 'node:path';
 import { test } from 'node:test';
 import { createReadonlyFs } from '../src/fs.js';
 import type { ScanContext } from '../src/model.js';
@@ -9,6 +9,8 @@ import { managedAdapter } from '../src/sources/managed.js';
 import { makeTempDir } from './helpers.js';
 
 const normalizePath = (path: string) => path.replaceAll('\\', '/');
+// A POSIX-context PATH as the host would write it: the host's delimiter, as `findOnPath` and the PATH reader expect.
+const posixPath = (...dirs: string[]) => dirs.join(delimiter);
 
 function context(
   files: Record<string, string>,
@@ -111,7 +113,11 @@ test('active follows the nvm and fnm bin folders on PATH', async () => {
     [fnmPackage('v20.0.0')]: '{"version":"1.0.0"}',
     [fnmPackage('v21.0.0')]: '{"version":"1.0.0"}',
   };
-  const PATH = '/usr/bin:/home/a/.nvm/versions/node/v22.1.0/bin:/home/a/.local/share/fnm/node-versions/v21.0.0/installation/bin';
+  const PATH = posixPath(
+    '/usr/bin',
+    '/home/a/.nvm/versions/node/v22.1.0/bin',
+    '/home/a/.local/share/fnm/node-versions/v21.0.0/installation/bin',
+  );
   const result = await managedAdapter.scan(context(files, { PATH }));
   assert.deepEqual(
     result.tools.map(tool => [tool.evidence[0].node?.version, tool.evidence[0].node?.active]),
@@ -176,12 +182,12 @@ test('mise active: its bin folder on PATH decides; shims alone leave it unknown'
       tool.evidence[0].node?.active,
     ]);
   // `mise activate`: the chosen version's bin folder first, shims behind it.
-  assert.deepEqual(await activeBy(`/home/a/.local/share/mise/installs/node/22.11.0/bin:${shims}:/usr/bin`), [
+  assert.deepEqual(await activeBy(posixPath('/home/a/.local/share/mise/installs/node/22.11.0/bin', shims, '/usr/bin')), [
     ['22.11.0', true],
     ['20.0.0', false],
   ]);
   // Shims only: the version comes from mise config, which is not read.
-  assert.deepEqual(await activeBy(`${shims}:/usr/bin`), [
+  assert.deepEqual(await activeBy(posixPath(shims, '/usr/bin')), [
     ['22.11.0', undefined],
     ['20.0.0', undefined],
   ]);
@@ -212,7 +218,7 @@ test('asdf Node.js globals are reported via npm; ASDF_DATA_DIR replaces ~/.asdf'
 test('asdf active is unknown behind its shims and false when asdf is not on PATH', async () => {
   const files = { [asdfNode('20.11.0')]: '{"version":"1.0.0"}' };
   const activeBy = async (PATH: string) => (await managedAdapter.scan(context(files, { PATH }))).tools[0].evidence[0].node?.active;
-  assert.equal(await activeBy('/home/a/.asdf/shims:/usr/bin'), undefined);
+  assert.equal(await activeBy(posixPath('/home/a/.asdf/shims', '/usr/bin')), undefined);
   assert.equal(await activeBy('/usr/bin'), false);
 });
 
@@ -235,7 +241,7 @@ test('nodenv Node.js globals are reported via npm; NODENV_ROOT replaces ~/.noden
 test('nodenv active is unknown behind its shims and false when nodenv is not on PATH', async () => {
   const files = { [nodenv('24.1.0')]: '{"version":"1.0.0"}' };
   const activeBy = async (PATH: string) => (await managedAdapter.scan(context(files, { PATH }))).tools[0].evidence[0].node?.active;
-  assert.equal(await activeBy('/home/a/.nodenv/shims:/usr/bin'), undefined);
+  assert.equal(await activeBy(posixPath('/home/a/.nodenv/shims', '/usr/bin')), undefined);
   assert.equal(await activeBy('/usr/bin'), false);
 });
 
