@@ -1,7 +1,7 @@
 import type { Basis, Component, Report, Tool } from '../model.js';
 import { componentKindOf, type FocusFlag, focusFlags } from '../view.js';
 
-export function basisText(basis: Basis[] = []): string {
+function basisText(basis: Basis[] = []): string {
   return basis.length === 1 ? `${basis[0]} only` : basis.join(', ');
 }
 

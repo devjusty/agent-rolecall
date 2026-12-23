@@ -258,17 +258,17 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
         assert.ok(result.stdout.includes(name), `${name} missing from ${format}`);
       }
       if (format === 'terminal') {
-        assert.match(result.stdout, /MCP user \(default\): alpha-mcp, zeta-mcp/);
-        assert.match(result.stdout, /MCP user \(profile-id\): profile-mcp/);
-        assert.match(result.stdout, /MCP project: project-mcp/);
+        assert.match(result.stdout, /MCP {7}user \(default\): alpha-mcp, zeta-mcp\n/);
+        assert.match(result.stdout, /\n {16}user \(profile-id\): profile-mcp\n/);
+        assert.match(result.stdout, /\n {16}project: project-mcp\n/);
         const json = spawnSync(process.execPath, [bin, '--format', 'json'], {
           cwd,
           env,
           encoding: 'utf8',
         });
         const report = JSON.parse(json.stdout);
-        const wrapped = renderTerminal(report, false, 38);
-        assert.match(wrapped, /MCP user \(default\): alpha-mcp,\n {22}zeta-mcp/);
+        const wrapped = renderTerminal(report, false, 50);
+        assert.match(wrapped, /MCP {7}user \(default\): alpha-mcp,\n {32}zeta-mcp/);
       }
     }
 
@@ -404,7 +404,21 @@ test('terminal output ends with a summary and accepts io.columns', async () => {
     context: ctx,
     columns: 20,
   });
-  assert.match(files[0], /Agents \(0\)/);
+  assert.match(files[0], /Agents: none detected/);
+  // Colour is for an interactive stdout only: never in a file written with --output.
+  const coloured: string[] = [];
+  await run([], { stdout: t => coloured.push(t), stderr() {}, writeFile: async () => {}, context: ctx, color: true });
+  assert.ok(coloured.join('').includes('\x1b['));
+  await run(['--output', 'y.txt'], {
+    stdout() {},
+    stderr() {},
+    async writeFile(_p, t) {
+      files.push(t);
+    },
+    context: ctx,
+    color: true,
+  });
+  assert.equal(files[1].includes('\x1b['), false);
 });
 
 test('--lsp is accepted and listed in usage', async () => {

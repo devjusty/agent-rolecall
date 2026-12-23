@@ -1379,7 +1379,7 @@ test('OpenCode lists V1 tuple, V2 object plugins and both plugin directories', a
       .sort();
     assert.deepEqual(names, ['@c/plugin', 'a-plugin', 'b-plugin', 'new.ts', 'old.ts']);
     assert.equal(JSON.stringify(report).includes('CANARY'), false);
-    assert.match(renderTerminal(report), /Plugins: @c\/plugin, a-plugin, b-plugin, new\.ts, old\.ts/);
+    assert.match(renderTerminal(report), /Plugins {3}@c\/plugin, a-plugin, b-plugin, new\.ts, old\.ts/);
   }));
 
 test('OmO follows OMO_HOME, binary-install state and project .omo files up to home', async () =>

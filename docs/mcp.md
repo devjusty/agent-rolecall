@@ -6,7 +6,7 @@ The scan never starts a server, runs its configured command, or contacts a remot
 
 ## Output
 
-- **Terminal:** one line per scope under each tool, for example `MCP user: context7, github` and `MCP project: fallow`; VS Code adds the profile: the main `User/mcp.json` shows as `MCP user (default): ...`, and a saved profile as `MCP user (<profile folder>): ...`, using the folder name under `User/profiles/`.
+- **Terminal:** an `MCP` row under each tool with one line per scope, for example `user: context7, github` and `project: fallow`; VS Code adds the profile: the main `User/mcp.json` shows as `user (default): ...`, and a saved profile as `user (<profile folder>): ...`, using the folder name under `User/profiles/`.
 - **`--mcp`:** focuses the report (every format) on MCP servers, grouped by tool, scope and VS Code profile. A tool whose configuration cannot be read stays visible with its warning.
 - **JSON, Markdown, HTML:** each server is a component with `kind: "mcp"`, `name`, `source` (path and scope) and, for VS Code profiles, `profile`. A tool with at least one server gets the `mcp-servers` capability.
 
