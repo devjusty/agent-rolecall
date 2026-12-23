@@ -14,8 +14,13 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **pnpm globals on Windows:** pnpm's default Windows home `%LOCALAPPDATA%\pnpm` (or `~/.pnpm`) is now read; before, only an explicit `PNPM_HOME` worked there.
 - **fnm on Windows:** fnm's Windows base folder `%APPDATA%\fnm` is now read, and globals are read from `installation\node_modules` (no `lib` folder on Windows); before, fnm Node.js versions on Windows were never found.
 - **nvm-windows:** Node.js versions from nvm-windows v1 (`%NVM_HOME%\v<version>`) and v2 (default `%LOCALAPPDATA%\Author Software\nvm\installs\v<version>`) are now read, with globals in each version's `node_modules`. A custom v1 root in `settings.txt` or v2 root in the registry is not followed.
-- `--audit` terminal output expands `npm` into those installs, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. The default terminal line is unchanged.
+- `--audit` terminal output expands `npm` into those installs, e.g. `npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`.
 - **`package-not-on-path` finding** (`info`): a tool is installed with npm only in nvm/fnm/mise/asdf/nodenv/nvm-windows Node.js versions whose global bin folder is not on `PATH`, and no launcher for it was found on `PATH`. The message names those versions.
+
+### Changed
+
+- **Terminal layout:** each tool is one aligned line with where it comes from (package managers or launcher), or `config only`; installed tools come first, then by name. Plugins, MCP and LSP servers follow as labelled rows (`Plugins`, `MCP`, `LSP`), MCP and LSP with one line per scope. The header reads `Agent Rolecall: ~ + <current directory>`, section headers count installed and config-only tools, and shared skill folders move to an `Unattributed` section. The `installed; footprint: ...` text moves to an `--audit` `Evidence` line, and `Skills: N, Hooks: N` becomes a `Counts` line. Plugin names drop their `@marketplace` or `@version` suffix outside `--audit`. Without `--audit`, findings are summarised in the closing line with a hint to run `--audit`; with it, they are listed by severity and tool name. JSON, Markdown and HTML are unchanged.
+- **Colour:** on an interactive terminal, installed tools are marked `✓` and config-only ones `○`, with colour for severities and secondary text. `NO_COLOR` or `TERM=dumb` turn it off; pipes and `--output` files stay plain.
 
 ## [0.1.0] - 2026-12-22
 

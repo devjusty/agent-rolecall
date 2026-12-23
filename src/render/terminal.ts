@@ -1,6 +1,6 @@
 import { nodeLabel } from '../audit.js';
 import type { Component, NodeOrigin, Report, Tool } from '../model.js';
-import { basisText, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
+import { summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 
 // `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
 function list(indent: string, label: string, items: string[], width?: number): string[] {
@@ -45,23 +45,70 @@ function npmSource(tool: Tool): string {
   return `npm (${labels.join(', ')})`;
 }
 
-function via(tool: Tool, home: string, expanded: boolean): string {
-  if (tool.installSources.length) {
-    return ` via ${tool.installSources.map(source => (expanded && source === 'npm' ? npmSource(tool) : source)).join(', ')}`;
-  }
+// Terminal styling: ANSI colour and status marks only when `color` is set (an interactive terminal), else plain text.
+type Paint = {
+  dim: (text: string) => string;
+  bold: (text: string) => string;
+  severity: (severity: string) => string;
+  mark: (installed: boolean) => string;
+};
+
+const ansi = (code: string) => (text: string) => `\x1b[${code}m${text}\x1b[0m`;
+const severityColor: Record<string, (text: string) => string> = { error: ansi('31'), warning: ansi('33'), info: ansi('36') };
+
+function paint(color: boolean): Paint {
+  if (!color) return { dim: text => text, bold: text => text, severity: text => text, mark: () => '-' };
+  const dim = ansi('2');
+  return {
+    dim,
+    bold: ansi('1'),
+    severity: text => (severityColor[text.trim()] ?? (value => value))(text),
+    mark: installed => (installed ? ansi('32')('✓') : dim('○')),
+  };
+}
+
+// Where an installed tool comes from: its package sources, else its launcher; `config only` when not installed.
+function source(tool: Tool, home: string, expanded: boolean): string {
+  if (tool.installSources.length) return tool.installSources.map(item => (expanded && item === 'npm' ? npmSource(tool) : item)).join(', ');
   const executables = [...new Set(tool.evidence.filter(item => item.kind === 'executable').map(item => item.path))];
-  if (!executables.length) return '';
-  return ` via ${tilde(executables[0], home)}${executables.length > 1 ? ` (+${executables.length - 1} more)` : ''}`;
+  if (executables.length) return `${tilde(executables[0], home)}${executables.length > 1 ? ` (+${executables.length - 1} more)` : ''}`;
+  return tool.installed ? 'installed' : 'config only';
 }
 
-// What a configured tool rests on, e.g. ": config, skills" or ": skills only".
-function footprintBasis(tool: Tool): string {
-  const text = basisText(tool.basis);
-  return tool.footprint && text ? `: ${text}` : '';
+const DETAIL_INDENT = 6;
+const LABEL_WIDTH = 10;
+const NAME_CAP = 28;
+
+// Items joined with ", " and broken into lines of at most `width` columns (counting `indent`); one line without `width`.
+function wrapItems(items: string[], indent: number, width?: number): string[] {
+  if (!width) return [items.join(', ')];
+  const lines: string[] = [];
+  let current = '';
+  items.forEach((item, i) => {
+    const piece = item + (i < items.length - 1 ? ',' : '');
+    if (current && indent + current.length + 1 + piece.length > width) {
+      lines.push(current);
+      current = piece;
+    } else current = current ? `${current} ${piece}` : piece;
+  });
+  return [...lines, current];
 }
 
-// `[<label> ]<scope>[ (profile)]: names` per scope and profile, for name-only components such as MCP and LSP servers.
-function scopedLines(tool: Tool, kind: Component['kind'], label: string, width?: number): string[] {
+type DetailRow = { head?: string; items: string[] };
+
+// `      Label    head: a, b, c` rows under a tool, the label shown once and every row aligned after it.
+function detail(label: string, rows: DetailRow[], p: Paint, width?: number): string[] {
+  const pad = ' '.repeat(DETAIL_INDENT + LABEL_WIDTH);
+  return rows.flatMap((row, index) => {
+    const head = row.head ? `${row.head}: ` : '';
+    const lead = index === 0 ? ' '.repeat(DETAIL_INDENT) + p.dim(label.padEnd(LABEL_WIDTH)) : pad;
+    const [first, ...rest] = wrapItems(row.items, pad.length + head.length, width);
+    return [`${lead}${head}${first}`, ...rest.map(line => `${pad}${' '.repeat(head.length)}${line}`)];
+  });
+}
+
+// Name-only components (MCP, LSP) as one row per scope and profile.
+function scopedRows(tool: Tool, kind: Component['kind']): DetailRow[] {
   const groups = new Map<string, { scope: string; profile?: string; names: Set<string> }>();
   for (const component of tool.components) {
     if (component.kind !== kind) continue;
@@ -76,29 +123,67 @@ function scopedLines(tool: Tool, kind: Component['kind'], label: string, width?:
         ['user', 'project', 'system'].indexOf(a.scope) - ['user', 'project', 'system'].indexOf(b.scope) ||
         (a.profile ?? '').localeCompare(b.profile ?? ''),
     )
-    .flatMap(group =>
-      list('  ', `${label ? `${label} ` : ''}${group.scope}${group.profile ? ` (${group.profile})` : ''}`, [...group.names].sort(), width),
-    );
+    .map(group => ({ head: `${group.scope}${group.profile ? ` (${group.profile})` : ''}`, items: [...group.names].sort() }));
 }
 
-function entry(tool: Tool, expanded: boolean, home: string, width?: number): string[] {
-  const plugins = [...new Set(tool.components.filter(c => c.kind === 'plugin').map(c => c.name))].sort();
-  const mcpLines = scopedLines(tool, 'mcp', 'MCP', width);
-  const lspLines = scopedLines(tool, 'lsp', 'LSP', width);
-  const counts = !expanded
-    ? []
-    : (['skill', 'hook'] as const)
-        .map(kind => [kind, tool.components.filter(c => c.kind === kind).length] as const)
-        .filter(([, n]) => n)
-        .map(([kind, n]) => `${kind[0].toUpperCase()}${kind.slice(1)}s: ${n}`);
+// Plugin names; outside --audit the `@marketplace` or `@version` suffix is dropped (`fallow@fallow-skills` -> `fallow`).
+function pluginNames(tool: Tool, expanded: boolean): string[] {
+  const names = tool.components.filter(c => c.kind === 'plugin').map(c => (expanded ? c.name : c.name.replace(/(?<=.)@[^@/]+$/, '')));
+  return [...new Set(names)].sort();
+}
+
+function toolDetails(tool: Tool, expanded: boolean, p: Paint, width?: number): string[] {
+  const lines: string[] = [];
+  if (expanded && tool.basis?.length) lines.push(...detail('Evidence', [{ items: tool.basis }], p, width));
+  if (expanded) {
+    const counts = (['skill', 'hook'] as const)
+      .map(kind => [kind, tool.components.filter(c => c.kind === kind).length] as const)
+      .filter(([, n]) => n)
+      .map(([kind, n]) => `${n} ${kind}${n === 1 ? '' : 's'}`);
+    if (counts.length) lines.push(...detail('Counts', [{ items: counts }], p, width));
+  }
+  const plugins = pluginNames(tool, expanded);
+  if (plugins.length) lines.push(...detail('Plugins', [{ items: plugins }], p, width));
+  for (const [kind, label] of [
+    ['mcp', 'MCP'],
+    ['lsp', 'LSP'],
+  ] as const) {
+    const rows = scopedRows(tool, kind);
+    if (rows.length) lines.push(...detail(label, rows, p, width));
+  }
+  return lines;
+}
+
+// Installed tools first, then config-only ones, each by name.
+const byStatusThenName = (a: Tool, b: Tool): number =>
+  Number(b.installed) - Number(a.installed) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+
+// `counted`: whether the header counts installed and config-only tools (not for the one unattributed entry).
+function toolSection(title: string, tools: Tool[], options: EntryOptions, counted = true): string[] {
+  const { p } = options;
+  if (!tools.length) return [`${p.bold(title)}: none detected`, ''];
+  const installed = tools.filter(tool => tool.installed).length;
+  const counts = [installed ? `${installed} installed` : '', tools.length - installed ? `${tools.length - installed} config only` : '']
+    .filter(Boolean)
+    .join(', ');
+  const nameWidth = Math.min(NAME_CAP, Math.max(...tools.map(tool => tool.name.length)));
   return [
-    `- ${tool.name} (${tool.installed ? 'installed' : 'not installed'}; ${tool.footprint ? `footprint${footprintBasis(tool)}` : 'no footprint'})${via(tool, home, expanded)}`,
-    ...(counts.length ? [`  ${counts.join(', ')}`] : []),
-    ...(plugins.length ? list('  ', 'Plugins', plugins, width) : []),
-    ...mcpLines,
-    ...lspLines,
+    counted ? `${p.bold(title)}: ${counts}` : p.bold(title),
+    ...[...tools].sort(byStatusThenName).flatMap(tool => {
+      const from = source(tool, options.home, options.expanded);
+      const shown = tool.installed ? from : p.dim(from);
+      // A name longer than the column puts its source on the next line, still in the column.
+      const head =
+        tool.name.length > nameWidth
+          ? [`  ${p.mark(tool.installed)} ${tool.name}`, `${' '.repeat(4 + nameWidth + 2)}${shown}`]
+          : [`  ${p.mark(tool.installed)} ${tool.name.padEnd(nameWidth)}  ${shown}`];
+      return [...head, ...toolDetails(tool, options.expanded, p, options.width)];
+    }),
+    '',
   ];
 }
+
+type EntryOptions = { expanded: boolean; home: string; width?: number; p: Paint };
 
 // Marker for symlinked skills; plain skills get none.
 function skillLabel(c: Tool['components'][number]): string {
@@ -177,6 +262,11 @@ function findingOnlyLines(report: Report, kind: Component['kind']): string[] {
   return [...counts].map(([id, n]) => `- ${nameOf(id)}: none listed; see findings (${n})`);
 }
 
+// `[<label> ]<scope>[ (profile)]: names` per scope and profile, for focused component sections.
+function scopedLines(tool: Tool, kind: Component['kind'], width?: number): string[] {
+  return scopedRows(tool, kind).flatMap(row => list('  ', row.head ?? '', row.items, width));
+}
+
 // One focused component section: each tool with that kind, then its names grouped by scope (and profile).
 function componentSection(report: Report, kind: Component['kind'], width?: number): string[] {
   const extra = findingOnlyLines(report, kind);
@@ -186,43 +276,47 @@ function componentSection(report: Report, kind: Component['kind'], width?: numbe
     return [title, ...(lines[0] === '- None detected' ? [] : lines), ...extra];
   }
   const lines = report.tools.flatMap(tool => {
-    const scoped = scopedLines(tool, kind, '', width);
+    const scoped = scopedLines(tool, kind, width);
     return scoped.length ? [`- ${tool.name}`, ...scoped] : [];
   });
   lines.push(...extra);
   return [componentTitles[kind], ...(lines.length ? lines : ['- None detected'])];
 }
 
-// `width` (terminal columns) enables wrapping of long lists; omit it for unwrapped output (pipes, files).
-// `report.view` (set by focus flags) decides which sections are shown.
-export function renderTerminal(report: Report, expanded = false, width?: number): string {
+function findingLines(report: Report, p: Paint): string[] {
+  const nameOf = toolNamer(report);
   const home = report.scope.home;
+  return report.findings.map(finding => {
+    const who = finding.toolIds?.map(nameOf).join(', ') || 'scan';
+    const where = finding.path ? p.dim(` (${tilde(finding.path, home)})`) : '';
+    return `  ${p.severity(finding.severity.padEnd(7))}  ${who}: ${finding.message}${where}`;
+  });
+}
+
+// `width` (terminal columns) enables wrapping of long lists; omit it for unwrapped output (pipes, files).
+// `color` adds ANSI colour and status marks, for an interactive terminal only.
+// `report.view` (set by focus flags) decides which sections are shown.
+export function renderTerminal(report: Report, expanded = false, width?: number, color = false): string {
+  const home = report.scope.home;
+  const p = paint(color);
+  const options: EntryOptions = { expanded, home, width, p };
   const visible = visibleSections(report);
-  const agents = report.tools.filter(tool => tool.category === 'agent');
+  const unattributed = report.tools.filter(tool => tool.id === 'generic');
+  const agents = report.tools.filter(tool => tool.category === 'agent' && tool.id !== 'generic');
   const developers = report.tools.filter(tool => tool.category === 'developer-tool');
-  const section = (title: string, tools: Tool[]): string[] => [
-    `${title} (${tools.length})`,
-    ...(tools.length ? tools.flatMap(tool => entry(tool, expanded, home, width)) : ['- None detected']),
-    '',
-  ];
   const view = viewLine(report);
+  const cwd = tilde(report.scope.cwd, home);
   const lines = [
-    'Agent Rolecall',
-    `Scope: ${report.scope.home} + ${report.scope.cwd}`,
+    `${p.bold('Agent Rolecall')}: ${cwd === '~' ? '~' : `~ + ${cwd}`}`,
     ...(view ? [view] : []),
     '',
-    ...(visible.agents ? section('Agents', agents) : []),
-    ...(visible.developerTools ? section('Developer tools', developers) : []),
+    ...(visible.agents ? toolSection('Agents', agents, options) : []),
+    ...(visible.developerTools ? toolSection('Developer tools', developers, options) : []),
+    ...(visible.agents && unattributed.length ? toolSection('Unattributed', unattributed, options, false) : []),
     ...visible.components.flatMap(kind => [...componentSection(report, kind, width), '']),
-    `Findings: ${report.findings.length}`,
   ];
-  if (expanded)
-    lines.push(
-      ...report.findings.map(
-        finding =>
-          `- ${finding.severity.toUpperCase()} ${finding.toolIds?.join(', ') || 'scan'}: ${finding.message}${finding.path ? ` (${tilde(finding.path, home)})` : ''}`,
-      ),
-    );
-  lines.push('', `Summary: ${summaryLine(report)}`);
+  if (expanded && report.findings.length) lines.push(`${p.bold('Findings')}: ${report.findings.length}`, ...findingLines(report, p), '');
+  const hint = !expanded && report.findings.length ? ' Run with --audit to see the findings.' : '';
+  lines.push(`Summary: ${summaryLine(report)}.${hint}`);
   return `${lines.join('\n')}\n`;
 }

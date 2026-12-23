@@ -56,7 +56,7 @@ test('terminal separates agents and developer tools; JSON exposes normalized sch
   assert.deepEqual(json.tools[1].installed, true);
   assert.deepEqual(json.tools[1].footprint, false);
   assert.deepEqual(json.tools[1].installSources, ['homebrew']);
-  assert.match(renderTerminal(report), /not installed; footprint\)/);
+  assert.match(renderTerminal(report), /config only$/m);
 });
 
 test('terminal falls back to executable path when no package source is known', () => {
@@ -100,9 +100,9 @@ test('terminal falls back to executable path when no package source is known', (
     ],
   };
   const rendered = renderTerminal(sample);
-  assert.match(rendered, /- Antigravity \(installed; no footprint\) via ~\/\.local\/bin\/agy$/m);
-  assert.match(rendered, /- Codex \(installed; no footprint\) via npm$/m);
-  assert.match(rendered, /- fx \(not installed; footprint\)$/m);
+  assert.match(rendered, /^ {2}- Antigravity {2}~\/\.local\/bin\/agy$/m);
+  assert.match(rendered, /^ {2}- Codex {8}npm$/m);
+  assert.match(rendered, /^ {2}- fx {11}config only$/m);
 });
 
 test('Markdown escapes untrusted cells and keeps detail sections readable', () => {
@@ -157,8 +157,8 @@ test('--audit terminal output shows skill and hook counts; default does not', ()
     findings: [],
     comparison: { tools: [] },
   };
-  assert.match(renderTerminal(report, true), /Claude Code \(installed; no footprint\)\n {2}Skills: 2, Hooks: 1/);
-  assert.doesNotMatch(renderTerminal(report), /Skills:/);
+  assert.match(renderTerminal(report, true), /- Claude Code {2}installed\n {6}Counts {4}2 skills, 1 hook\n/);
+  assert.doesNotMatch(renderTerminal(report), /Counts/);
 });
 
 test('--skills terminal section groups skill names by scope and flags missing manifests', () => {
@@ -197,7 +197,7 @@ test('--skills terminal section groups skill names by scope and flags missing ma
   const out = renderTerminal({ ...report, view: ['skills'] });
   assert.match(
     out,
-    /\nSkills\n- Claude Code \(4\)\n {2}user \(2\): a, b\n {2}project \(2\): bad \(missing SKILL\.md\), p\nTotal: 4 skill entries, 4 unique\n\nFindings: 0/,
+    /\nSkills\n- Claude Code \(4\)\n {2}user \(2\): a, b\n {2}project \(2\): bad \(missing SKILL\.md\), p\nTotal: 4 skill entries, 4 unique\n\nSummary: /,
   );
   assert.doesNotMatch(renderTerminal(report), /\nSkills\n/);
   assert.doesNotMatch(out, /Agents|Developer tools/);
@@ -230,14 +230,16 @@ test('terminal shortens home paths, collapses extra executables, counts sections
   const plain = renderTerminal(sample, true);
   assert.match(
     plain,
-    /Agents \(1\)\n- Cursor \(installed; no footprint\) via ~\/\.local\/bin\/cursor \(\+1 more\)\n {2}Plugins: alpha-plugin, beta-plugin, delta-plugin, gamma-plugin\n/,
+    /Agents: 1 installed\n {2}- Cursor {2}~\/\.local\/bin\/cursor \(\+1 more\)\n {6}Plugins {3}alpha-plugin, beta-plugin, delta-plugin, gamma-plugin\n/,
   );
-  assert.match(plain, /Developer tools \(0\)/);
-  assert.match(plain, /WARNING cursor: w \(~\/\.cursor\/x\)/);
-  assert.match(plain, /Summary: 1 agent, 0 developer tools, 2 findings \(1 warning\)\n$/);
-  const wrapped = renderTerminal(sample, false, 40);
-  assert.match(wrapped, / {2}Plugins: alpha-plugin, beta-plugin,\n {11}delta-plugin, gamma-plugin\n/);
-  assert.ok(wrapped.split('\n').every(l => l.length <= 40 || !l.includes('Plugins')));
+  assert.match(plain, /Developer tools: none detected/);
+  assert.match(plain, /^ {2}warning {2}Cursor: w \(~\/\.cursor\/x\)$/m);
+  assert.match(plain, /^ {2}info {5}scan: i$/m);
+  assert.match(plain, /Summary: 1 agent, 0 developer tools, 2 findings \(1 warning\)\.\n$/);
+  assert.match(renderTerminal(sample), /2 findings \(1 warning\)\. Run with --audit to see the findings\.\n$/);
+  const wrapped = renderTerminal(sample, false, 45);
+  assert.match(wrapped, / {6}Plugins {3}alpha-plugin, beta-plugin,\n {16}delta-plugin, gamma-plugin\n/);
+  assert.ok(wrapped.split('\n').every(l => l.length <= 45 || !l.includes('plugin')));
 });
 
 test('Markdown and HTML show footprint basis, component scope and tool names', () => {
@@ -330,7 +332,7 @@ test('terminal shows LSP lines per scope', () => {
     ],
   };
   const text = renderTerminal({ ...report, tools: [tool] });
-  assert.match(text, /\n {2}LSP user: gopls\n {2}LSP project: pyright\n/);
+  assert.match(text, /\n {6}LSP {7}user: gopls\n {16}project: pyright\n/);
 });
 
 test('visibleSections follows the view', () => {
@@ -353,15 +355,15 @@ test('terminal component views list each kind by tool and scope', () => {
   };
   const text = renderTerminal({ ...report, tools: [tool], view: ['hooks', 'mcp'] });
   assert.match(text, /\nView: hooks, mcp\n/);
-  assert.match(text, /\nHooks\n- Agent\n {2}user: PreToolUse\n\nMCP servers\n- Agent\n {2}project: fallow\n\nFindings: 1\n/);
-  assert.doesNotMatch(text, /Agents \(|Developer tools \(/);
+  assert.match(text, /\nHooks\n- Agent\n {2}user: PreToolUse\n\nMCP servers\n- Agent\n {2}project: fallow\n\nSummary: /);
+  assert.doesNotMatch(text, /Agents:|Developer tools:/);
   assert.match(text, /\nSummary: /);
   assert.match(renderTerminal({ ...report, tools: [], view: ['plugins'] }), /\nPlugins\n- None detected\n/);
 });
 
 test('terminal tool views omit the other category', () => {
   const text = renderTerminal({ ...report, view: ['agents'] });
-  assert.match(text, /\nAgents \(1\)\n/);
+  assert.match(text, /\nAgents: 1 config only\n/);
   assert.doesNotMatch(text, /Developer tools/);
 });
 
@@ -419,9 +421,66 @@ test('terminal --audit names the Node.js installs behind npm; the default line d
       },
     ],
   };
-  assert.match(renderTerminal(sample), /- Codex \(installed; no footprint\) via homebrew, npm$/m);
+  assert.match(renderTerminal(sample), /- Codex {2}homebrew, npm$/m);
+  assert.match(renderTerminal(sample, true), /- Codex {2}homebrew, npm \(system, nvm v9\.0\.0, nvm v24\.18\.0 on PATH, fnm v20\.11\.0\)$/m);
+});
+
+test('terminal lists installed tools first by name, moves unattributed resources out, and drops plugin suffixes', () => {
+  const tool = (id: string, name: string, installed: boolean, components: Tool['components'] = []): Tool => ({
+    id,
+    name,
+    category: 'agent',
+    installed,
+    footprint: !installed,
+    evidence: [source],
+    components,
+    capabilities: [],
+    installSources: installed ? ['homebrew'] : [],
+  });
+  const plugin = (name: string) => ({ kind: 'plugin' as const, name, source });
+  const sample: Report = {
+    ...report,
+    tools: [
+      tool('b', 'beta', false),
+      tool('generic', 'Unattributed agent resources', false),
+      tool('z', 'Zed', true),
+      tool('a', 'Alpha', true, [plugin('fallow@fallow-skills'), plugin('@scope/pkg'), plugin('caveman@caveman')]),
+    ],
+  };
+  const text = renderTerminal(sample);
   assert.match(
-    renderTerminal(sample, true),
-    /- Codex \(installed; no footprint\) via homebrew, npm \(system, nvm v9\.0\.0, nvm v24\.18\.0 on PATH, fnm v20\.11\.0\)$/m,
+    text,
+    /Agents: 2 installed, 1 config only\n {2}- Alpha {2}homebrew\n.*\n {2}- Zed {4}homebrew\n {2}- beta {3}config only\n\n/,
   );
+  assert.match(text, /\nUnattributed\n {2}- Unattributed agent resources {2}config only\n/);
+  assert.match(text, /Plugins {3}@scope\/pkg, caveman, fallow\n/);
+  assert.match(renderTerminal(sample, true), /Plugins {3}@scope\/pkg, caveman@caveman, fallow@fallow-skills\n/);
+});
+
+test('terminal colour and status marks appear only when asked for', () => {
+  const plain = renderTerminal(report);
+  assert.equal(plain.includes('\x1b['), false);
+  assert.equal(/[✓○]/.test(plain), false);
+  const coloured = renderTerminal(report, false, undefined, true);
+  assert.ok(coloured.includes('\x1b['));
+  assert.match(coloured, /✓/);
+  assert.match(coloured, /○/);
+});
+
+test('a name longer than the name column puts its source on the next line, in the column', () => {
+  const long = 'A very long agent name that exceeds the column';
+  const tool = (id: string, name: string): Tool => ({
+    id,
+    name,
+    category: 'agent',
+    installed: true,
+    footprint: false,
+    evidence: [source],
+    components: [],
+    capabilities: [],
+    installSources: ['homebrew'],
+  });
+  const text = renderTerminal({ ...report, tools: [tool('a', 'Short'), tool('b', long)] });
+  assert.match(text, /\n {2}- A very long agent name that exceeds the column\n {34}homebrew\n/);
+  assert.match(text, /\n {2}- Short {25}homebrew\n/);
 });

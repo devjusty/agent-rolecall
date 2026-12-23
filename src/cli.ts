@@ -94,6 +94,8 @@ export type CliIo = {
   writeFile(path: string, text: string): Promise<void>;
   context?: ScanContext;
   columns?: number;
+  // ANSI colour and status marks in terminal output; set only for an interactive stdout without NO_COLOR.
+  color?: boolean;
   // Transient status on an interactive stderr: called with a message while scanning, then with '' to erase it.
   progress?(text: string): void;
 };
@@ -191,11 +193,12 @@ const adapters = [
   generic,
 ];
 
-function render(report: Report, options: Options, columns?: number): string {
+function render(report: Report, options: Options, columns?: number, color?: boolean): string {
   if (options.format === 'json') return renderJson(report);
   if (options.format === 'md') return renderMarkdown(report);
   if (options.format === 'html') return renderHtml(report);
-  return renderTerminal(report, options.expanded, options.output ? undefined : columns);
+  if (options.output) return renderTerminal(report, options.expanded);
+  return renderTerminal(report, options.expanded, columns, color);
 }
 
 // Cuts the status line so it never wraps (a wrapped line would leave its first rows behind when erased). Non-ASCII
@@ -248,7 +251,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     io.progress?.('');
     // The exit code comes from the full scan, so a focus view never hides an incomplete scan.
     const code = report.findings.some(finding => finding.code === 'scan-incomplete') ? 1 : 0;
-    const text = render(focusReport(report, parsed.view), parsed, io.columns);
+    const text = render(focusReport(report, parsed.view), parsed, io.columns, io.color);
     if (parsed.output) await io.writeFile(parsed.output, text);
     else io.stdout(text);
     return code;

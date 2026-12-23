@@ -82,7 +82,7 @@ Findings: `managed Node package directories could not be read` (`info`, once per
 
 ### Which Node.js holds a package
 
-Each npm package's evidence names the Node.js install that holds it in a `node` field: `system` for the probed npm, or `nvm`/`fnm`/`mise`/`asdf`/`nodenv`/`nvm-windows` with the version folder (`v20.11.0`, `22.11.0`). `--audit` shows it in the terminal, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. Volta packages, mise npm-backend tools (`npm:<package>`) and pnpm packages have no `node` field: Volta and the mise npm backend run packages through their own shims, and pnpm globals have their own bin folder.
+Each npm package's evidence names the Node.js install that holds it in a `node` field: `system` for the probed npm, or `nvm`/`fnm`/`mise`/`asdf`/`nodenv`/`nvm-windows` with the version folder (`v20.11.0`, `22.11.0`). `--audit` shows it in the terminal, e.g. `npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. Volta packages, mise npm-backend tools (`npm:<package>`) and pnpm packages have no `node` field: Volta and the mise npm backend run packages through their own shims, and pnpm globals have their own bin folder.
 
 For these managers, `active` says whether that version's global bin folder is on `PATH`, which decides whether its packages' launchers run. It is read from the `PATH` variable. A `PATH` folder that is a link counts as the folder it links to; its target is read as text, following at most one further link, and never opened. A `bin` folder, on `PATH` or as a link target, counts for its install folder. On Windows, paths are compared without regard to case.
 

@@ -21,27 +21,28 @@ The scan covers your home directory and the current working directory; it does n
 Example terminal output (your agents, tools and paths will differ):
 
 ```text
-Agent Rolecall
-Scope: /home/you + /home/you/project
+Agent Rolecall: ~ + ~/project
 
-Agents (2)
-- Claude Code (installed) via ~/.local/bin/claude
-  Plugins: example@marketplace
-- fx (footprint)
+Agents: 1 installed, 1 config only
+  - Claude Code  ~/.local/bin/claude
+      Plugins   example
+      MCP       user: context7
+                project: fallow
+  - fx           config only
 
-Developer tools (1)
-- Agent Browser (installed) via homebrew
+Developer tools: 1 installed
+  - Agent Browser  homebrew
 
-Findings: 1
-
-Summary: 2 agents, 1 developer tool, 1 finding
+Summary: 2 agents, 1 developer tool, 1 finding. Run with --audit to see the findings.
 ```
 
-Terminal output shortens your home directory to `~` (the `Scope:` line keeps the full paths), collapses several executable paths to the first one plus `(+N more)`, and, when stdout is a terminal, wraps long plugin, MCP server, and skill lists to the terminal width. Piped output and `--output` files are never wrapped. Wrapping and path shortening apply to the terminal format only. While scanning, a `Roll call: checking who's here in ~ and ~/your/project...` line (the home folder and current directory it scans) is shown on stderr when stderr is a terminal, and erased before the report prints; redirected stderr never receives it.
+Each section lists installed tools first, then tools found only through configuration (`config only`), each by name, with where an installed tool comes from (its package managers, else its launcher) in an aligned column. Shared skill folders no tool claims are listed under `Unattributed`. Plugin names drop their `@marketplace` or `@version` suffix; `--audit` shows them in full.
+
+When stdout is an interactive terminal, installed tools are marked `✓` and config-only ones `○`, with colour; set `NO_COLOR` (or use `TERM=dumb`) to turn colour off. Piped output and `--output` files are plain text, marked `-`. Terminal output shortens your home directory to `~`, collapses several executable paths to the first one plus `(+N more)`, and, when stdout is a terminal, wraps long plugin, MCP server, and skill lists to the terminal width. Piped output and `--output` files are never wrapped. Wrapping and path shortening apply to the terminal format only. While scanning, a `Roll call: checking who's here in ~ and ~/your/project...` line (the home folder and current directory it scans) is shown on stderr when stderr is a terminal, and erased before the report prints; redirected stderr never receives it.
 
 Plugins found in configuration or plugin directories are listed under their tool (names only; local-path entries show as `[unverified plugin]`). Configured MCP server names are also listed under their owning tool; this reports declarations, not installed or running servers. `--lsp` lists configured language-server names in an LSP-only view.
 
-`installed` means an executable on `PATH` or a recognized installed package was detected. Cline has no executable or package mapping, so it can only appear as `footprint`. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. A footprint entry says what it rests on, e.g. `footprint: config only` or `footprint: skills only` (JSON: `basis`, a list drawn from `executable`, `package`, `extension`, `config`, `instructions`, `skills`, `plugins`, `hooks`, `rules`, `data`; additive, `schemaVersion` stays 1). A product missing from the report is not proof that it is absent from the computer.
+`installed` means an executable on `PATH` or a recognized installed package was detected. Cline has no executable or package mapping, so it can only appear as `footprint`. `footprint` means only configuration or resource evidence was found; it does **not** establish that the product is installed. `--audit` shows what an entry rests on in its `Evidence` line, e.g. `config, skills` (JSON: `basis`, a list drawn from `executable`, `package`, `extension`, `config`, `instructions`, `skills`, `plugins`, `hooks`, `rules`, `data`; additive, `schemaVersion` stays 1). A product missing from the report is not proof that it is absent from the computer.
 
 ## Usage
 
@@ -61,19 +62,19 @@ agent-rolecall --help
 agent-rolecall --version
 ```
 
-| Option                              | Behavior                                                                                                                                                                                                                                                                                                                 |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--format terminal\|json\|md\|html` | Choose the output format; `terminal` is the default.                                                                                                                                                                                                                                                                     |
-| `--output PATH`                     | Write the report (focused, if a focus flag is given) to one file instead of stdout.                                                                                                                                                                                                                                      |
-| `--audit`                           | Expand findings in terminal output and add per-tool `Skills: N, Hooks: N` counts (zero counts omitted; counted per scope, not deduplicated). `via npm` names the Node.js installs that hold the package, e.g. `npm (system, nvm v24.18.0 on PATH)`. JSON, Markdown, and HTML include findings and components without it. |
-| `--agents`                          | Focus: only coding agents.                                                                                                                                                                                                                                                                                               |
-| `--developer-tools`                 | Focus: only developer tools.                                                                                                                                                                                                                                                                                             |
-| `--skills`                          | Focus: only skills. The terminal lists each tool's skill names grouped by scope, flags linked, broken-link and missing-`SKILL.md` skills, shows per-tool linked counts and a total of skill entries versus unique sources. See [Skills](docs/skills.md).                                                                 |
-| `--plugins`                         | Focus: only plugins, grouped by tool and scope.                                                                                                                                                                                                                                                                          |
-| `--hooks`                           | Focus: only hooks, grouped by tool and scope.                                                                                                                                                                                                                                                                            |
-| `--mcp`                             | Focus: only configured MCP server names, grouped by tool, scope and VS Code profile.                                                                                                                                                                                                                                     |
-| `--lsp`                             | Focus: only configured LSP server names. Also the only way LSP configuration is read; see [LSP servers](docs/lsp.md).                                                                                                                                                                                                    |
-| `--help` / `--version`              | Print information without scanning. `--help` lists every option, the exit codes and examples; `-help` and `-H` are aliases.                                                                                                                                                                                              |
+| Option                              | Behavior                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--format terminal\|json\|md\|html` | Choose the output format; `terminal` is the default.                                                                                                                                                                                                                                                                                                                                         |
+| `--output PATH`                     | Write the report (focused, if a focus flag is given) to one file instead of stdout.                                                                                                                                                                                                                                                                                                          |
+| `--audit`                           | Expand findings in terminal output and add per-tool `Evidence` (what the detection rests on) and `Counts` (skills and hooks; zero counts omitted; counted per scope, not deduplicated) lines, and full plugin names. `npm` names the Node.js installs that hold the package, e.g. `npm (system, nvm v24.18.0 on PATH)`. JSON, Markdown, and HTML include findings and components without it. |
+| `--agents`                          | Focus: only coding agents.                                                                                                                                                                                                                                                                                                                                                                   |
+| `--developer-tools`                 | Focus: only developer tools.                                                                                                                                                                                                                                                                                                                                                                 |
+| `--skills`                          | Focus: only skills. The terminal lists each tool's skill names grouped by scope, flags linked, broken-link and missing-`SKILL.md` skills, shows per-tool linked counts and a total of skill entries versus unique sources. See [Skills](docs/skills.md).                                                                                                                                     |
+| `--plugins`                         | Focus: only plugins, grouped by tool and scope.                                                                                                                                                                                                                                                                                                                                              |
+| `--hooks`                           | Focus: only hooks, grouped by tool and scope.                                                                                                                                                                                                                                                                                                                                                |
+| `--mcp`                             | Focus: only configured MCP server names, grouped by tool, scope and VS Code profile.                                                                                                                                                                                                                                                                                                         |
+| `--lsp`                             | Focus: only configured LSP server names. Also the only way LSP configuration is read; see [LSP servers](docs/lsp.md).                                                                                                                                                                                                                                                                        |
+| `--help` / `--version`              | Print information without scanning. `--help` lists every option, the exit codes and examples; `-help` and `-H` are aliases.                                                                                                                                                                                                                                                                  |
 
 ### Focus flags
 
