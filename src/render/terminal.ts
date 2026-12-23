@@ -158,7 +158,8 @@ function toolDetails(tool: Tool, expanded: boolean, p: Paint, width?: number): s
 const byStatusThenName = (a: Tool, b: Tool): number =>
   Number(b.installed) - Number(a.installed) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
-function toolSection(title: string, tools: Tool[], options: EntryOptions): string[] {
+// `counted`: whether the header counts installed and config-only tools (not for the one unattributed entry).
+function toolSection(title: string, tools: Tool[], options: EntryOptions, counted = true): string[] {
   const { p } = options;
   if (!tools.length) return [`${p.bold(title)}: none detected`, ''];
   const installed = tools.filter(tool => tool.installed).length;
@@ -167,14 +168,16 @@ function toolSection(title: string, tools: Tool[], options: EntryOptions): strin
     .join(', ');
   const nameWidth = Math.min(NAME_CAP, Math.max(...tools.map(tool => tool.name.length)));
   return [
-    `${p.bold(title)}: ${counts}`,
+    counted ? `${p.bold(title)}: ${counts}` : p.bold(title),
     ...[...tools].sort(byStatusThenName).flatMap(tool => {
       const from = source(tool, options.home, options.expanded);
       const shown = tool.installed ? from : p.dim(from);
-      return [
-        `  ${p.mark(tool.installed)} ${tool.name.padEnd(nameWidth)}  ${shown}`,
-        ...toolDetails(tool, options.expanded, p, options.width),
-      ];
+      // A name longer than the column puts its source on the next line, still in the column.
+      const head =
+        tool.name.length > nameWidth
+          ? [`  ${p.mark(tool.installed)} ${tool.name}`, `${' '.repeat(4 + nameWidth + 2)}${shown}`]
+          : [`  ${p.mark(tool.installed)} ${tool.name.padEnd(nameWidth)}  ${shown}`];
+      return [...head, ...toolDetails(tool, options.expanded, p, options.width)];
     }),
     '',
   ];
@@ -309,7 +312,7 @@ export function renderTerminal(report: Report, expanded = false, width?: number,
     '',
     ...(visible.agents ? toolSection('Agents', agents, options) : []),
     ...(visible.developerTools ? toolSection('Developer tools', developers, options) : []),
-    ...(visible.agents && unattributed.length ? toolSection('Unattributed', unattributed, options) : []),
+    ...(visible.agents && unattributed.length ? toolSection('Unattributed', unattributed, options, false) : []),
     ...visible.components.flatMap(kind => [...componentSection(report, kind, width), '']),
   ];
   if (expanded && report.findings.length) lines.push(`${p.bold('Findings')}: ${report.findings.length}`, ...findingLines(report, p), '');

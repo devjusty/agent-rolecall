@@ -452,7 +452,7 @@ test('terminal lists installed tools first by name, moves unattributed resources
     text,
     /Agents: 2 installed, 1 config only\n {2}- Alpha {2}homebrew\n.*\n {2}- Zed {4}homebrew\n {2}- beta {3}config only\n\n/,
   );
-  assert.match(text, /Unattributed: 1 config only\n {2}- Unattributed agent resources {2}config only\n/);
+  assert.match(text, /\nUnattributed\n {2}- Unattributed agent resources {2}config only\n/);
   assert.match(text, /Plugins {3}@scope\/pkg, caveman, fallow\n/);
   assert.match(renderTerminal(sample, true), /Plugins {3}@scope\/pkg, caveman@caveman, fallow@fallow-skills\n/);
 });
@@ -465,4 +465,22 @@ test('terminal colour and status marks appear only when asked for', () => {
   assert.ok(coloured.includes('\x1b['));
   assert.match(coloured, /✓/);
   assert.match(coloured, /○/);
+});
+
+test('a name longer than the name column puts its source on the next line, in the column', () => {
+  const long = 'A very long agent name that exceeds the column';
+  const tool = (id: string, name: string): Tool => ({
+    id,
+    name,
+    category: 'agent',
+    installed: true,
+    footprint: false,
+    evidence: [source],
+    components: [],
+    capabilities: [],
+    installSources: ['homebrew'],
+  });
+  const text = renderTerminal({ ...report, tools: [tool('a', 'Short'), tool('b', long)] });
+  assert.match(text, /\n {2}- A very long agent name that exceeds the column\n {34}homebrew\n/);
+  assert.match(text, /\n {2}- Short {25}homebrew\n/);
 });
