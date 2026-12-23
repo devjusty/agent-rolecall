@@ -10,6 +10,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **mise's own Node.js:** packages installed with `npm install -g` into a mise Node.js version (`<mise installs>/node/<version>`) are now detected and reported `via npm`. When only mise's shims folder is on `PATH`, `active` is left out.
 - **asdf's Node.js:** packages installed with `npm install -g` into an asdf Node.js version (`${ASDF_DATA_DIR:-~/.asdf}/installs/nodejs/<version>`) are now detected and reported `via npm`. asdf runs them through its shims, so `active` is left out when its shims folder is on `PATH`.
 - **nodenv's Node.js:** the same for nodenv versions (`${NODENV_ROOT:-~/.nodenv}/versions/<version>`), also run through shims.
+- **npm globals on Windows:** packages in `%APPDATA%\npm\node_modules` (the prefix the Node.js installer sets) are now read from disk and reported `via npm`, with `node.manager` `system`. No package manager is probed on Windows, so before this they were found only through a launcher on `PATH`.
 - `--audit` terminal output expands `npm` into those installs, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. The default terminal line is unchanged.
 - **`package-not-on-path` finding** (`info`): a tool is installed with npm only in nvm/fnm/mise/asdf/nodenv Node.js versions whose global bin folder is not on `PATH`, and no launcher for it was found on `PATH`. The message names those versions.
 

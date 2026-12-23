@@ -239,6 +239,19 @@ test('nodenv active is unknown behind its shims and false when nodenv is not on 
   assert.equal(await activeBy('/usr/bin'), false);
 });
 
+test('Windows npm globals are read from %APPDATA%\\npm, the installer prefix', async () => {
+  const prefix = 'C:/Users/a/AppData/Roaming/npm';
+  const files = { [`${prefix}/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}' };
+  const scanWith = (PATH: string, platform: NodeJS.Platform = 'win32') =>
+    managedAdapter.scan(context(files, { APPDATA: 'C:/Users/a/AppData/Roaming', PATH }, platform));
+  assert.deepEqual(
+    (await scanWith(`C:/Windows;${prefix}`)).tools.map(tool => [tool.installSources, tool.evidence[0].node]),
+    [[['npm'], { manager: 'system', active: true }]],
+  );
+  assert.equal((await scanWith('C:/Windows')).tools[0].evidence[0].node?.active, false);
+  assert.deepEqual((await scanWith(prefix, 'linux')).tools, []);
+});
+
 test('NVM_DIR override replaces the default root', async () => {
   const files = {
     '/opt/nvm/versions/node/v22.0.0/lib/node_modules/opencode-ai/package.json': '{"version":"1.0.0"}',

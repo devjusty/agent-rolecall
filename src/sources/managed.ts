@@ -110,6 +110,18 @@ function nodenvLayout(context: ScanContext): NodeLayout {
   };
 }
 
+// The Windows installer's npm prefix: its built-in `npmrc` sets `prefix=${APPDATA}\npm` and adds that folder to PATH.
+// Globals sit in `<prefix>\node_modules` and launchers in the prefix itself. Package managers are not probed on
+// Windows, so this is the only source for them there. A prefix changed in a user's `.npmrc` is not followed.
+async function scanWindowsNpm(context: ScanContext, onPath: Set<string> | undefined, result: Result): Promise<void> {
+  if (context.platform !== 'win32' || !context.env.APPDATA) return;
+  const prefix = join(context.env.APPDATA, 'npm');
+  const node: NodeOrigin = { manager: 'system', ...(onPath ? { active: onPath.has(resolve(prefix)) } : {}) };
+  for (const name of names('npm')) {
+    await scanPackage(context, 'npm', 'npm', name, join(prefix, 'node_modules', name, 'package.json'), result, node);
+  }
+}
+
 async function scanPackage(
   context: ScanContext,
   classificationSource: ClassificationSource,
@@ -290,6 +302,7 @@ export const managedAdapter: Adapter = {
   async scan(context) {
     const result: Result = { tools: [], findings: [] };
     const onPath = await installsOnPath(context);
+    await scanWindowsNpm(context, onPath, result);
     for (const root of nvmRoots(context)) {
       const versionsDir = join(root, 'versions/node');
       const installFor = (version: string) => join(versionsDir, version);
