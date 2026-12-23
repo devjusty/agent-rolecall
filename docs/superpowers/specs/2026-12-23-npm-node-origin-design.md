@@ -64,3 +64,9 @@ The default (non-`--audit`) line is unchanged.
 - `CHANGELOG.md` `Unreleased`: the new `node` evidence field, the `package-not-on-path` finding and the `--audit` text.
 - `docs/package-managers.md`: the `PATH` and fnm link-target reads.
 - `docs/development/ROADMAP.md`: done item.
+
+## Addendum: more Node.js managers
+
+Added one at a time after checking each manager's source and docs.
+
+- **mise** (`manager: 'mise'`): `<installs>/node/<version>`, globals in `lib/node_modules` (`node_modules` on Windows, where the install folder is the bin folder; `node_path`/`list_bin_paths` in `src/plugins/core/node.rs`). `mise activate` puts the chosen version's bin folder on `PATH` ahead of the shims (mise docs, "Shims vs PATH activation"). `active` is true/false from `PATH` when any mise Node.js install is on it directly or no shims folder is; with only `<mise data>/shims` on `PATH`, `active` is absent.

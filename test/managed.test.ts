@@ -146,6 +146,52 @@ test('an fnm multishell link on PATH marks its version active, also through an a
   }
 });
 
+const miseNode = (version: string, modules = 'lib/node_modules') =>
+  `/home/a/.local/share/mise/installs/node/${version}/${modules}/opencode-ai/package.json`;
+
+test('mise Node.js globals are reported via npm with the mise version', async () => {
+  const result = await managedAdapter.scan(context({ [miseNode('22.11.0')]: '{"version":"1.0.0"}' }));
+  assert.deepEqual(
+    result.tools.map(tool => [tool.id, tool.installSources, tool.evidence[0].node]),
+    [['opencode', ['npm'], { manager: 'mise', version: '22.11.0' }]],
+  );
+});
+
+test('mise Node.js on Windows keeps globals in the install folder, which is the folder on PATH', async () => {
+  const install = 'C:/Users/a/AppData/Local/mise/installs/node/22.11.0';
+  const files = { [`${install}/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}' };
+  const result = await managedAdapter.scan(context(files, { LOCALAPPDATA: 'C:/Users/a/AppData/Local', PATH: install }, 'win32'));
+  assert.deepEqual(
+    result.tools.map(tool => tool.evidence[0].node?.manager),
+    ['mise'],
+  );
+});
+
+test('mise active: its bin folder on PATH decides; shims alone leave it unknown', async () => {
+  const files = { [miseNode('22.11.0')]: '{"version":"1.0.0"}', [miseNode('20.0.0')]: '{"version":"1.0.0"}' };
+  const shims = '/home/a/.local/share/mise/shims';
+  const activeBy = async (PATH: string) =>
+    (await managedAdapter.scan(context(files, { PATH }))).tools.map(tool => [
+      tool.evidence[0].node?.version,
+      tool.evidence[0].node?.active,
+    ]);
+  // `mise activate`: the chosen version's bin folder first, shims behind it.
+  assert.deepEqual(await activeBy(`/home/a/.local/share/mise/installs/node/22.11.0/bin:${shims}:/usr/bin`), [
+    ['22.11.0', true],
+    ['20.0.0', false],
+  ]);
+  // Shims only: the version comes from mise config, which is not read.
+  assert.deepEqual(await activeBy(`${shims}:/usr/bin`), [
+    ['22.11.0', undefined],
+    ['20.0.0', undefined],
+  ]);
+  // Neither on PATH.
+  assert.deepEqual(await activeBy('/usr/bin'), [
+    ['22.11.0', false],
+    ['20.0.0', false],
+  ]);
+});
+
 test('NVM_DIR override replaces the default root', async () => {
   const files = {
     '/opt/nvm/versions/node/v22.0.0/lib/node_modules/opencode-ai/package.json': '{"version":"1.0.0"}',

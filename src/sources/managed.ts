@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { catalog, classify, type PackageSource } from '../catalog.js';
 import type { Adapter, AdapterFinding, NodeOrigin, ScanContext, Tool } from '../model.js';
 import { installsOnPath } from './node-origin.js';
@@ -69,6 +69,21 @@ function miseInstallsRoot(context: ScanContext): string {
   return join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'mise/installs');
 }
 
+// mise's own Node.js (`mise use node@22`), whose `npm install -g` goes into that version's folder. On Windows the
+// install folder itself holds `node.exe` and `node_modules`. Shims live in the data folder, beside `installs`.
+function miseNodeLayout(context: ScanContext): NodeLayout {
+  const installs = miseInstallsRoot(context);
+  const versionsDir = join(installs, 'node');
+  const dataDir = context.env.MISE_DATA_DIR || dirname(installs);
+  return {
+    manager: 'mise',
+    versionsDir,
+    installFor: version => join(versionsDir, version),
+    modules: context.platform === 'win32' ? 'node_modules' : 'lib/node_modules',
+    shims: join(dataDir, 'shims'),
+  };
+}
+
 async function scanPackage(
   context: ScanContext,
   classificationSource: ClassificationSource,
@@ -99,8 +114,24 @@ async function scanPackage(
   return true;
 }
 
-// A Node.js version manager's layout: the install folder of a version (holding `bin` and `lib/node_modules`).
-type NodeLayout = { manager: NodeOrigin['manager']; versionsDir: string; installFor: (version: string) => string };
+// A Node.js version manager's layout: the install folder of a version and its global `node_modules` inside it.
+// `shims`: a shim folder that can run a version without that version's own folder being on PATH.
+type NodeLayout = {
+  manager: NodeOrigin['manager'];
+  versionsDir: string;
+  installFor: (version: string) => string;
+  modules: string;
+  shims?: string;
+};
+
+// Whether each install's global bin folder is on PATH, or undefined when that cannot be told from PATH: an empty
+// PATH, or a shim folder on PATH while none of the manager's installs is (the shim picks the version from config).
+function activeFor(layout: NodeLayout, installs: string[], onPath: Set<string> | undefined): ((install: string) => boolean) | undefined {
+  if (!onPath) return undefined;
+  const direct = installs.some(install => onPath.has(install));
+  if (!direct && layout.shims && onPath.has(resolve(layout.shims))) return undefined;
+  return install => onPath.has(install);
+}
 
 async function scanNode(context: ScanContext, layout: NodeLayout, onPath: Set<string> | undefined, result: Result): Promise<void> {
   const listed = await context.fs.list(layout.versionsDir);
@@ -108,11 +139,17 @@ async function scanNode(context: ScanContext, layout: NodeLayout, onPath: Set<st
     unreadable(result);
     return;
   }
-  for (const version of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
+  const versions = (listed.value ?? []).slice(0, MAX_VERSIONS);
+  const active = activeFor(
+    layout,
+    versions.map(version => resolve(layout.installFor(version))),
+    onPath,
+  );
+  for (const version of versions) {
     const install = layout.installFor(version);
-    const node: NodeOrigin = { manager: layout.manager, version, ...(onPath ? { active: onPath.has(resolve(install)) } : {}) };
+    const node: NodeOrigin = { manager: layout.manager, version, ...(active ? { active: active(resolve(install)) } : {}) };
     for (const name of names('npm')) {
-      await scanPackage(context, 'npm', 'npm', name, join(install, 'lib/node_modules', name, 'package.json'), result, node);
+      await scanPackage(context, 'npm', 'npm', name, join(install, layout.modules, name, 'package.json'), result, node);
     }
   }
 }
@@ -229,16 +266,18 @@ export const managedAdapter: Adapter = {
     const onPath = await installsOnPath(context);
     for (const root of nvmRoots(context)) {
       const versionsDir = join(root, 'versions/node');
-      await scanNode(context, { manager: 'nvm', versionsDir, installFor: version => join(versionsDir, version) }, onPath, result);
+      const installFor = (version: string) => join(versionsDir, version);
+      await scanNode(context, { manager: 'nvm', versionsDir, installFor, modules: 'lib/node_modules' }, onPath, result);
     }
     for (const root of fnmRoots(context)) {
       const versionsDir = join(root, 'node-versions');
       const installFor = (version: string) => join(versionsDir, version, 'installation');
-      await scanNode(context, { manager: 'fnm', versionsDir, installFor }, onPath, result);
+      await scanNode(context, { manager: 'fnm', versionsDir, installFor, modules: 'lib/node_modules' }, onPath, result);
     }
     for (const root of pnpmRoots(context)) await scanPnpm(context, root, result);
     await scanVolta(context, voltaRoot(context), result);
     await scanMise(context, miseInstallsRoot(context), result);
+    await scanNode(context, miseNodeLayout(context), onPath, result);
     return result;
   },
 };
