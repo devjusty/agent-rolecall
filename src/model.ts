@@ -102,5 +102,6 @@ export type ScanContext = {
 };
 export type Adapter = {
   id: string;
-  scan(context: ScanContext): Promise<{ tools: Tool[]; findings: AdapterFinding[] }>;
+  // `covered` names package managers whose global packages were completely read from disk, even if no known tool was found.
+  scan(context: ScanContext): Promise<{ tools: Tool[]; findings: AdapterFinding[]; covered?: string[] }>;
 };

@@ -7,10 +7,11 @@ type PackageEntry = { source: PackageSource; name: string; version?: string };
 
 const managerBinary = { homebrew: 'brew', npm: 'npm', pnpm: 'pnpm', dpkg: 'dpkg-query', rpm: 'rpm' } as const;
 // npm/pnpm globals under nvm, fnm and pnpm homes are read from disk (`managed.ts`) even when the manager is not probed.
+// The pnpm finding is dropped when that read was complete (`covered`), so its note only appears when it was not.
 const notProbedNote: Record<Manager, string> = {
   homebrew: '',
   npm: '; nvm/fnm/pnpm roots are scanned from disk',
-  pnpm: '; nvm/fnm/pnpm roots are scanned from disk',
+  pnpm: '; its global packages could not be read from disk',
   dpkg: '',
   rpm: '',
 };

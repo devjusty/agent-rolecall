@@ -6,6 +6,7 @@ import { createReadonlyFs } from '../src/fs.js';
 import type { ScanContext } from '../src/model.js';
 import { scan } from '../src/scan.js';
 import { managedAdapter } from '../src/sources/managed.js';
+import { pnpmAdapter } from '../src/sources/pnpm.js';
 import { makeTempDir } from './helpers.js';
 
 const normalizePath = (path: string) => path.replaceAll('\\', '/');
@@ -792,4 +793,67 @@ test('Volta and mise skip symlinked roots and package versions', async () => {
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
+});
+
+// pnpm is on PATH but outside the trusted directories, so only the disk scan can cover its globals.
+async function untrustedPnpmFindings(files: Record<string, string>, unreadable?: string): Promise<string[]> {
+  const ctx = context(files);
+  const { list } = ctx.fs;
+  ctx.fs.findOnPath = async name => [`/home/a/.local/share/pnpm/bin/${name}`];
+  ctx.fs.list = async path => (normalizePath(path) === unreadable ? { error: 'unreadable' } : list(path));
+  ctx.probe = { run: async () => ({ stdout: '', error: 'not-found' }) };
+  return (await scan(ctx, [managedAdapter, pnpmAdapter])).findings.map(finding => finding.message);
+}
+
+const pnpmGlobal = '/home/a/.local/share/pnpm/global';
+const pnpmNotProbed = 'pnpm not probed (not in trusted dirs; its global packages could not be read from disk)';
+const unrelated = JSON.stringify({ dependencies: { pnpm: '1.0.0' } });
+
+test('an untrusted pnpm gives no finding when its global folder was read, even without known tools', async () => {
+  assert.deepEqual(await untrustedPnpmFindings({ [`${pnpmGlobal}/5/package.json`]: unrelated }), []);
+  const nested = { [`${pnpmGlobal}/v11/1-a/package.json`]: unrelated, [`${pnpmGlobal}/v11/pnpm-lock.yaml`]: '' };
+  assert.deepEqual(await untrustedPnpmFindings(nested), []);
+});
+
+test('an untrusted pnpm is still reported when its global folder is missing or has an unknown layout', async () => {
+  assert.deepEqual(await untrustedPnpmFindings({}), [pnpmNotProbed]);
+  assert.deepEqual(await untrustedPnpmFindings({ [`${pnpmGlobal}/v99/a/b/package.json`]: unrelated }), [pnpmNotProbed]);
+});
+
+test('an untrusted pnpm is still reported when part of its global folder is unreadable or malformed', async () => {
+  const files = { [`${pnpmGlobal}/5/package.json`]: unrelated, [`${pnpmGlobal}/v11/1-a/package.json`]: unrelated };
+  assert.ok((await untrustedPnpmFindings(files, `${pnpmGlobal}/v11`)).includes(pnpmNotProbed));
+  const unreadableRoot = await untrustedPnpmFindings(files, pnpmGlobal);
+  assert.deepEqual(unreadableRoot.sort(), ['managed Node.js package directories could not be read', pnpmNotProbed]);
+  assert.ok((await untrustedPnpmFindings({ ...files, [`${pnpmGlobal}/v11/1-a/package.json`]: '{' })).includes(pnpmNotProbed));
+});
+
+test('a pnpm install in an unknown layout beside a readable one keeps the finding', async () => {
+  const files = { [`${pnpmGlobal}/5/package.json`]: unrelated, [`${pnpmGlobal}/v99/a/b/package.json`]: unrelated };
+  assert.deepEqual(await untrustedPnpmFindings(files), [pnpmNotProbed]);
+});
+
+test('a pnpm package.json that is not an object is malformed, not read', async () => {
+  for (const root of ['null', '[]']) {
+    const messages = await untrustedPnpmFindings({ [`${pnpmGlobal}/5/package.json`]: root });
+    assert.ok(messages.includes(pnpmNotProbed), root);
+    assert.ok(messages.includes('managed Node.js package metadata was invalid'), root);
+  }
+  assert.deepEqual(await untrustedPnpmFindings({ [`${pnpmGlobal}/5/package.json`]: '{}' }), []);
+});
+
+test('stray files in the pnpm global folder are ignored', async () => {
+  const files = { [`${pnpmGlobal}/5/package.json`]: unrelated, [`${pnpmGlobal}/notes.txt`]: '' };
+  const strict = context(files).fs;
+  const ctx = {
+    ...context(files),
+    fs: {
+      ...strict,
+      // The real filesystem reports listing a file as an error.
+      list: async (path: string) => ((await strict.stat(path)).value === 'file' ? { error: 'unreadable' as const } : strict.list(path)),
+    },
+  };
+  const result = await managedAdapter.scan(ctx);
+  assert.deepEqual(result.findings, []);
+  assert.deepEqual(result.covered, ['pnpm']);
 });

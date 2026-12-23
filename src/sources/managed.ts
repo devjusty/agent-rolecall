@@ -6,12 +6,16 @@ import { NODE_PACKAGE_NAME, packageTool, validVersion } from './package-record.j
 
 const MAX_VERSIONS = 64;
 
-type Result = { tools: Tool[]; findings: AdapterFinding[] };
+type Result = { tools: Tool[]; findings: AdapterFinding[]; covered?: string[] };
 type ClassificationSource = 'npm' | 'pnpm';
 type InstallSource = ClassificationSource | 'volta' | 'mise';
 
 function malformed(result: Result): void {
-  result.findings.push({ code: 'malformed-package-metadata', severity: 'warning', message: 'managed Node package metadata was invalid' });
+  result.findings.push({
+    code: 'malformed-package-metadata',
+    severity: 'warning',
+    message: 'managed Node.js package metadata was invalid',
+  });
 }
 
 function unreadable(result: Result): void {
@@ -19,7 +23,7 @@ function unreadable(result: Result): void {
   result.findings.push({
     code: 'package-source-unreadable',
     severity: 'info',
-    message: 'managed Node package directories could not be read',
+    message: 'managed Node.js package directories could not be read',
   });
 }
 
@@ -249,7 +253,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
 // Dependency map of a package.json: undefined when absent, null when the file or field is malformed.
 function parseDependencies(text: string): object | undefined | null {
   try {
-    const dependencies = (JSON.parse(text) as { dependencies?: unknown })?.dependencies;
+    const manifest: unknown = JSON.parse(text);
+    if (!isObject(manifest)) return null;
+    const { dependencies } = manifest;
     if (dependencies === undefined) return undefined;
     return isObject(dependencies) ? dependencies : null;
   } catch {
@@ -257,45 +263,63 @@ function parseDependencies(text: string): object | undefined | null {
   }
 }
 
-async function scanPnpmInstall(context: ScanContext, dir: string, result: Result): Promise<boolean> {
+type PnpmRead = 'absent' | 'read' | 'incomplete';
+
+async function scanPnpmInstall(context: ScanContext, dir: string, result: Result): Promise<PnpmRead> {
   const path = join(dir, 'package.json');
   const file = await context.fs.readText(path);
   if (file.error) {
     unreadable(result);
-    return true;
+    return 'incomplete';
   }
-  if (file.value === undefined) return false;
+  if (file.value === undefined) return 'absent';
   const dependencies = parseDependencies(file.value);
-  if (dependencies === undefined) return true;
+  if (dependencies === undefined) return 'read';
   if (dependencies === null) {
     malformed(result);
-    return true;
+    return 'incomplete';
   }
   const lock = (await context.fs.readText(join(dir, 'pnpm-lock.yaml'))).value;
   for (const name of Object.keys(dependencies)) {
     if (!NODE_PACKAGE_NAME.test(name) || !classify('pnpm', name)) continue;
     addTool(result, 'pnpm', 'pnpm', name, lock === undefined ? undefined : lockfileVersion(lock, name), path);
   }
-  return true;
+  return 'read';
 }
 
-async function scanPnpm(context: ScanContext, root: string, result: Result): Promise<void> {
-  const global = join(root, 'global');
-  const listed = await context.fs.list(global);
+// Applies `read` to each folder in `dir`; stray files are ignored. The result is `incomplete` when any folder could not
+// be read or accounted for, or was past the limit, and `absent` when there were no installs at all.
+async function readPnpmFolders(
+  context: ScanContext,
+  dir: string,
+  result: Result,
+  read: (path: string) => Promise<PnpmRead>,
+): Promise<PnpmRead> {
+  const listed = await context.fs.list(dir);
   if (listed.error) {
     unreadable(result);
-    return;
+    return 'incomplete';
   }
-  for (const dir of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
+  const names = listed.value ?? [];
+  const reads: PnpmRead[] = names.length > MAX_VERSIONS ? ['incomplete'] : [];
+  for (const name of names.slice(0, MAX_VERSIONS)) {
+    if ((await context.fs.stat(join(dir, name))).value !== 'file') reads.push(await read(join(dir, name)));
+  }
+  if (reads.includes('incomplete')) return 'incomplete';
+  return reads.includes('read') ? 'read' : 'absent';
+}
+
+async function scanPnpm(context: ScanContext, root: string, result: Result): Promise<PnpmRead> {
+  return readPnpmFolders(context, join(root, 'global'), result, async dir => {
     // pnpm 10 keeps the install in global/<n>; pnpm 11 nests installs in global/v11/<id>.
-    if (await scanPnpmInstall(context, join(global, dir), result)) continue;
-    const nested = await context.fs.list(join(global, dir));
-    if (nested.error) {
-      unreadable(result);
-      continue;
-    }
-    for (const child of (nested.value ?? []).slice(0, MAX_VERSIONS)) await scanPnpmInstall(context, join(global, dir, child), result);
-  }
+    const install = await scanPnpmInstall(context, dir, result);
+    if (install !== 'absent') return install;
+    return readPnpmFolders(context, dir, result, async child => {
+      const nested = await scanPnpmInstall(context, child, result);
+      // A folder with no install where one belongs is a layout this scanner does not know.
+      return nested === 'absent' ? 'incomplete' : nested;
+    });
+  });
 }
 
 async function scanVolta(context: ScanContext, root: string, result: Result): Promise<void> {
@@ -349,7 +373,9 @@ export const managedAdapter: Adapter = {
       const modules = context.platform === 'win32' ? 'node_modules' : 'lib/node_modules';
       await scanNode(context, { manager: 'fnm', versionsDir, installFor, modules }, onPath, result);
     }
-    for (const root of pnpmRoots(context)) await scanPnpm(context, root, result);
+    const pnpmReads: PnpmRead[] = [];
+    for (const root of pnpmRoots(context)) pnpmReads.push(await scanPnpm(context, root, result));
+    if (pnpmReads.includes('read') && !pnpmReads.includes('incomplete')) result.covered = ['pnpm'];
     await scanVolta(context, voltaRoot(context), result);
     await scanMise(context, miseInstallsRoot(context), result);
     await scanNode(context, miseNodeLayout(context), onPath, result);
