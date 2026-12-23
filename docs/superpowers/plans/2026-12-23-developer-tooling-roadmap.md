@@ -33,10 +33,12 @@
 ### Task 1: Profile and Speed Up Slow Tests
 
 **Files:**
+
 - Modify: `test/cli.test.ts` only if measured changes are needed.
 - Modify: `test/helpers.ts` only if a shared fixture helper removes repeated setup without obscuring test intent.
 
 **Interfaces:**
+
 - Consumes: current `makeTempDir(prefix: string): Promise<string>` helper and the existing synthetic-scan test fixtures.
 - Produces: unchanged observable test coverage with lower measured duration for the slowest tests.
 
@@ -70,12 +72,14 @@ Run the three commands from Step 1 again. Confirm every test passes and compare 
 ### Task 2: Consolidate Tool Registration Safely
 
 **Files:**
+
 - Modify: `src/cli.ts`
 - Modify: `src/catalog.ts`
 - Modify: adapter modules only where the chosen registry API removes duplicated registration data.
 - Modify: focused tests in `test/adapters.test.ts`, `test/sources.test.ts`, or `test/cli.test.ts`, according to changed contract.
 
 **Interfaces:**
+
 - Consumes: current `Adapter` type from `src/model.ts`, `catalog` and `classify()` from `src/catalog.ts`, and adapter ordering in `src/cli.ts`.
 - Produces: one documented registration path for adapters and catalog metadata, preserving package classification and scan ordering.
 
@@ -129,11 +133,13 @@ Expected: tests and checks pass; no new cycles, boundary violations, dead code, 
 ### Task 3: Enforce Existing Module Boundaries
 
 **Files:**
+
 - Modify: `.fallowrc.json`
 - Modify: `package.json`
 - Modify: `.github/workflows/test.yml`
 
 **Interfaces:**
+
 - Consumes: current module graph and Fallow configuration.
 - Produces: explicit boundary rules, a project command for checking them, and CI enforcement.
 
@@ -178,11 +184,13 @@ Expected: all project checks pass, and the forbidden-import probe fails for the 
 ### Task 4: Add a Concise Contributor Checklist
 
 **Files:**
+
 - Create: `docs/development/CONTRIBUTING.md`
 - Modify: `AGENTS.md`
 - Modify: `README.md`
 
 **Interfaces:**
+
 - Consumes: existing architecture, safety, testing, documentation, and release guidance.
 - Produces: one short entry point for common detector changes, linked from agent and user development guidance.
 

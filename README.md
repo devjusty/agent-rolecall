@@ -144,6 +144,8 @@ node bin/agent-rolecall.mjs --help
 
 The CLI is defined in `src/cli.ts`; the curated product/package mappings live in `src/catalog.ts`, agent-specific filesystem checks in `src/adapters/`, package metadata readers in `src/sources/`, and output formats in `src/render/`. Tests live in `test/`. `npm test` builds the TypeScript project and runs the compiled Node test suite.
 
+See the [contributor checklist](docs/development/CONTRIBUTING.md) for detector changes and verification commands.
+
 ### Releasing
 
 Releases publish from GitHub Actions (`.github/workflows/publish.yml`) on a `v*` tag, with npm trusted publishing (no stored npm token) and staged publishing: each version goes live only after a maintainer approves it with 2FA, and the workflow drafts the matching GitHub release. The full steps, from the terminal or from github.com and npmjs.com, are in [docs/development/RELEASING.md](docs/development/RELEASING.md).

@@ -247,6 +247,7 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
     await writeFile(join(cwd, '.vscode', 'mcp.json'), JSON.stringify({ servers: { 'project-mcp': {} } }));
 
     const bin = resolve('bin/agent-rolecall.mjs');
+    let jsonOutput = '';
     for (const format of ['terminal', 'json', 'md', 'html']) {
       const result = spawnSync(process.execPath, [bin, '--format', format], {
         cwd,
@@ -261,16 +262,12 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
         assert.match(result.stdout, /MCP {7}user \(default\): alpha-mcp, zeta-mcp\n/);
         assert.match(result.stdout, /\n {16}user \(profile-id\): profile-mcp\n/);
         assert.match(result.stdout, /\n {16}project: project-mcp\n/);
-        const json = spawnSync(process.execPath, [bin, '--format', 'json'], {
-          cwd,
-          env,
-          encoding: 'utf8',
-        });
-        const report = JSON.parse(json.stdout);
-        const wrapped = renderTerminal(report, false, 50);
-        assert.match(wrapped, /MCP {7}user \(default\): alpha-mcp,\n {32}zeta-mcp/);
       }
+      if (format === 'json') jsonOutput = result.stdout;
     }
+    assert.ok(jsonOutput);
+    const wrapped = renderTerminal(JSON.parse(jsonOutput), false, 50);
+    assert.match(wrapped, /MCP {7}user \(default\): alpha-mcp,\n {32}zeta-mcp/);
 
     const skills = spawnSync(process.execPath, [bin, '--skills'], { cwd, env, encoding: 'utf8' });
     assert.equal(skills.status, 0, skills.stderr);
