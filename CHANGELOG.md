@@ -4,6 +4,12 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Which Node.js holds an npm package:** npm package evidence in the JSON report carries a new `node` field: `{ manager: "system" | "nvm" | "fnm", version?, active? }`. `system` is the npm found by the package-manager probe; `nvm`/`fnm` name the version folder. `active` says whether that Node.js install's global bin folder is on `PATH` (an fnm shell's `fnm_multishells` link target is read as text to decide this), and is absent when `PATH` is empty. Adding the field does not change `schemaVersion`.
+- `--audit` terminal output expands `npm` into those installs, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. The default terminal line is unchanged.
+- **`package-not-on-path` finding** (`info`): a tool is installed with npm only in nvm/fnm Node.js versions whose global bin folder is not on `PATH`, and no launcher for it was found on `PATH`. The message names those versions.
+
 ## [0.1.0] - 2026-12-22
 
 First public release: a read-only, offline scanner that inventories the coding agents and selected developer tools on your machine, and the configuration, skills, hooks, plugins and MCP servers they leave in your home directory and current project.

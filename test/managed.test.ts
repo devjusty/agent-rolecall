@@ -10,7 +10,12 @@ import { makeTempDir } from './helpers.js';
 
 const normalizePath = (path: string) => path.replaceAll('\\', '/');
 
-function context(files: Record<string, string>, env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = 'linux'): ScanContext {
+function context(
+  files: Record<string, string>,
+  env: NodeJS.ProcessEnv = {},
+  platform: NodeJS.Platform = 'linux',
+  symlinks: Record<string, string> = {},
+): ScanContext {
   const children = (path: string): string[] => {
     path = normalizePath(path);
     const prefix = path.endsWith('/') ? path : `${path}/`;
@@ -43,6 +48,10 @@ function context(files: Record<string, string>, env: NodeJS.ProcessEnv = {}, pla
       },
       async links() {
         return {};
+      },
+      async readLink(path) {
+        path = normalizePath(path);
+        return path in symlinks ? { value: symlinks[path] } : {};
       },
       async findOnPath() {
         return [];
@@ -78,6 +87,63 @@ test('fnm install is reported', async () => {
     result.tools.map(tool => tool.id),
     ['opencode'],
   );
+});
+
+const fnmPackage = (version: string) =>
+  `/home/a/.local/share/fnm/node-versions/${version}/installation/lib/node_modules/opencode-ai/package.json`;
+
+test('nvm and fnm packages name their Node.js install; no PATH leaves active unknown', async () => {
+  const files = { [nvm('v22.1.0', 'opencode-ai')]: '{"version":"1.0.0"}', [fnmPackage('v20.0.0')]: '{"version":"1.0.0"}' };
+  const result = await managedAdapter.scan(context(files));
+  assert.deepEqual(
+    result.tools.map(tool => tool.evidence[0].node),
+    [
+      { manager: 'nvm', version: 'v22.1.0' },
+      { manager: 'fnm', version: 'v20.0.0' },
+    ],
+  );
+});
+
+test('active follows the nvm and fnm bin folders on PATH', async () => {
+  const files = {
+    [nvm('v22.1.0', 'opencode-ai')]: '{"version":"1.0.0"}',
+    [nvm('v18.0.0', 'opencode-ai')]: '{"version":"1.0.0"}',
+    [fnmPackage('v20.0.0')]: '{"version":"1.0.0"}',
+    [fnmPackage('v21.0.0')]: '{"version":"1.0.0"}',
+  };
+  const PATH = '/usr/bin:/home/a/.nvm/versions/node/v22.1.0/bin:/home/a/.local/share/fnm/node-versions/v21.0.0/installation/bin';
+  const result = await managedAdapter.scan(context(files, { PATH }));
+  assert.deepEqual(
+    result.tools.map(tool => [tool.evidence[0].node?.version, tool.evidence[0].node?.active]),
+    [
+      ['v22.1.0', true],
+      ['v18.0.0', false],
+      ['v20.0.0', false],
+      ['v21.0.0', true],
+    ],
+  );
+});
+
+test('an fnm multishell link on PATH marks its version active, also through an alias and a relative target', async () => {
+  const files = { [fnmPackage('v20.0.0')]: '{"version":"1.0.0"}', [fnmPackage('v21.0.0')]: '{"version":"1.0.0"}' };
+  const shells = '/home/a/.local/state/fnm_multishells';
+  const cases: [Record<string, string>, string][] = [
+    [{ [`${shells}/1_2`]: '/home/a/.local/share/fnm/node-versions/v20.0.0/installation' }, 'v20.0.0'],
+    [
+      {
+        [`${shells}/1_2`]: '/home/a/.local/share/fnm/aliases/default',
+        '/home/a/.local/share/fnm/aliases/default': '../node-versions/v21.0.0/installation',
+      },
+      'v21.0.0',
+    ],
+  ];
+  for (const [symlinks, active] of cases) {
+    const result = await managedAdapter.scan(context(files, { PATH: `${shells}/1_2/bin` }, 'linux', symlinks));
+    assert.deepEqual(
+      result.tools.filter(tool => tool.evidence[0].node?.active).map(tool => tool.evidence[0].node?.version),
+      [active],
+    );
+  }
 });
 
 test('NVM_DIR override replaces the default root', async () => {

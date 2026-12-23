@@ -463,3 +463,9 @@ test('a third conflicting version cannot restore a definitive version', async ()
   const report = await scan(ctx, [homebrew, npm, pnpm]);
   assert.equal(report.tools.find(tool => tool.id === 'agent-browser')?.version, undefined);
 });
+
+test('probed npm packages name the system Node.js install', async () => {
+  const result = await npm.scan(context());
+  assert.ok(result.tools.length);
+  for (const tool of result.tools) assert.deepEqual(tool.evidence[0].node, { manager: 'system' });
+});

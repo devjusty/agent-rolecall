@@ -28,7 +28,7 @@ Published to npm as `agent-rolecall` (first release 0.1.0). Users now depend on 
 
 ## Safety invariants (don't break)
 
-- All filesystem access goes through the read-only `ctx.fs` (`src/fs.ts`), which skips symlinks except `links()` (names and raw targets as data, never opened); never execute discovered agent code or read secrets.
+- All filesystem access goes through the read-only `ctx.fs` (`src/fs.ts`), which skips symlinks except `links()` and `readLink()` (names and raw targets as data, never opened; `readLink()` is used only for fnm `fnm_multishells` links on `PATH`, `src/sources/node-origin.ts`); never execute discovered agent code or read secrets.
 - Package-manager probing (`src/probe.ts`) uses `execFile` with `shell: false`, trusted dirs only, offline env flags, `cwd: '/'`, 5s timeout and 2 MiB output cap (Homebrew alone: 15s, 8 MiB, because its JSON is large and slow). Keep that hardening when changing it.
 - Anything reaching a report must survive `sanitizeReport` (URLs, tokens, `.env` paths, command-like strings become `[REDACTED]`).
 - Exit codes: `2` bad usage, `1` incomplete scan or unwritable `--output`, `0` otherwise. README documents these; keep in sync.

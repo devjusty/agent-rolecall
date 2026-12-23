@@ -10,7 +10,7 @@ export function validVersion(value: unknown): value is string | undefined {
   return value === undefined || (typeof value === 'string' && value.length <= 128);
 }
 
-type PackageOrigin = Pick<Evidence, 'path' | 'detector' | 'scope'>;
+type PackageOrigin = Pick<Evidence, 'path' | 'detector' | 'scope' | 'node'>;
 
 // The installed-package Tool for a cataloged package, or undefined when the catalog does not recognize it.
 export function packageTool(
@@ -29,7 +29,16 @@ export function packageTool(
     installed: true,
     footprint: false,
     // Same key order as before the extraction, so JSON reports are unchanged.
-    evidence: [{ path: origin.path, detector: origin.detector, confidence: 'confirmed', scope: origin.scope, kind: 'package' }],
+    evidence: [
+      {
+        path: origin.path,
+        detector: origin.detector,
+        confidence: 'confirmed',
+        scope: origin.scope,
+        kind: 'package',
+        ...(origin.node ? { node: origin.node } : {}),
+      },
+    ],
     components: [],
     capabilities: [],
     version,

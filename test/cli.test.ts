@@ -31,6 +31,9 @@ function io(): { io: CliIo; output: string[]; errors: string[]; files: { path: s
       async links() {
         return {};
       },
+      async readLink() {
+        return {};
+      },
       async findOnPath() {
         return [];
       },
@@ -155,7 +158,7 @@ test('global detector failure preserves a report but returns nonzero', async () 
   };
   const context = fixture.io.context;
   assert.ok(context);
-  context.fs = { stat: fail, readText: fail, list: fail, links: fail, findOnPath: fail };
+  context.fs = { stat: fail, readText: fail, list: fail, links: fail, readLink: fail, findOnPath: fail };
   context.probe = { run: fail };
   assert.equal(await run(['--format', 'json'], fixture.io), 1);
   assert.ok(JSON.parse(fixture.output[0]).findings.some((finding: { code: string }) => finding.code === 'scan-incomplete'));
@@ -329,6 +332,9 @@ test('--skills is accepted and adds a Skills section', async () => {
         async links() {
           return {};
         },
+        async readLink() {
+          return {};
+        },
         async findOnPath() {
           return [];
         },
@@ -362,6 +368,9 @@ test('terminal output ends with a summary and accepts io.columns', async () => {
         return {};
       },
       async links() {
+        return {};
+      },
+      async readLink() {
         return {};
       },
       async findOnPath() {
@@ -552,7 +561,7 @@ test('focus never hides an incomplete scan', async () => {
   };
   fixture.io.context = {
     ...(fixture.io.context as NonNullable<typeof fixture.io.context>),
-    fs: { stat: fail, readText: fail, list: fail, links: fail, findOnPath: fail },
+    fs: { stat: fail, readText: fail, list: fail, links: fail, readLink: fail, findOnPath: fail },
     probe: { run: fail },
   };
   assert.equal(await run(['--agents', '--format', 'json'], fixture.io), 1);

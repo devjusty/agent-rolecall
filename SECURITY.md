@@ -18,7 +18,7 @@ Agent Rolecall scans your home directory and current project, so it reads files 
 
 - It never executes discovered agent binaries, hooks, plugin scripts, or configuration scripts.
 - The only programs it runs are fixed, read-only package-manager listing commands, resolved only from trusted system directories, without a shell, with time and output limits and offline settings (see [Package managers](docs/package-managers.md)).
-- It does not follow symlinks, except that a symlink inside a skills folder has its name and target read as text; the target is never opened (see [Skills](docs/skills.md#symlinked-skills)).
+- It does not follow symlinks, except that a symlink inside a skills folder has its name and target read as text, and so does an fnm shell link (`fnm_multishells/<id>`, and the `aliases/<name>` link it may name) found on `PATH`; the target is never opened (see [Skills](docs/skills.md#symlinked-skills) and [Package managers](docs/package-managers.md#which-nodejs-holds-a-package)).
 - It reads only known locations, with bounded file sizes and directory listings.
 - Reports contain names, paths and counts, not configuration values. URLs, tokens, `.env` paths and command-like strings are redacted before any report is written.
 

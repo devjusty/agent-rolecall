@@ -1,0 +1,66 @@
+# npm Package Node Origin Design
+
+## Intent
+
+When a tool is reported as installed with npm, say which Node.js install holds it (system npm, or an nvm/fnm version) and whether that Node.js install's global bin folder is on `PATH`. Today every such package reads `via npm`, so a package that lives only in an inactive nvm/fnm version looks the same as one the user can run.
+
+## Decisions
+
+### Report shape (`schemaVersion` stays 1)
+
+- Add an optional `node` field to package `Evidence`: `{ manager: 'system' | 'nvm' | 'fnm'; version?: string; active?: boolean }`.
+  - It sits on evidence, not on the tool, because one tool can be installed in several Node.js installs.
+  - `installSources` keeps its current values (`npm`). Adding a field is not breaking; redefining `installSources` would be.
+- `system`: packages from the probed `npm ls -g` (the npm found in the probe's trusted directories). No `version` and no `active`: system global bins (`/usr/local/bin`, `/opt/homebrew/bin`) are normally on `PATH` whatever Node.js version is in use, and the probe does not tell us which bin folder npm uses.
+- `nvm` / `fnm`: packages read from disk by `managed.ts`; `version` is the version folder name (e.g. `v20.11.0`).
+- Volta, mise and pnpm packages get no `node` field: Volta and mise run their packages through their own shims with a pinned Node.js, and pnpm globals have their own bin folder.
+
+### `active`
+
+`active` means "this Node.js install's global bin folder is on `PATH`", which is what decides whether the package's launchers run. It is `true` or `false` when that can be decided, and absent otherwise.
+
+- nvm: `true` when a `PATH` entry equals `<nvm root>/versions/node/<version>/bin`.
+- fnm: `true` when a `PATH` entry equals `<fnm root>/node-versions/<version>/installation/bin`, or is `<dir>/fnm_multishells/<id>/bin` where `<dir>/fnm_multishells/<id>` is a link whose target (read as text, never opened) names that version folder. A target that names `<fnm root>/aliases/<alias>` is followed one more hop the same way. Relative targets are resolved textually against the link's folder.
+- Empty `PATH`: `active` is absent.
+- A Windows fnm layout is not scanned today (`scanNode` reads only `installation/lib/node_modules`), so it is out of scope.
+
+### Reading link targets
+
+Add `ReadonlyFs.readLink(path)`: the raw target of one symlink as text, or nothing when `path` is not a symlink or has a symlink ancestor. Like `links()`, it never opens or follows the target. `links()` is not usable for fnm: `fnm_multishells` collects one entry per shell and `links()` stops at 256 entries.
+
+### Finding
+
+Add an `info` finding `package-not-on-path` for a tool when:
+
+- every evidence entry with a `node` field has `active === false`, and
+- the tool has no `executable` evidence (no launcher was found on `PATH`).
+
+Message: `Installed with npm only in Node.js installs whose global bin folder is not on PATH (nvm v18.19.0, fnm v20.11.0)`. The message avoids the word `node` followed by a space, which `sanitizeReport` redacts as a command. The finding carries the tool id and the first such evidence path. Because it is a finding, the JSON, Markdown and HTML reports show it too.
+
+### Terminal output
+
+With `--audit` (expanded), the terminal `via` text expands `npm` with its Node.js installs, in a fixed order (system, then nvm, then fnm, versions sorted), marking the ones on `PATH`:
+
+```
+- Claude Code (installed; no footprint) via homebrew, npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)
+```
+
+The default (non-`--audit`) line is unchanged.
+
+## Safety
+
+- No new process runs. `PATH` is read from `context.env`. Link targets are read as text with `readLink`, the same rule as `links()`. `SECURITY.md` already allows reading symlink targets as data; check its wording and update it if it names only `links()`.
+
+## Tests
+
+- `managed.test.ts`: nvm and fnm evidence carry `node` with `manager` and `version`; `active` is true or false from `PATH` (direct nvm bin, direct fnm bin, fnm multishell link, fnm multishell link through an alias, relative link target), absent with empty `PATH`.
+- `sources.test.ts`: probed npm evidence carries `node: { manager: 'system' }`.
+- `fs.test.ts`: `readLink` returns a symlink's raw target, nothing for a regular file, nothing under a symlinked folder.
+- `audit`/`findings` tests: `package-not-on-path` raised when all node evidence is inactive and there is no executable evidence; not raised when one install is active, when a launcher is on `PATH`, or when `active` is unknown.
+- `render.test.ts`: `--audit` terminal line shows the Node.js installs; the default line does not.
+
+## Docs
+
+- `CHANGELOG.md` `Unreleased`: the new `node` evidence field, the `package-not-on-path` finding and the `--audit` text.
+- `docs/package-managers.md`: the `PATH` and fnm link-target reads.
+- `docs/development/ROADMAP.md`: done item.

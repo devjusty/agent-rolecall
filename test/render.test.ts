@@ -390,3 +390,38 @@ test('component sections name tools known only through findings', () => {
   });
   assert.match(text, /\nMCP servers\n- cursor: none listed; see findings \(1\)\n/);
 });
+
+test('terminal --audit names the Node.js installs behind npm; the default line does not', () => {
+  const pkg = (path: string, node: NonNullable<Report['tools'][number]['evidence'][number]['node']>) => ({
+    ...source,
+    kind: 'package' as const,
+    path,
+    node,
+  });
+  const sample: Report = {
+    ...report,
+    tools: [
+      {
+        id: 'codex',
+        name: 'Codex',
+        category: 'agent',
+        installed: true,
+        footprint: false,
+        evidence: [
+          pkg('/f/v20', { manager: 'fnm', version: 'v20.11.0', active: false }),
+          pkg('/n/v9', { manager: 'nvm', version: 'v9.0.0', active: false }),
+          pkg('/n/v24', { manager: 'nvm', version: 'v24.18.0', active: true }),
+          pkg('npm:@openai/codex', { manager: 'system' }),
+        ],
+        components: [],
+        capabilities: [],
+        installSources: ['homebrew', 'npm'],
+      },
+    ],
+  };
+  assert.match(renderTerminal(sample), /- Codex \(installed; no footprint\) via homebrew, npm$/m);
+  assert.match(
+    renderTerminal(sample, true),
+    /- Codex \(installed; no footprint\) via homebrew, npm \(system, nvm v9\.0\.0, nvm v24\.18\.0 on PATH, fnm v20\.11\.0\)$/m,
+  );
+});

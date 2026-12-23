@@ -1,4 +1,5 @@
-import type { Component, Report, Tool } from '../model.js';
+import { nodeLabel } from '../audit.js';
+import type { Component, NodeOrigin, Report, Tool } from '../model.js';
 import { basisText, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 
 // `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
@@ -23,8 +24,31 @@ function list(indent: string, label: string, items: string[], width?: number): s
   return out;
 }
 
-function via(tool: Tool, home: string): string {
-  if (tool.installSources.length) return ` via ${tool.installSources.join(', ')}`;
+const nodeOrder = ['system', 'nvm', 'fnm'];
+
+// `npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`: the Node.js installs holding a tool's npm packages.
+function npmSource(tool: Tool): string {
+  const installs = new Map<string, { node: NodeOrigin; onPath: boolean }>();
+  for (const { node } of tool.evidence) {
+    if (!node) continue;
+    const label = nodeLabel(node);
+    installs.set(label, { node, onPath: installs.get(label)?.onPath || node.active === true });
+  }
+  if (!installs.size) return 'npm';
+  const labels = [...installs.entries()]
+    .sort(
+      ([, a], [, b]) =>
+        nodeOrder.indexOf(a.node.manager) - nodeOrder.indexOf(b.node.manager) ||
+        (a.node.version ?? '').localeCompare(b.node.version ?? '', undefined, { numeric: true }),
+    )
+    .map(([label, { onPath }]) => (onPath ? `${label} on PATH` : label));
+  return `npm (${labels.join(', ')})`;
+}
+
+function via(tool: Tool, home: string, expanded: boolean): string {
+  if (tool.installSources.length) {
+    return ` via ${tool.installSources.map(source => (expanded && source === 'npm' ? npmSource(tool) : source)).join(', ')}`;
+  }
   const executables = [...new Set(tool.evidence.filter(item => item.kind === 'executable').map(item => item.path))];
   if (!executables.length) return '';
   return ` via ${tilde(executables[0], home)}${executables.length > 1 ? ` (+${executables.length - 1} more)` : ''}`;
@@ -68,7 +92,7 @@ function entry(tool: Tool, expanded: boolean, home: string, width?: number): str
         .filter(([, n]) => n)
         .map(([kind, n]) => `${kind[0].toUpperCase()}${kind.slice(1)}s: ${n}`);
   return [
-    `- ${tool.name} (${tool.installed ? 'installed' : 'not installed'}; ${tool.footprint ? `footprint${footprintBasis(tool)}` : 'no footprint'})${via(tool, home)}`,
+    `- ${tool.name} (${tool.installed ? 'installed' : 'not installed'}; ${tool.footprint ? `footprint${footprintBasis(tool)}` : 'no footprint'})${via(tool, home, expanded)}`,
     ...(counts.length ? [`  ${counts.join(', ')}`] : []),
     ...(plugins.length ? list('  ', 'Plugins', plugins, width) : []),
     ...mcpLines,

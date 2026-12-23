@@ -75,6 +75,19 @@ Up to 64 Node versions (nvm, fnm), pnpm installs, or mise versions are read per 
 
 Findings: `managed Node package directories could not be read` (`info`, once per scan) and `managed Node package metadata was invalid` (`warning`).
 
+### Which Node.js holds a package
+
+Each npm package's evidence names the Node.js install that holds it in a `node` field: `system` for the probed npm, or `nvm`/`fnm` with the version folder (`v20.11.0`). `--audit` shows it in the terminal, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. Volta, mise and pnpm packages have no `node` field: Volta and mise run packages through their own shims, and pnpm globals have their own bin folder.
+
+For nvm and fnm, `active` says whether that version's global bin folder is on `PATH`, which decides whether its packages' launchers run. It is read from the `PATH` variable only:
+
+- nvm: a `PATH` entry equal to `<root>/versions/node/<version>/bin`.
+- fnm: a `PATH` entry equal to `<root>/node-versions/<version>/installation/bin`, or `fnm_multishells/<id>/bin`, where `fnm_multishells/<id>` is a link to a version's `installation` folder, or to `aliases/<name>`, itself a link to one. The link targets are read as text and never opened.
+
+`active` is left out when `PATH` is empty. The system npm gets no `active`, because system bin folders are normally on `PATH` whatever Node.js version is in use.
+
+When every Node.js install holding a tool's npm package is known not to be on `PATH`, and no launcher for the tool was found on `PATH`, a `package-not-on-path` finding (`info`) names those versions, for example `Installed with npm only in Node.js installs whose global bin folder is not on PATH (nvm v18.19.0)`.
+
 ## Limits and validation
 
 - Package names must be 1 to 256 characters of letters, digits, `_`, `@`, `.`, `/`, `-`; probed managers also allow `+` (Homebrew formulae such as `gtk+3`). Versions must be text of at most 128 characters.

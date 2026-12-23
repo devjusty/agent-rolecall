@@ -1,6 +1,7 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { catalog, classify, type PackageSource } from '../catalog.js';
-import type { Adapter, AdapterFinding, ScanContext, Tool } from '../model.js';
+import type { Adapter, AdapterFinding, NodeOrigin, ScanContext, Tool } from '../model.js';
+import { installsOnPath } from './node-origin.js';
 import { NODE_PACKAGE_NAME, packageTool, validVersion } from './package-record.js';
 
 const MAX_VERSIONS = 64;
@@ -29,8 +30,9 @@ function addTool(
   name: string,
   version: string | undefined,
   path: string,
+  node?: NodeOrigin,
 ): void {
-  const tool = packageTool(classificationSource, name, version, { path, detector: 'managed', scope: 'user' }, installSource);
+  const tool = packageTool(classificationSource, name, version, { path, detector: 'managed', scope: 'user', node }, installSource);
   if (tool) result.tools.push(tool);
 }
 
@@ -74,6 +76,7 @@ async function scanPackage(
   name: string,
   path: string,
   result: Result,
+  node?: NodeOrigin,
 ): Promise<boolean> {
   const file = await context.fs.readText(path);
   if (file.error) {
@@ -89,28 +92,28 @@ async function scanPackage(
     }
     const version = manifest.version;
     if (!validVersion(version)) malformed(result);
-    else addTool(result, classificationSource, installSource, name, version, path);
+    else addTool(result, classificationSource, installSource, name, version, path, node);
   } catch {
     malformed(result);
   }
   return true;
 }
 
-async function scanNpmModules(context: ScanContext, dir: string, result: Result): Promise<void> {
-  for (const name of names('npm')) {
-    const path = join(dir, name, 'package.json');
-    await scanPackage(context, 'npm', 'npm', name, path, result);
-  }
-}
+// A Node.js version manager's layout: the install folder of a version (holding `bin` and `lib/node_modules`).
+type NodeLayout = { manager: NodeOrigin['manager']; versionsDir: string; installFor: (version: string) => string };
 
-async function scanNode(context: ScanContext, versionsDir: string, modulesFor: (version: string) => string, result: Result): Promise<void> {
-  const listed = await context.fs.list(versionsDir);
+async function scanNode(context: ScanContext, layout: NodeLayout, onPath: Set<string> | undefined, result: Result): Promise<void> {
+  const listed = await context.fs.list(layout.versionsDir);
   if (listed.error) {
     unreadable(result);
     return;
   }
   for (const version of (listed.value ?? []).slice(0, MAX_VERSIONS)) {
-    await scanNpmModules(context, modulesFor(version), result);
+    const install = layout.installFor(version);
+    const node: NodeOrigin = { manager: layout.manager, version, ...(onPath ? { active: onPath.has(resolve(install)) } : {}) };
+    for (const name of names('npm')) {
+      await scanPackage(context, 'npm', 'npm', name, join(install, 'lib/node_modules', name, 'package.json'), result, node);
+    }
   }
 }
 
@@ -223,13 +226,15 @@ export const managedAdapter: Adapter = {
   id: 'managed',
   async scan(context) {
     const result: Result = { tools: [], findings: [] };
+    const onPath = await installsOnPath(context);
     for (const root of nvmRoots(context)) {
-      const versions = join(root, 'versions/node');
-      await scanNode(context, versions, version => join(versions, version, 'lib/node_modules'), result);
+      const versionsDir = join(root, 'versions/node');
+      await scanNode(context, { manager: 'nvm', versionsDir, installFor: version => join(versionsDir, version) }, onPath, result);
     }
     for (const root of fnmRoots(context)) {
-      const versions = join(root, 'node-versions');
-      await scanNode(context, versions, version => join(versions, version, 'installation/lib/node_modules'), result);
+      const versionsDir = join(root, 'node-versions');
+      const installFor = (version: string) => join(versionsDir, version, 'installation');
+      await scanNode(context, { manager: 'fnm', versionsDir, installFor }, onPath, result);
     }
     for (const root of pnpmRoots(context)) await scanPnpm(context, root, result);
     await scanVolta(context, voltaRoot(context), result);

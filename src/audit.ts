@@ -1,4 +1,24 @@
-import type { AdapterFinding, Comparison, Finding, Tool } from './model.js';
+import type { AdapterFinding, Comparison, Evidence, Finding, NodeOrigin, Tool } from './model.js';
+
+// `nvm v18.19.0`, or `system` for the probed npm.
+export function nodeLabel(node: NodeOrigin): string {
+  return node.version ? `${node.manager} ${node.version}` : node.manager;
+}
+
+// A tool installed with npm only in Node.js installs whose global bin folder is not on PATH, and with no launcher found.
+function notOnPath(tool: Tool): AdapterFinding | undefined {
+  const installs = tool.evidence.filter((item): item is Evidence & { node: NodeOrigin } => item.node !== undefined);
+  if (!installs.length || installs.some(item => item.node.active !== false)) return undefined;
+  if (tool.evidence.some(item => item.kind === 'executable')) return undefined;
+  const labels = [...new Set(installs.map(item => nodeLabel(item.node)))];
+  return {
+    code: 'package-not-on-path',
+    severity: 'info',
+    message: `Installed with npm only in Node.js installs whose global bin folder is not on PATH (${labels.join(', ')})`,
+    toolId: tool.id,
+    path: installs[0].path,
+  };
+}
 
 const managedLayouts = [
   { source: 'npm', path: /[\\/]lib[\\/]node_modules[\\/]/ },
@@ -25,6 +45,8 @@ export function audit(tools: Tool[], findings: AdapterFinding[]): AdapterFinding
     return true;
   });
   for (const tool of tools) {
+    const hidden = notOnPath(tool);
+    if (hidden) output.push(hidden);
     const seen = new Set<string>();
     tool.components = tool.components.filter(component => {
       const key = `${component.kind}\0${component.name}\0${component.referencedPath || component.source.path}`;
