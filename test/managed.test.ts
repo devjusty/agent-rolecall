@@ -192,7 +192,8 @@ test('mise active: its bin folder on PATH decides; shims alone leave it unknown'
   ]);
 });
 
-const asdfNode = (version: string, root = '/home/a/.asdf') => `${root}/installs/nodejs/${version}/lib/node_modules/opencode-ai/package.json`;
+const asdfNode = (version: string, root = '/home/a/.asdf') =>
+  `${root}/installs/nodejs/${version}/lib/node_modules/opencode-ai/package.json`;
 
 test('asdf Node.js globals are reported via npm; ASDF_DATA_DIR replaces ~/.asdf', async () => {
   const files = { [asdfNode('20.11.0')]: '{"version":"1.0.0"}', [asdfNode('22.0.0', '/opt/asdf')]: '{"version":"1.0.0"}' };
@@ -212,6 +213,29 @@ test('asdf active is unknown behind its shims and false when asdf is not on PATH
   const files = { [asdfNode('20.11.0')]: '{"version":"1.0.0"}' };
   const activeBy = async (PATH: string) => (await managedAdapter.scan(context(files, { PATH }))).tools[0].evidence[0].node?.active;
   assert.equal(await activeBy('/home/a/.asdf/shims:/usr/bin'), undefined);
+  assert.equal(await activeBy('/usr/bin'), false);
+});
+
+const nodenv = (version: string, root = '/home/a/.nodenv') => `${root}/versions/${version}/lib/node_modules/opencode-ai/package.json`;
+
+test('nodenv Node.js globals are reported via npm; NODENV_ROOT replaces ~/.nodenv', async () => {
+  const files = { [nodenv('24.1.0')]: '{"version":"1.0.0"}', [nodenv('20.7.0', '/opt/nodenv')]: '{"version":"1.0.0"}' };
+  for (const [env, version] of [
+    [{}, '24.1.0'],
+    [{ NODENV_ROOT: '/opt/nodenv' }, '20.7.0'],
+  ] as const) {
+    const result = await managedAdapter.scan(context(files, env));
+    assert.deepEqual(
+      result.tools.map(tool => [tool.installSources, tool.evidence[0].node]),
+      [[['npm'], { manager: 'nodenv', version }]],
+    );
+  }
+});
+
+test('nodenv active is unknown behind its shims and false when nodenv is not on PATH', async () => {
+  const files = { [nodenv('24.1.0')]: '{"version":"1.0.0"}' };
+  const activeBy = async (PATH: string) => (await managedAdapter.scan(context(files, { PATH }))).tools[0].evidence[0].node?.active;
+  assert.equal(await activeBy('/home/a/.nodenv/shims:/usr/bin'), undefined);
   assert.equal(await activeBy('/usr/bin'), false);
 });
 

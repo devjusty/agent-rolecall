@@ -97,6 +97,19 @@ function asdfNodeLayout(context: ScanContext): NodeLayout {
   };
 }
 
+// nodenv: versions under `<root>/versions`, run only through `<root>/shims`.
+function nodenvLayout(context: ScanContext): NodeLayout {
+  const root = context.env.NODENV_ROOT || join(context.home, '.nodenv');
+  const versionsDir = join(root, 'versions');
+  return {
+    manager: 'nodenv',
+    versionsDir,
+    installFor: version => join(versionsDir, version),
+    modules: 'lib/node_modules',
+    shims: join(root, 'shims'),
+  };
+}
+
 async function scanPackage(
   context: ScanContext,
   classificationSource: ClassificationSource,
@@ -292,6 +305,7 @@ export const managedAdapter: Adapter = {
     await scanMise(context, miseInstallsRoot(context), result);
     await scanNode(context, miseNodeLayout(context), onPath, result);
     await scanNode(context, asdfNodeLayout(context), onPath, result);
+    await scanNode(context, nodenvLayout(context), onPath, result);
     return result;
   },
 };
