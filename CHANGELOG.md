@@ -1,8 +1,10 @@
 # Changelog
 
-All notable changes to agent-rolecall are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may change the CLI, the report format, or detection results.
+All notable changes to agent-rolecall are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a breaking change (a removed or renamed flag, a changed exit code, a removed or redefined JSON field) comes in a minor version; patch versions may add detections, add JSON fields and change the terminal layout.
 
 ## [Unreleased]
+
+## [0.1.1] - 2026-12-23
 
 ### Added
 
@@ -19,7 +21,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ### Changed
 
-- **Terminal layout:** each tool is one aligned line with where it comes from (package managers or launcher), or `config only`; installed tools come first, then by name. Plugins, MCP and LSP servers follow as labelled rows (`Plugins`, `MCP`, `LSP`), MCP and LSP with one line per scope. The header reads `Agent Rolecall: ~ + <current directory>`, section headers count installed and config-only tools, and shared skill folders move to an `Unattributed` section. The `installed; footprint: ...` text moves to an `--audit` `Evidence` line, and `Skills: N, Hooks: N` becomes a `Counts` line. Plugin names drop their `@marketplace` or `@version` suffix outside `--audit`. Without `--audit`, findings are summarised in the closing line with a hint to run `--audit`; with it, they are listed by severity and tool name. JSON, Markdown and HTML are unchanged.
+- **Terminal layout:** each tool is one aligned line with where it comes from (package managers or launcher), or `config only`; installed tools come first, then by name. Plugins, MCP and LSP servers follow as labelled rows (`Plugins`, `MCP`, `LSP`), MCP and LSP with one line per scope. The header reads `Agent Rolecall: ~ + <current directory>`, section headers count installed and config-only tools, and shared skill folders move to an `Unattributed` section. The `installed; footprint: ...` text moves to an `--audit` `Evidence` line, and `Skills: N, Hooks: N` becomes a `Counts` line. Plugin names drop their `@marketplace` or `@version` suffix outside `--audit`. Without `--audit`, findings are summarised in the closing line with a hint to run `--audit`; with it, they are listed by severity and tool name. Focused views (`--skills`, `--mcp`, ...) no longer print a separate `Findings: N` line; the count is in the summary line. JSON, Markdown and HTML are unchanged.
 - **Colour:** on an interactive terminal, installed tools are marked `✓` and config-only ones `○`, with colour for severities and secondary text. `NO_COLOR` or `TERM=dumb` turn it off; pipes and `--output` files stay plain.
 
 ## [0.1.0] - 2026-12-22
@@ -48,5 +50,6 @@ First public release: a read-only, offline scanner that inventories the coding a
 
 - Never executes discovered agent code; does not follow symlinks; reads only known locations with bounded file sizes and listings; redacts URLs, tokens, `.env` paths and command-like strings from reports. See [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/devjusty/agent-rolecall/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/devjusty/agent-rolecall/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/devjusty/agent-rolecall/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/devjusty/agent-rolecall/releases/tag/v0.1.0
