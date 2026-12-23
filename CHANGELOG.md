@@ -12,6 +12,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **nodenv's Node.js:** the same for nodenv versions (`${NODENV_ROOT:-~/.nodenv}/versions/<version>`), also run through shims.
 - **npm globals on Windows:** packages in `%APPDATA%\npm\node_modules` (the prefix the Node.js installer sets) are now read from disk and reported `via npm`, with `node.manager` `system`. No package manager is probed on Windows, so before this they were found only through a launcher on `PATH`.
 - **pnpm globals on Windows:** pnpm's default Windows home `%LOCALAPPDATA%\pnpm` (or `~/.pnpm`) is now read; before, only an explicit `PNPM_HOME` worked there.
+- **fnm on Windows:** fnm's Windows base folder `%APPDATA%\fnm` is now read, and globals are read from `installation\node_modules` (no `lib` folder on Windows); before, fnm Node.js versions on Windows were never found.
 - `--audit` terminal output expands `npm` into those installs, e.g. `via npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`. The default terminal line is unchanged.
 - **`package-not-on-path` finding** (`info`): a tool is installed with npm only in nvm/fnm/mise/asdf/nodenv Node.js versions whose global bin folder is not on `PATH`, and no launcher for it was found on `PATH`. The message names those versions.
 

@@ -252,6 +252,26 @@ test('Windows npm globals are read from %APPDATA%\\npm, the installer prefix', a
   assert.deepEqual((await scanWith(prefix, 'linux')).tools, []);
 });
 
+test('fnm on Windows: %APPDATA%\\fnm, globals in installation\\node_modules, multishell folder on PATH', async () => {
+  const roaming = 'C:/Users/a/AppData/Roaming';
+  const install = (version: string) => `${roaming}/fnm/node-versions/${version}/installation`;
+  const files = {
+    [`${install('v20.0.0')}/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}',
+    [`${install('v22.0.0')}/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}',
+  };
+  const shell = 'C:/Users/a/AppData/Local/fnm_multishells/1_2';
+  const result = await managedAdapter.scan(
+    context(files, { APPDATA: roaming, PATH: `C:/Windows;${shell}` }, 'win32', { [shell]: install('v22.0.0') }),
+  );
+  assert.deepEqual(
+    result.tools.map(tool => tool.evidence[0].node),
+    [
+      { manager: 'fnm', version: 'v20.0.0', active: false },
+      { manager: 'fnm', version: 'v22.0.0', active: true },
+    ],
+  );
+});
+
 test('NVM_DIR override replaces the default root', async () => {
   const files = {
     '/opt/nvm/versions/node/v22.0.0/lib/node_modules/opencode-ai/package.json': '{"version":"1.0.0"}',

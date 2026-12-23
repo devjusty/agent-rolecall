@@ -45,8 +45,12 @@ function nvmRoots(context: ScanContext): string[] {
   return [join(context.home, '.nvm'), join(context.env.XDG_CONFIG_HOME || join(context.home, '.config'), 'nvm')];
 }
 
+// fnm's base folder (`default_base_dir` in fnm's `src/directories.rs`): on Windows `%APPDATA%\fnm` or `~/.fnm`.
 function fnmRoots(context: ScanContext): string[] {
   if (context.env.FNM_DIR) return [context.env.FNM_DIR];
+  if (context.platform === 'win32') {
+    return [join(context.env.APPDATA || join(context.home, 'AppData/Roaming'), 'fnm'), join(context.home, '.fnm')];
+  }
   return [
     join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'fnm'),
     join(context.home, '.fnm'),
@@ -316,7 +320,9 @@ export const managedAdapter: Adapter = {
     for (const root of fnmRoots(context)) {
       const versionsDir = join(root, 'node-versions');
       const installFor = (version: string) => join(versionsDir, version, 'installation');
-      await scanNode(context, { manager: 'fnm', versionsDir, installFor, modules: 'lib/node_modules' }, onPath, result);
+      // On Windows the install folder holds `node.exe` and `node_modules` (npm's prefix is the `node.exe` folder).
+      const modules = context.platform === 'win32' ? 'node_modules' : 'lib/node_modules';
+      await scanNode(context, { manager: 'fnm', versionsDir, installFor, modules }, onPath, result);
     }
     for (const root of pnpmRoots(context)) await scanPnpm(context, root, result);
     await scanVolta(context, voltaRoot(context), result);
