@@ -25,6 +25,7 @@
     "check": "biome check .",
     "check:fix": "biome check --write .",
     "fallow": "fallow",
+    "fallow:architecture": "fallow architecture --boundaries",
     "fallow:audit": "fallow audit",
     "fallow:dead-code": "fallow dead-code",
     "fallow:dupes": "fallow dupes",

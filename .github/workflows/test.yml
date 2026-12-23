@@ -21,5 +21,6 @@ jobs:
           version: 10
           cache: true
       - run: pnpm install --frozen-lockfile
+      - run: pnpm fallow:architecture
       - run: pnpm test
       - run: pnpm check

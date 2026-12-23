@@ -7,5 +7,41 @@
       "entryPoints": ["test/**/*.test.ts"],
       "entryPointRole": "test"
     }
-  ]
+  ],
+  "boundaries": {
+    "zones": [
+      { "name": "cli", "patterns": ["src/cli.ts"] },
+      { "name": "bin", "patterns": ["bin/**"] },
+      { "name": "adapters", "patterns": ["src/adapters/**"] },
+      { "name": "sources", "patterns": ["src/sources/**"] },
+      { "name": "render", "patterns": ["src/render/**"] },
+      { "name": "test", "patterns": ["test/**"] },
+      {
+        "name": "core",
+        "patterns": [
+          "src/audit.ts",
+          "src/catalog.ts",
+          "src/fs.ts",
+          "src/model.ts",
+          "src/probe.ts",
+          "src/redact.ts",
+          "src/scan.ts",
+          "src/view.ts"
+        ]
+      }
+    ],
+    "rules": [
+      { "from": "bin", "allow": ["cli"] },
+      { "from": "cli", "allow": ["adapters", "sources", "render", "core"] },
+      { "from": "adapters", "allow": ["adapters", "core"] },
+      { "from": "sources", "allow": ["sources", "core"] },
+      { "from": "render", "allow": ["render", "core"] },
+      { "from": "core", "allow": ["core"] },
+      { "from": "test", "allow": ["test", "bin", "cli", "adapters", "sources", "render", "core"] }
+    ],
+    "coverage": { "requireAllFiles": true }
+  },
+  "rules": {
+    "boundary-violation": "error"
+  }
 }

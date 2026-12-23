@@ -12,6 +12,7 @@ Published to npm as `agent-rolecall` (first release 0.1.0). Users now depend on 
 - Single test file: `npm run build && node --test dist/test/cli.test.js`. Single test: add `--test-name-pattern "<name>"`.
 - Typecheck only: `npx tsc --noEmit`.
 - Run the CLI: `npm run build && node bin/agent-rolecall.mjs` (`bin/` imports `../dist/src/cli.js`, so a stale build runs stale code).
+- See the [contributor checklist](docs/development/CONTRIBUTING.md) for common change and verification steps.
 
 ## Architecture
 
