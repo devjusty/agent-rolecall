@@ -484,3 +484,11 @@ test('a name longer than the name column puts its source on the next line, in th
   assert.match(text, /\n {2}- A very long agent name that exceeds the column\n {34}homebrew\n/);
   assert.match(text, /\n {2}- Short {25}homebrew\n/);
 });
+
+test('the summary does not count unattributed shared resources as an agent', () => {
+  const generic: Tool = { ...report.tools[0], id: 'generic', name: 'Unattributed agent resources' };
+  const withShared: Report = { ...report, tools: [...report.tools, generic] };
+  for (const render of [renderTerminal, renderMarkdown, renderHtml]) {
+    assert.match(render(withShared), /1 agent, 1 developer tool, 1 finding/);
+  }
+});

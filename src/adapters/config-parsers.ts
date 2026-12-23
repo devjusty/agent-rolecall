@@ -76,6 +76,24 @@ const geminiEvents = [
   'PreCompress',
   'Notification',
 ];
+// Codex's event names (codex-rs/protocol/src/hooks.rs). It ignores any other key, and `hooks.state` in config.toml is
+// the user's trust record, not an event.
+const codexEvents = [
+  'PreModelRequest',
+  'PostModelRequest',
+  'PreToolUse',
+  'PermissionRequest',
+  'PostToolUse',
+  'PreCompact',
+  'PostCompact',
+  'SessionStart',
+  'SessionEnd',
+  'UserPromptSubmit',
+  'SubagentStart',
+  'SubagentStop',
+  'Stop',
+  'Interrupt',
+];
 const antigravityEvents = new Set(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
 
 function antigravityHooks(object: Json, source: Evidence, sink: Sink, path: string): void {
@@ -96,6 +114,7 @@ const hookParsers: Record<string, Parser> = {
   },
   crush: (object, source, sink) =>
     addHooks(object, source, sink, key => crushEvents.find(name => name.toLowerCase() === key.replaceAll('_', '').toLowerCase())),
+  codex: (object, source, sink) => addHooks(object, source, sink, allowlist(codexEvents)),
   'gemini-cli': (object, source, sink) => addHooks(object, source, sink, allowlist(geminiEvents)),
   antigravity: antigravityHooks,
   'antigravity-ide': antigravityHooks,

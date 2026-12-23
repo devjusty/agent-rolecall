@@ -37,6 +37,8 @@ Each entry under the listed key whose value is an object counts as one server, s
 
 VS Code's `User` folder is `~/Library/Application Support/Code/User` on macOS, `$XDG_CONFIG_HOME/Code/User` (default `~/.config/Code/User`) on Linux, and `%APPDATA%/Code/User` on Windows; Insiders uses `Code - Insiders`.
 
+For Claude Code, `mcpServers` written inline in a synced plugin's `.claude-plugin/plugin.json` (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) is also read, with scope `user`. A plugin's own `.mcp.json` is not.
+
 Files that several clients read (project `.mcp.json`; the Grok Build CLI's Claude- and Cursor-compatible files; the Grok Build Agent CLI (formerly Cursor CLI)'s `mcp.json` files; the Devin products' project `.devin/` MCP files; fx's project `.mcp.json`) are shared: they are read only for a tool already shown by its own files or executable, and then listed under each such tool. On their own they never make a tool appear.
 
 JSON, JSONC, TOML and Goose YAML are parsed only at these locations. These paths come from each client's documentation and were not verified against every client version or a real installation.

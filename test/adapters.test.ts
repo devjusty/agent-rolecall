@@ -1963,3 +1963,94 @@ test('Fallow executable and project config evidence merge to installed and footp
     assert.ok(toolOf(report, 'fallow').evidence.some(e => e.kind === 'executable'));
     assert.ok(toolOf(report, 'fallow').evidence.some(e => e.path === join(ctx.cwd, '.fallowrc.json')));
   }));
+
+test('Codex lists hook events from hooks.json and config.toml, ignoring trust state and unsupported events', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.codex');
+    const project = join(ctx.cwd, '.codex');
+    await mkdir(user);
+    await mkdir(project);
+    const group = [{ hooks: [{ type: 'command', command: 'private-command' }] }];
+    await writeFile(join(user, 'hooks.json'), JSON.stringify({ hooks: { PreToolUse: group, PostToolUseFailure: group } }));
+    await writeFile(
+      join(user, 'config.toml'),
+      '[[hooks.Stop]]\nhooks = [{ type = "command", command = "private-command" }]\n[hooks.state."private-key"]\nenabled = true\n',
+    );
+    await writeFile(join(project, 'hooks.json'), JSON.stringify({ hooks: { SessionStart: group } }));
+
+    const report = await scan(ctx, [codex]);
+    const tool = toolOf(report, 'codex');
+    const hooks = tool.components.filter(item => item.kind === 'hook').map(item => `${item.source.scope}:${item.name}`);
+    assert.deepEqual(hooks.sort(), ['project:SessionStart', 'user:PreToolUse', 'user:Stop']);
+    assert.ok(tool.capabilities.includes('hooks'));
+    assert.doesNotMatch(JSON.stringify(report), /private-/);
+  }));
+
+test('Codex reports a malformed hooks.json', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.codex'));
+    const path = join(ctx.home, '.codex', 'hooks.json');
+    await writeFile(path, '{');
+    const report = await scan(ctx, [codex]);
+    assert.deepEqual(
+      report.findings.map(item => [item.code, item.path]),
+      [['malformed-config', path]],
+    );
+  }));
+
+async function writeSyncedPlugin(claudeDir: string, bucket: string, folder: string, name: string): Promise<void> {
+  const manifest = join(claudeDir, 'plugins', 'synced', bucket, folder, '.claude-plugin');
+  await mkdir(manifest, { recursive: true });
+  await writeFile(join(manifest, 'plugin.json'), JSON.stringify({ name, version: '1.0.0' }));
+}
+
+const pluginNames = (tool: Tool) => tool.components.filter(item => item.kind === 'plugin').map(item => [item.name, item.status]);
+
+test('Claude Code lists synced plugins by manifest name, skipping hidden folders and stray files', async () =>
+  fixture(async ctx => {
+    const claudeDir = join(ctx.home, '.claude');
+    await writeSyncedPlugin(claudeDir, 'account', '0a1b-uuid', 'superpowers');
+    await writeSyncedPlugin(claudeDir, 'account', 'unifi~g2', 'unifi');
+    await writeSyncedPlugin(claudeDir, '.bucket-account', 'internal', 'hidden-bucket');
+    await writeSyncedPlugin(claudeDir, 'account', '.staging', 'hidden-plugin');
+    await writeFile(join(claudeDir, 'plugins', 'synced', 'account', 'manifest.json'), '{}');
+    const report = await scan(ctx, [claude]);
+    assert.deepEqual(pluginNames(toolOf(report, 'claude-code')), [
+      ['superpowers', 'present'],
+      ['unifi', 'present'],
+    ]);
+    assert.deepEqual(report.findings, []);
+  }));
+
+test('Claude Code reads synced plugins from an absolute CLAUDE_CONFIG_DIR', async () =>
+  fixture(async ctx => {
+    const claudeDir = join(ctx.home, 'custom-claude');
+    await writeSyncedPlugin(claudeDir, 'account', 'one', 'moved');
+    await writeSyncedPlugin(join(ctx.home, '.claude'), 'account', 'two', 'default-folder');
+    const report = await scan({ ...ctx, env: { PATH: '', CLAUDE_CONFIG_DIR: claudeDir } }, [claude]);
+    assert.deepEqual(pluginNames(toolOf(report, 'claude-code')), [['moved', 'present']]);
+  }));
+
+test('Claude Code reports unreadable synced plugin folders and still lists the readable ones', async () =>
+  fixture(async ctx => {
+    const claudeDir = join(ctx.home, '.claude');
+    const synced = join(claudeDir, 'plugins', 'synced');
+    await writeSyncedPlugin(claudeDir, 'blocked', 'one', 'hidden');
+    await writeSyncedPlugin(claudeDir, 'open', 'two', 'visible');
+    await writeFile(join(synced, 'stray.json'), '{}');
+    const unreadable = (blocked: string): ScanContext => ({
+      ...ctx,
+      fs: { ...ctx.fs, list: async path => (path === blocked ? { error: 'unreadable' } : ctx.fs.list(path)) },
+    });
+    const account = await scan(unreadable(join(synced, 'blocked')), [claude]);
+    assert.deepEqual(pluginNames(toolOf(account, 'claude-code')), [['visible', 'present']]);
+    assert.deepEqual(
+      account.findings.map(item => [item.code, item.path, item.toolIds, item.kinds]),
+      [['unreadable-directory', join(synced, 'blocked'), ['claude-code'], ['plugin']]],
+    );
+    const root = await scan(unreadable(synced), [claude]);
+    assert.deepEqual(
+      root.findings.map(item => [item.code, item.path]),
+      [['unreadable-directory', synced]],
+    );
+  }));

@@ -3,7 +3,7 @@ import { type ParseError, parse as parseJsonc } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
 import { evidencePresence } from '../fs.js';
-import type { Adapter, Basis, Component, Evidence, ScanContext, Tool } from '../model.js';
+import type { Adapter, AdapterFinding, Basis, Component, Evidence, ScanContext, Tool } from '../model.js';
 import { parseConfig } from './config-parsers.js';
 import type { Located, Sink } from './sink.js';
 import { addLinkedSkills, addSkillEntry } from './skills.js';
@@ -26,6 +26,8 @@ type Locations = {
   // folder two products share). They are scanned only when the tool's own files or executable already show it, so
   // they never create a footprint.
   shared?: { config?: Located[]; plain?: Located[]; skills?: Located[]; rules?: Located[]; plugins?: Located[] };
+  // Problems met while working out these locations, e.g. a parent folder that cannot be listed.
+  findings?: AdapterFinding[];
 };
 type DirectoryKind = 'skill' | 'plugin' | 'hook' | 'config';
 const directoryRole: Record<DirectoryKind, Basis> = { skill: 'skills', plugin: 'plugins', hook: 'hooks', config: 'rules' };
@@ -163,7 +165,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
     id,
     async scan(context) {
       const found = await locations(context);
-      const sink: Sink = { evidence: [], components: [], capabilities: new Set(), findings: [] };
+      const sink: Sink = { evidence: [], components: [], capabilities: new Set(), findings: [...(found.findings ?? [])] };
       await scanExecutables(id, context, sink, found);
       await scanData(id, context, sink, found.data ?? []);
       await scanFiles(id, context, sink, found);

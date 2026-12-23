@@ -4,6 +4,18 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Codex hooks:** hook events are now listed from `hooks.json` and the `[hooks]` table of `config.toml` in `~/.codex` (or `CODEX_HOME`), project `.codex/` and the admin folder. Only events Codex supports are listed; commands are never shown.
+- **Claude Code synced plugins:** plugins synced from a claude.ai account (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) are now listed by the name in their manifest.
+
+### Fixed
+
+- The summary line no longer counts `Unattributed agent resources` (shared skill folders) as an agent. The JSON report is unchanged.
+- `pnpm not probed` is no longer reported when pnpm's global folder was read from disk but holds no known tool. When that folder is missing, unreadable or in an unknown layout, the finding stays and now says its global packages could not be read from disk.
+- Findings about unreadable or invalid npm and pnpm global packages read from disk now show their message instead of `[REDACTED]`.
+- Stray files in pnpm's global folder no longer raise a finding.
+
 ## [0.1.1] - 2026-12-23
 
 ### Added

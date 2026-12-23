@@ -40,12 +40,14 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
   const tools = new Map<string, Tool>();
   const versions = new Map<string, Set<string>>();
   const findings: AdapterFinding[] = [];
+  const covered: string[] = [];
   let completed = 0;
   for (const adapter of adapters) {
     try {
       const result = await adapter.scan(context);
       completed++;
       findings.push(...result.findings);
+      covered.push(...(result.covered ?? []));
       for (const incoming of result.tools) merge(tools, versions, incoming);
     } catch {
       findings.push({
@@ -63,7 +65,7 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
     });
   const ordered = [...tools.values()].sort((a, b) => a.id.localeCompare(b.id));
   for (const tool of ordered) tool.basis = evidenceBasis(tool.evidence);
-  const audited = mergeFindings(audit(ordered, findings));
+  const audited = mergeFindings(audit(ordered, findings, covered));
   return sanitizeReport({
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),

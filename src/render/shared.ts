@@ -49,7 +49,8 @@ export function visibleSections(report: Report): Sections {
 export const viewLine = (report: Report): string | undefined => (report.view?.length ? `View: ${report.view.join(', ')}` : undefined);
 
 export function summaryLine(report: Report): string {
-  const count = (category: Tool['category']) => report.tools.filter(tool => tool.category === category).length;
+  // `generic` holds shared skill folders no tool claims; it is not an agent.
+  const count = (category: Tool['category']) => report.tools.filter(tool => tool.category === category && tool.id !== 'generic').length;
   const bySeverity = (['error', 'warning'] as const)
     .map(severity => [severity, report.findings.filter(f => f.severity === severity).length] as const)
     .filter(([, n]) => n)

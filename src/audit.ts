@@ -25,17 +25,19 @@ const managedLayouts = [
   { source: 'pnpm', path: /[\\/]global[\\/]/ },
 ] as const;
 
-export function audit(tools: Tool[], findings: AdapterFinding[]): AdapterFinding[] {
+export function audit(tools: Tool[], findings: AdapterFinding[], covered: string[] = []): AdapterFinding[] {
   const confirmedPackages = new Set(tools.filter(tool => tool.evidence.some(item => item.kind === 'package')).map(tool => tool.id));
-  // npm/pnpm "not probed" findings are moot when managed.ts already read that manager's globals from disk.
-  const managedCovered = new Set<string>(
-    tools.flatMap(tool =>
+  // npm/pnpm "not probed" findings are moot when managed.ts already read that manager's globals from disk: it says so
+  // (`covered`), or a tool it found there shows it.
+  const managedCovered = new Set<string>([
+    ...covered,
+    ...tools.flatMap(tool =>
       tool.evidence
         .filter(item => item.detector === 'managed')
         .flatMap(item => managedLayouts.filter(layout => tool.installSources.includes(layout.source) && layout.path.test(item.path)))
         .map(layout => layout.source),
     ),
-  );
+  ]);
   const output = findings.filter(finding => {
     if (finding.code === 'ambiguous-executable' && finding.toolId && confirmedPackages.has(finding.toolId)) return false;
     if (finding.code === 'package-source-unavailable' && finding.message.includes('not probed')) {

@@ -352,7 +352,7 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
     bare.findings.map(finding => finding.message),
     [
       'npm not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)',
-      'pnpm not probed (not in trusted dirs; nvm/fnm/pnpm roots are scanned from disk)',
+      'pnpm not probed (not in trusted dirs; its global packages could not be read from disk)',
       'rpm not probed (not in trusted dirs)',
     ],
   );
