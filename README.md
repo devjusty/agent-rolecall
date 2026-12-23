@@ -106,6 +106,19 @@ The scan checks supported files and directories for configuration, skills, hooks
 - **Comparison** summarizes each detected tool's presence, capabilities, and counts of its findings by severity; it does not compare raw configuration values.
 - **JSON** has `schemaVersion: 1` and top-level `generatedAt`, `scope`, `tools`, `findings`, and `comparison` fields. Use the schema version when consuming it programmatically.
 
+## Ask your coding agent
+
+agent-rolecall's JSON report is meant for programs, so a coding agent can read it for you. Paste this into Claude Code, Codex or any agent that can run commands:
+
+```text
+Run `npx agent-rolecall --format json` and read the JSON report. Don't change any files. Tell me:
+1. which coding agents and developer tools are installed, and which only left configuration behind;
+2. each finding, most serious first, with what I could do about it;
+3. any tool installed with npm only in a Node.js version that is not on my PATH (finding `package-not-on-path`).
+```
+
+Add a focus flag such as `--mcp` or `--skills` to ask about one kind of component.
+
 ## Package managers
 
 Installed packages count as install evidence for cataloged tools. Homebrew, npm, pnpm, and (on Linux) dpkg and rpm are queried with one fixed, read-only command each, using only managers found in a short list of trusted system directories (`/usr/bin`, `/bin`, `/usr/local/bin`, `/opt/homebrew/bin`, `/home/linuxbrew/.linuxbrew/bin`), never from `PATH` or a project. nvm, fnm, pnpm global homes, Volta and mise are read from disk without running anything. On Windows no manager is probed.
