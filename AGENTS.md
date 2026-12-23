@@ -4,7 +4,7 @@ Read-only, offline CLI that inventories coding agents/dev tools (TypeScript, ESM
 
 ## Release status
 
-Published to npm as `agent-rolecall` (first release 0.1.0). Users now depend on the CLI flags, exit codes and the JSON report (`schemaVersion: 1`). Before 1.0.0, follow the CHANGELOG's rule: minor versions may change the CLI, the report format or detection results; patch versions must not. Record every user-visible change under `Unreleased`, and name breaking changes (a removed or renamed flag, a changed exit code, a removed or redefined JSON field) there explicitly. Adding JSON fields is not breaking; removing or redefining one needs a `schemaVersion` bump. Repository structure and coding conventions are not public contracts; change them when product needs justify it.
+Published to npm as `agent-rolecall` (first release 0.1.0). Users now depend on the CLI flags, exit codes and the JSON report (`schemaVersion: 1`). Before 1.0.0, a breaking change (a removed or renamed flag, a changed exit code, a removed or redefined JSON field) needs a minor version; anything else, including new detections, added JSON fields and terminal layout changes, is a patch (`docs/development/RELEASING.md`). Record every user-visible change under `Unreleased`, and name breaking changes (a removed or renamed flag, a changed exit code, a removed or redefined JSON field) there explicitly. Adding JSON fields is not breaking; removing or redefining one needs a `schemaVersion` bump. Repository structure and coding conventions are not public contracts; change them when product needs justify it.
 
 ## Commands
 
