@@ -337,6 +337,16 @@ test('PNPM_HOME override replaces the default root', async () => {
   assert.equal((await managedAdapter.scan(context(files))).tools.length, 0);
 });
 
+test('pnpm on Windows: XDG_DATA_HOME, then %LOCALAPPDATA%\\pnpm, else ~/.pnpm', async () => {
+  const local = 'C:/Users/a/AppData/Local';
+  const ids = async (files: Record<string, string>, env: NodeJS.ProcessEnv) =>
+    (await managedAdapter.scan(context(files, env, 'win32'))).tools.map(tool => tool.id);
+  assert.deepEqual(await ids(pnpmFiles(`${local}/pnpm/global/5`), { LOCALAPPDATA: local }), ['codex']);
+  assert.deepEqual(await ids(pnpmFiles('/xdg/pnpm/global/5'), { LOCALAPPDATA: local, XDG_DATA_HOME: '/xdg' }), ['codex']);
+  assert.deepEqual(await ids(pnpmFiles('/home/a/.pnpm/global/5'), {}), ['codex']);
+  assert.deepEqual(await ids(pnpmFiles('/home/a/.local/share/pnpm/global/5'), { LOCALAPPDATA: local }), []);
+});
+
 test('XDG_DATA_HOME is honored for pnpm and fnm, XDG_CONFIG_HOME for nvm', async () => {
   const env = { XDG_DATA_HOME: '/xdg/data', XDG_CONFIG_HOME: '/xdg/config' };
   const files = {

@@ -192,8 +192,13 @@ async function scanNode(context: ScanContext, layout: NodeLayout, onPath: Set<st
   }
 }
 
+// pnpm's home: `PNPM_HOME`, then `XDG_DATA_HOME/pnpm`, then the platform default (`getDataDir` in pnpm's config).
 function pnpmRoots(context: ScanContext): string[] {
   if (context.env.PNPM_HOME) return [context.env.PNPM_HOME];
+  if (context.platform === 'win32') {
+    const fallback = context.env.LOCALAPPDATA ? join(context.env.LOCALAPPDATA, 'pnpm') : join(context.home, '.pnpm');
+    return [...(context.env.XDG_DATA_HOME ? [join(context.env.XDG_DATA_HOME, 'pnpm')] : []), fallback];
+  }
   return [
     join(context.env.XDG_DATA_HOME || join(context.home, '.local/share'), 'pnpm'),
     ...(context.platform === 'darwin' ? [join(context.home, 'Library/pnpm')] : []),

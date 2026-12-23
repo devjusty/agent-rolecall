@@ -154,12 +154,12 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 
 - **Windows (audited 2026-12-23):**
   - No package-manager probe runs on Windows (`src/probe.ts`; manager shims need a shell), so Homebrew/npm/pnpm package lists are never queried there.
-  - Node.js globals read from disk: pnpm's default `%LOCALAPPDATA%\pnpm` (only `$PNPM_HOME` works), fnm's Windows layout (`installation\node_modules`, no `lib`) and nvm-windows (`%APPDATA%\nvm\<version>\node_modules`) are not read.
+  - Node.js globals read from disk: fnm's Windows layout (`installation\node_modules`, no `lib`) and nvm-windows (`%APPDATA%\nvm\<version>\node_modules`) are not read.
   - Scoop (`~/scoop/apps/<app>/current`), winget and Chocolatey installs are not read.
   - Suspected, not checked against source: Goose (`%APPDATA%\Block\goose\config`?), Crush (`%LOCALAPPDATA%\crush`?), Amp and OpenCode use `~/.config/<tool>` in their adapters, which may not be their Windows config folder.
   - Desktop apps installed under `%LOCALAPPDATA%\Programs\...` with no launcher on `PATH` are missed (VS Code excepted: its `%APPDATA%` profiles are read).
   - Only the installer's npm prefix `%APPDATA%\npm` is read; a prefix set in a user's `.npmrc` is not followed (`.npmrc` can hold tokens).
-  - Covered: dot-folders in the home folder (`~/.claude`, `~/.codex`, ...), `PATHEXT` executables, `%APPDATA%\npm` globals, Volta, mise, VS Code, the Codex admin folder, Ollama, LM Studio, Herdr, 9Router, Headroom Desktop, CodeRabbit and Beads Windows folders.
+  - Covered: dot-folders in the home folder (`~/.claude`, `~/.codex`, ...), `PATHEXT` executables, `%APPDATA%\npm` and pnpm (`%LOCALAPPDATA%\pnpm`) globals, Volta, mise, VS Code, the Codex admin folder, Ollama, LM Studio, Herdr, 9Router, Headroom Desktop, CodeRabbit and Beads Windows folders.
 
 ## Deferred minors (from the managed Node sources review)
 
