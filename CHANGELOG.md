@@ -4,6 +4,8 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
 ### Added
 
 - **Warp:** the Warp app, Warp Agent CLI and Oz CLI are now detected as one entry, with Warp's MCP servers, skills and `WARP.md` rules, including the Agent CLI's own settings and MCP servers. Warp is both an agent and a developer tool, so `--agents` and `--developer-tools` both include it; a full report lists it once, under agents.
@@ -36,7 +38,6 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 - **Devin CLI:** project `.devin/` configuration, hooks and `agents/` no longer make it appear on their own, because Devin Desktop reads them too. Each product lists them once its own files or launcher show it.
 - **Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf)** are editors with a built-in agent, so `--developer-tools` now includes them too. A full report still lists and counts them once, under agents.
-
 - **Findings in the terminal, Markdown and HTML** are now listed most serious first, and the terminal folds findings that differ only in their path into one entry. The order in the JSON report does not change.
 
 ### Fixed
@@ -108,6 +109,7 @@ First public release: a read-only, offline scanner that inventories the coding a
 
 - Never executes discovered agent code; does not follow symlinks; reads only known locations with bounded file sizes and listings; redacts URLs, tokens, `.env` paths and command-like strings from reports. See [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/devjusty/agent-rolecall/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/devjusty/agent-rolecall/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/devjusty/agent-rolecall/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/devjusty/agent-rolecall/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/devjusty/agent-rolecall/releases/tag/v0.1.0
