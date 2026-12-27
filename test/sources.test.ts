@@ -492,3 +492,22 @@ test('Warp packages map to one agent that is also a developer tool', async () =>
   assert.equal(crush.id, 'crush');
   assert.equal('alsoCategory' in crush, false);
 });
+
+test('editors with a built-in agent are also developer tools; their command-line agents are not', async () => {
+  const ctx = context({
+    homebrew: JSON.stringify({
+      formulae: [],
+      casks: ['cursor', 'devin-desktop', 'devin-cli'].map(token => ({ token, installed: '1.0' })),
+    }),
+  });
+  const { tools } = await scan(ctx, [homebrew]);
+  assert.deepEqual(
+    tools.map(tool => [tool.id, tool.category, tool.alsoCategory]),
+    [
+      ['cursor', 'agent', 'developer-tool'],
+      ['devin', 'agent', undefined],
+      ['windsurf', 'agent', 'developer-tool'],
+    ],
+  );
+  assert.equal(catalog.find(entry => entry.id === 'cursor-agent')?.alsoCategory, undefined);
+});

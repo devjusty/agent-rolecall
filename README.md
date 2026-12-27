@@ -78,7 +78,7 @@ agent-rolecall --version
 
 ### Focus flags
 
-Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear (Warp is both, so either one includes it); component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
+Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear (Warp, Grok Build and Devin Desktop are both, so either one includes them); component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
 
 ```sh
 agent-rolecall --agents --skills                    # agents' skills only
@@ -92,7 +92,7 @@ The HTML report is self-contained and can be opened locally. Markdown and HTML i
 
 ## What it recognizes
 
-Coding agents: Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, GitHub Copilot in VS Code, Goose, Amp, Kiro, and Warp (also a developer tool). See [Coding agents](docs/agents.md) for detection sources and caveats, and [MCP servers](docs/mcp.md) for which MCP configuration files are read.
+Coding agents: Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, GitHub Copilot in VS Code, Goose, Amp, Kiro, and Warp. Warp, Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf) are also developer tools. See [Coding agents](docs/agents.md) for detection sources and caveats, and [MCP servers](docs/mcp.md) for which MCP configuration files are read.
 
 Developer tools: 9Router, Agent Browser, Archon, Beads, CodeRabbit CLI, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent (OmO), Ollama, and Visual Studio Code (and Insiders). See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
 

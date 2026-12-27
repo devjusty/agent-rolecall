@@ -7,9 +7,13 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 ### Added
 
 - **Warp:** the Warp app, Warp Agent CLI and Oz CLI are now detected as one entry, with Warp's MCP servers, skills and `WARP.md` rules. Warp is both an agent and a developer tool, so `--agents` and `--developer-tools` both include it; a full report lists it once, under agents.
-- **`alsoCategory` in JSON:** a tool that belongs to both categories carries this optional field (Warp only, for now). `schemaVersion` does not change.
+- **`alsoCategory` in JSON:** a tool that belongs to both categories carries this optional field: Warp, Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf). `schemaVersion` does not change.
 - **Codex hooks:** hook events are now listed from `hooks.json` and the `[hooks]` table of `config.toml` in `~/.codex` (or `CODEX_HOME`), project `.codex/` and the admin folder. Only events Codex supports are listed; commands are never shown.
 - **Claude Code synced plugins:** plugins synced from a claude.ai account (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) are now listed by the name in their manifest.
+
+### Changed
+
+- **Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf)** are editors with a built-in agent, so `--developer-tools` now includes them too. A full report still lists and counts them once, under agents.
 
 ### Fixed
 

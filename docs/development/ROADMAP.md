@@ -225,3 +225,4 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 - [x] Beads checked against its source: Homebrew formula `beads` (installs `beads`, `bd` linked) and npm `@beads/bd` confirmed; added the `beads` command and the user-level `~/.beads/`, `bd/config.yaml` and `beads/trusted-endpoints.json` footprints (`src/adapters/beads.ts`, `src/catalog.ts`).
 - [x] Ollama and LM Studio checked against their docs: added Ollama's `ollama-binary` cask, macOS `Application Support/Ollama` and Windows `%LOCALAPPDATA%\Ollama` and `Programs\Ollama` folders, and LM Studio's app data folders (`src/adapters/ollama.ts`, `lmstudio.ts`, `src/catalog.ts`).
 - [x] Warp detection (`src/adapters/warp.ts`), listed as an agent that is also a developer tool (`alsoCategory` in `src/catalog.ts`).
+- [x] Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf) are also developer tools (`alsoCategory`); their command-line agents stay agents only.

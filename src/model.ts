@@ -40,7 +40,7 @@ export type Tool = {
   version?: string;
   installSources: string[];
   basis?: Basis[];
-  // Second category of a tool that is both (e.g. Warp: agent and terminal), from the catalog; absent otherwise.
+  // Second category of a tool that is both (e.g. Warp: agent and terminal; Grok Build: agent and editor), from the catalog; absent otherwise.
   alsoCategory?: Tool['category'];
 };
 
