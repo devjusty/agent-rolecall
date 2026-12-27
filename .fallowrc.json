@@ -21,11 +21,13 @@
         "patterns": [
           "src/audit.ts",
           "src/catalog.ts",
+          "src/duplicates.ts",
           "src/fs.ts",
           "src/model.ts",
           "src/probe.ts",
           "src/redact.ts",
           "src/scan.ts",
+          "src/suggestions.ts",
           "src/view.ts"
         ]
       }

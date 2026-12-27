@@ -8,7 +8,10 @@ import { opencodeAdapter } from '../src/adapters/opencode.js';
 import { audit } from '../src/audit.js';
 import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
-import type { ScanContext, Tool } from '../src/model.js';
+import type { Report, ScanContext, Tool } from '../src/model.js';
+import { sanitizeReport } from '../src/redact.js';
+import { scan } from '../src/scan.js';
+import { suggestions } from '../src/suggestions.js';
 import { makeTempDir } from './helpers.js';
 
 async function fixture(run: (ctx: ScanContext) => Promise<void>) {
@@ -104,6 +107,9 @@ const TAGGED = [
   'unreadable-directory',
   'missing-reference',
   'skill-link-outside-roots',
+  'mcp-command-missing',
+  'duplicate-plugin',
+  'duplicate-skill',
 ];
 const TOOL_LEVEL = [
   'ambiguous-executable',
@@ -111,6 +117,8 @@ const TOOL_LEVEL = [
   'package-source-unreadable',
   'package-source-unavailable',
   'package-not-on-path',
+  'dead-launcher',
+  'duplicate-install',
   'adapter-error',
   'scan-incomplete',
 ];
@@ -127,14 +135,34 @@ async function sourceFiles(dir: string): Promise<string[]> {
   return nested.flat();
 }
 
-test('every emitted finding code is tagged or declared tool-level', async () => {
+async function emittedCodes(): Promise<string[]> {
   const codes = new Set<string>();
   for (const file of await sourceFiles(resolve('src'))) {
     const text = await readFile(file, 'utf8');
     for (const match of text.matchAll(/code: ['"]([a-z-]+)['"]|finding\(['"]([a-z-]+)['"]/g)) codes.add(match[1] ?? match[2]);
   }
-  assert.deepEqual([...codes].sort(), [...TAGGED, ...TOOL_LEVEL].sort());
+  return [...codes].sort();
+}
+
+test('every emitted finding code is tagged or declared tool-level', async () =>
+  assert.deepEqual(await emittedCodes(), [...TAGGED, ...TOOL_LEVEL].sort()));
+
+test('every finding code has a suggestion that sanitizing leaves alone', async () => {
+  assert.deepEqual(Object.keys(suggestions).sort(), await emittedCodes());
+  const findings = Object.entries(suggestions).map(([code, suggestion]) => ({ code, severity: 'info' as const, message: 'm', suggestion }));
+  const report = { findings } as unknown as Report;
+  assert.deepEqual(sanitizeReport(report), report);
 });
+
+test('findings in a report carry their suggestion', async () =>
+  fixture(async ctx => {
+    await put(join(ctx.home, '.config', 'opencode', 'opencode.json'), '{');
+    const { findings } = await scan(ctx, [opencodeAdapter]);
+    assert.deepEqual(
+      findings.map(f => f.suggestion),
+      [suggestions['malformed-config']],
+    );
+  }));
 
 test('every tagged finding emitted by a full scan carries kinds', async () => {
   const output: string[] = [];
@@ -155,6 +183,7 @@ test('every tagged finding emitted by a full scan carries kinds', async () => {
         links: async () => ({}),
         readLink: async () => ({}),
         findOnPath: async () => [],
+        deadLinks: async () => [],
       },
       probe: { run: async () => ({ stdout: '', error: 'unavailable' }) },
     },

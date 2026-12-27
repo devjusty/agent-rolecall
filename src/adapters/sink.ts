@@ -9,6 +9,8 @@ export type Sink = {
   findings: AdapterFinding[];
   // Skills the tool's configuration turns on or off, in file order; applied once every skill folder is scanned.
   skillRules?: SkillRule[];
+  // The program of each MCP server that has one; read to check that it exists, never reported.
+  commands?: { server: Component; command: string }[];
   // MCP servers a setting turns off by name; `file` limits it to servers declared in files of that name.
   offServers?: { name: string; file?: string }[];
   // On/off settings for plugins listed from their own manifests, by name.

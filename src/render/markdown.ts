@@ -3,6 +3,7 @@ import {
   alsoNote,
   friendlyTime,
   offLabel,
+  orderedFindings,
   shownCategory,
   statusLabel,
   summaryLine,
@@ -79,11 +80,11 @@ export function renderMarkdown(report: Report): string {
     '',
     ...comparison,
     `## Findings (${report.findings.length})`,
-    '| Severity | Tool | Finding | Path |',
-    '| --- | --- | --- | --- |',
-    ...report.findings.map(
+    '| Severity | Tool | Finding | Path | Fix |',
+    '| --- | --- | --- | --- | --- |',
+    ...orderedFindings(report).map(
       finding =>
-        `| ${finding.severity} | ${cell(finding.toolIds ? finding.toolIds.map(nameOf).join(', ') : 'scan')} | ${cell(finding.message)} | ${finding.path ? home(finding.path) : '—'} |`,
+        `| ${finding.severity} | ${cell(finding.toolIds ? finding.toolIds.map(nameOf).join(', ') : 'scan')} | ${cell(finding.message)} | ${finding.path ? home(finding.path) : '—'} | ${cell(finding.suggestion ?? '—')} |`,
     ),
     '',
   ].join('\n');

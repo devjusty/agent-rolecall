@@ -41,6 +41,9 @@ const context = (probeResult = output): ScanContext => ({
     async findOnPath() {
       return [];
     },
+    async deadLinks() {
+      return [];
+    },
   } as unknown as ScanContext['fs'],
   probe: {
     async run(source) {
@@ -342,6 +345,9 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
       async findOnPath(name: string) {
         return [`/opt/untrusted/bin/${name}`];
       },
+      async deadLinks() {
+        return [];
+      },
     } as unknown as ScanContext['fs'],
     probe: {
       async run() {
@@ -353,6 +359,9 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
     ...notFoundCtx,
     fs: {
       async findOnPath() {
+        return [];
+      },
+      async deadLinks() {
         return [];
       },
     } as unknown as ScanContext['fs'],

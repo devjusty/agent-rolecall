@@ -85,3 +85,19 @@ test('readLink returns a symlink target as text and nothing for files or paths u
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('deadLinks finds launcher links to nothing, and nothing else', async () => {
+  const root = await makeTempDir('dead-links-');
+  try {
+    const fs = createReadonlyFs();
+    await writeFile(join(root, 'real'), '', { mode: 0o755 });
+    await symlink(join(root, 'real'), join(root, 'live'));
+    await symlink(join(root, 'gone'), join(root, 'dead'));
+    await symlink('dead', join(root, 'chained'));
+    const search = { platform: 'linux' as const, env: { PATH: root } };
+    const found = await Promise.all(['real', 'live', 'absent', 'dead', 'chained'].map(name => fs.deadLinks(name, search)));
+    assert.deepEqual(found, [[], [], [], [join(root, 'dead')], [join(root, 'chained')]]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -1,5 +1,5 @@
 import { basename, dirname, resolve } from 'node:path';
-import type { Evidence } from '../model.js';
+import type { Component, Evidence } from '../model.js';
 import type { Sink, SkillRule } from './sink.js';
 
 type Json = Record<string, unknown>;
@@ -24,13 +24,24 @@ function addPlugin(sink: Sink, source: Evidence, name: string, status: 'present'
   sink.capabilities.add('plugins');
 }
 
+// The program a server's entry starts: `command` (a list in OpenCode) or Goose's `cmd`. A server with a URL starts none.
+function serverCommand(server: Json): string | undefined {
+  if (['url', 'serverUrl', 'httpUrl', 'uri'].some(key => typeof server[key] === 'string' && server[key])) return undefined;
+  const command = server.command ?? server.cmd;
+  const program = Array.isArray(command) ? command[0] : command;
+  return typeof program === 'string' ? program : undefined;
+}
+
 // `isOff` tells whether a server's own entry turns it off, for tools whose rule for that is known.
 export function addMcpServers(sink: Sink, source: Evidence, servers: Json, profile?: string, isOff?: (server: Json) => boolean): void {
   let found = false;
   for (const name of Object.keys(servers)) {
     const server = servers[name];
     if (!isObject(server)) continue;
-    sink.components.push({ kind: 'mcp', name, source, ...(profile && { profile }), ...(isOff?.(server) && { disabled: true }) });
+    const component: Component = { kind: 'mcp', name, source, ...(profile && { profile }), ...(isOff?.(server) && { disabled: true }) };
+    sink.components.push(component);
+    const command = serverCommand(server);
+    if (command !== undefined) sink.commands = [...(sink.commands ?? []), { server: component, command }];
     found = true;
   }
   if (found) sink.capabilities.add('mcp-servers');

@@ -5,6 +5,7 @@ import { parse as parseYaml } from 'yaml';
 import { evidencePresence } from '../fs.js';
 import type { Adapter, AdapterFinding, Basis, Component, Evidence, ScanContext, Tool } from '../model.js';
 import { parseConfig } from './config-parsers.js';
+import { checkMcpCommands } from './mcp-commands.js';
 import { applyOffSettings } from './off-settings.js';
 import type { Located, Sink } from './sink.js';
 import { addLinkedSkills, addSkillEntry } from './skills.js';
@@ -141,6 +142,12 @@ async function scanDirectory(
   if (kind === 'skill') await addLinkedSkills(context, sink, id, directory, source, skillRoots);
 }
 
+// Launcher links whose program is gone, each once.
+export function deadLauncherFindings(toolId: string, paths: string[]): AdapterFinding[] {
+  const message = 'Launcher link points to a program that no longer exists';
+  return [...new Set(paths)].map(path => ({ code: 'dead-launcher', severity: 'warning', message, path, toolId }));
+}
+
 // Executables on PATH and in `executableDirs`, minus paths owned by another tool.
 async function scanExecutables(id: string, context: ScanContext, sink: Sink, found: Locations): Promise<void> {
   const searches = [
@@ -148,11 +155,17 @@ async function scanExecutables(id: string, context: ScanContext, sink: Sink, fou
     ...(found.executableDirs ?? []).map(dir => ({ names: dir.names, search: { ...context, env: { ...context.env, PATH: dir.path } } })),
   ];
   const paths: string[] = [];
+  const dead: string[] = [];
   for (const { names, search } of searches) {
-    for (const name of names) paths.push(...(await context.fs.findOnPath(name, search)));
+    for (const name of names) {
+      paths.push(...(await context.fs.findOnPath(name, search)));
+      dead.push(...(await context.fs.deadLinks(name, search)));
+    }
   }
   const skip = new Set(found.skipExecutables);
   for (const path of new Set(paths)) if (!skip.has(path)) addEvidence(sink, id, path, 'system', 'executable');
+  const gone = dead.filter(path => !skip.has(path));
+  sink.findings.push(...deadLauncherFindings(id, gone));
 }
 
 // Data directories whose presence alone is evidence.
@@ -201,6 +214,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
         await scanDirectories(id, context, sink, found.shared, found);
       }
       applyOffSettings(sink);
+      await checkMcpCommands(id, context, sink);
       const tools: Tool[] = sink.evidence.length
         ? [
             {

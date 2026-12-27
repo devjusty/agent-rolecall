@@ -2,6 +2,7 @@ import { basename, join } from 'node:path';
 import { evidencePresence } from '../fs.js';
 import type { Adapter, Evidence, ScanContext, Tool } from '../model.js';
 import { addMcpServers } from './config-parsers.js';
+import { checkMcpCommands } from './mcp-commands.js';
 import { parseConfigObject } from './shared.js';
 import type { Sink } from './sink.js';
 
@@ -98,6 +99,7 @@ export const vscodeAdapter: Adapter = {
       }
 
       if (host.id === stable?.id) await scanConfig(join(context.cwd, '.vscode', 'mcp.json'), 'project');
+      await checkMcpCommands(host.id, context, sink);
       findings.push(...sink.findings);
       if (!sink.evidence.length) continue;
       tools.push({

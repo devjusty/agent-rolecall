@@ -3261,3 +3261,87 @@ test("The Devin CLI's own installer is found off PATH, with its version", async 
     assert.deepEqual([tool.installed, tool.version], [true, undefined]);
   });
 });
+
+const codesOf = (report: Report, code: string) => report.findings.filter(finding => finding.code === code);
+
+test('A launcher link whose program is gone is a finding, and does not show its tool', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, '.codeium', 'windsurf', 'bin');
+    const dev = join(ctx.home, 'bin');
+    ctx.env.PATH = dev;
+    await putLink('/gone/Windsurf.app/windsurf', join(bin, 'windsurf'));
+    await putLink('/gone/fallow', join(dev, 'fallow'));
+    // The Grok Build agent's `cursor` shim is not the desktop app's launcher, dead or not.
+    await putLink('/gone/cursor', join(ctx.home, '.local', 'bin', 'cursor'));
+    ctx.env.PATH = [dev, join(ctx.home, '.local', 'bin')].join(delimiter);
+    const report = await scan(ctx, [windsurf, cursor, generic]);
+    assert.deepEqual(report.tools, []);
+    assert.deepEqual(
+      codesOf(report, 'dead-launcher').map(f => [f.toolIds, f.severity, f.path]),
+      [
+        [['fallow'], 'warning', join(dev, 'fallow')],
+        [['windsurf'], 'warning', join(bin, 'windsurf')],
+      ],
+    );
+  }));
+
+test('An MCP server that cannot start is a finding that never shows its command', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    ctx.env.PATH = bin;
+    await putProgram(join(bin, 'here'));
+    await putLink(join(bin, 'here'), join(ctx.home, 'my tools', 'linked'));
+    const missing = { empty: { command: ' ' }, name: { command: 'secret-name' }, path: { command: join(ctx.home, 'secret-path') } };
+    const fine = {
+      off: { command: 'secret-name', disabled: true },
+      remote: { url: 'https://example.com' },
+      both: { command: '', serverUrl: 'https://example.com' },
+      onPath: { command: 'here' },
+      link: { command: join(ctx.home, 'my tools', 'linked') },
+      relative: { command: './secret-name' },
+      variable: { command: `\${HOME}/secret-name` },
+      home: { command: '~/secret-name' },
+      line: { command: 'secret-name --flag' },
+      network: { command: '//server/share/secret-name' },
+    };
+    const path = join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json');
+    await putFile(path, { mcpServers: { ...missing, ...fine } });
+    const report = await scan(ctx, [windsurf]);
+    assert.deepEqual(
+      codesOf(report, 'mcp-command-missing').map(f => [f.message, f.path, f.severity, f.kinds]),
+      [
+        ['MCP server "empty" has an empty command', path, 'warning', ['mcp']],
+        ['MCP server "name" cannot start: its program is not on the PATH of this scan', path, 'warning', ['mcp']],
+        ['MCP server "path" cannot start: its program does not exist', path, 'warning', ['mcp']],
+      ],
+    );
+    assert.equal(JSON.stringify(report).includes('secret-'), false);
+    // Without a PATH there is nowhere to look for a bare name.
+    ctx.env.PATH = '';
+    assert.equal(codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing').length, 2);
+  }));
+
+test('MCP programs are checked in each client format, and on Windows with its extensions', async () => {
+  await fixture(async ctx => {
+    ctx.env.PATH = join(ctx.home, 'bin');
+    const count = async (adapter: Adapter) => codesOf(await scan(ctx, [adapter]), 'mcp-command-missing').length;
+    await putFile(join(ctx.home, '.config', 'goose', 'config.yaml'), 'extensions:\n  a:\n    type: stdio\n    cmd: gone\n');
+    assert.equal(await count(goose), 1);
+    await putFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), { mcp: { a: { type: 'local', command: ['gone', 'x'] } } });
+    assert.equal(await count(opencode), 1);
+    await putFile(join(ctx.home, '.config', 'Code', 'User', 'mcp.json'), { servers: { a: { command: 'gone' } } });
+    assert.equal(await count(vscodeAdapter), 1);
+  });
+  await fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.PATH = join(ctx.home, 'bin');
+    await putProgram(join(ctx.home, 'bin', 'npx.cmd'));
+    const servers = { bare: { command: 'npx' }, extension: { command: 'npx.cmd' }, share: { command: '\\\\server\\share\\x.exe' } };
+    await putFile(join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'), { mcpServers: { ...servers, gone: { command: 'gone.cmd' } } });
+    const found = codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing');
+    assert.deepEqual(
+      found.map(f => f.message),
+      ['MCP server "gone" cannot start: its program is not on the PATH of this scan'],
+    );
+  });
+});

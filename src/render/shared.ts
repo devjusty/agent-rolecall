@@ -1,4 +1,4 @@
-import type { Basis, Component, Report, Tool } from '../model.js';
+import type { Basis, Component, Finding, Report, Tool } from '../model.js';
 import { componentKindOf, type FocusFlag, focusFlags } from '../view.js';
 
 function basisText(basis: Basis[] = []): string {
@@ -62,6 +62,12 @@ export function alsoNote(tool: Tool, report: Report): string {
   if (!tool.alsoCategory) return '';
   return shownCategory(tool, report) === 'agent' ? ' (also a developer tool)' : ' (also an agent)';
 }
+
+const severityOrder: Finding['severity'][] = ['error', 'warning', 'info'];
+
+// The report's findings, most serious first; those of one severity keep their order, which is by tool.
+export const orderedFindings = (report: Report): Finding[] =>
+  severityOrder.flatMap(severity => report.findings.filter(finding => finding.severity === severity));
 
 export const viewLine = (report: Report): string | undefined => (report.view?.length ? `View: ${report.view.join(', ')}` : undefined);
 

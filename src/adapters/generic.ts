@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { catalog } from '../catalog.js';
 import type { Adapter, AdapterFinding, Tool } from '../model.js';
-import { agentAdapter, workspaceDirs } from './shared.js';
+import { agentAdapter, deadLauncherFindings, workspaceDirs } from './shared.js';
 
 export const genericAdapter: Adapter = {
   id: 'generic',
@@ -10,6 +10,8 @@ export const genericAdapter: Adapter = {
     const findings: AdapterFinding[] = [];
     for (const entry of catalog.filter(item => item.category === 'developer-tool')) {
       const paths = (await Promise.all(entry.executables.map(name => context.fs.findOnPath(name, context)))).flat();
+      const dead = await Promise.all(entry.executables.map(name => context.fs.deadLinks(name, context)));
+      findings.push(...deadLauncherFindings(entry.id, dead.flat()));
       if (!paths.length) continue;
       tools.push({
         id: entry.id,
