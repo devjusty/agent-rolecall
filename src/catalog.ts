@@ -140,6 +140,13 @@ export const catalog: CatalogEntry[] = [
     executables: ['fallow'],
   },
   {
+    id: 'impeccable',
+    name: 'Impeccable',
+    category: 'developer-tool',
+    packages: { npm: ['impeccable'], pnpm: ['impeccable'] },
+    executables: ['impeccable'],
+  },
+  {
     id: 'claude-code',
     name: 'Claude Code',
     category: 'agent',

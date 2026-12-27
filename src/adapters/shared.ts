@@ -232,9 +232,19 @@ async function scanPlain(id: string, context: ScanContext, sink: Sink, location:
   sink.components.push({ kind: 'config', name: basename(location.path), source });
 }
 
-const probeEvidence = { file: { kind: 'config', role: 'config' }, directory: { kind: 'directory', role: 'data' } } as const;
+const probeEvidence = {
+  file: { kind: 'config', role: 'config' },
+  directory: { kind: 'directory', role: 'data' },
+  skill: { kind: 'directory', role: 'skills' },
+} as const;
 
-export type Probe = [path: string, scope: Evidence['scope'], type: 'file' | 'directory'];
+// A `skill` probe names the skill's folder and matches only when it holds a SKILL.md.
+export type Probe = [path: string, scope: Evidence['scope'], type: keyof typeof probeEvidence];
+
+async function probeMatches(context: ScanContext, [path, , type]: Probe): Promise<boolean> {
+  if (type === 'skill') return (await context.fs.stat(join(path, 'SKILL.md'))).value === 'file';
+  return (await context.fs.stat(path)).value === type;
+}
 
 // Developer-tool add-on detected only by on-disk footprint; executables/packages come from the catalog.
 export function footprintAdapter(id: string, name: string, probes: (context: ScanContext) => Probe[]): Adapter {
@@ -242,8 +252,9 @@ export function footprintAdapter(id: string, name: string, probes: (context: Sca
     id,
     async scan(context) {
       const evidence: Evidence[] = [];
-      for (const [path, scope, type] of probes(context)) {
-        if ((await context.fs.stat(path)).value !== type) continue;
+      for (const probe of probes(context)) {
+        if (!(await probeMatches(context, probe))) continue;
+        const [path, scope, type] = probe;
         evidence.push({ path, scope, ...probeEvidence[type], detector: id, confidence: 'confirmed' });
       }
       if (!evidence.length) return { tools: [], findings: [] };

@@ -52,6 +52,8 @@ const context = (probeResult = output): ScanContext => ({
 test('classifies only curated package IDs without cross-product aliasing', () => {
   assert.equal(classify('homebrew-formula', 'herdr')?.id, 'herdr');
   assert.equal(classify('npm', 'agent-browser')?.id, 'agent-browser');
+  assert.equal(classify('npm', 'impeccable')?.id, 'impeccable');
+  assert.equal(classify('pnpm', 'impeccable')?.id, 'impeccable');
   assert.equal(classify('homebrew-cask', 'cursor')?.id, 'cursor');
   assert.equal(classify('npm', 'unrelated'), undefined);
   assert.equal(classify('npm', 'grok'), undefined);
