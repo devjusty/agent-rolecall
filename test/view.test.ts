@@ -134,3 +134,20 @@ test('findings for tools missing from the report survive component views', () =>
     false,
   );
 });
+
+test('a tool with a second category passes both tool flags', () => {
+  const base = sample();
+  const tools: Tool[] = [...base.tools, { ...tool('warp', 'agent', [component('mcp', 'w')]), alsoCategory: 'developer-tool' }];
+  const report = { ...base, tools, comparison: compare(tools, base.findings) };
+  assert.deepEqual(ids(focusReport(report, view('agents'))), ['claude-code', 'crush', 'warp']);
+  assert.deepEqual(ids(focusReport(report, view('developer-tools'))), ['herdr', 'warp']);
+  assert.deepEqual(ids(focusReport(report, view('agents', 'developer-tools'))), ['claude-code', 'crush', 'herdr', 'warp']);
+  assert.deepEqual(ids(focusReport(report, view('developer-tools', 'mcp'))), ['warp']);
+});
+
+test('a finding for an unlisted tool follows its second category', () => {
+  const report = sample();
+  report.findings = [{ code: 'malformed-config', severity: 'warning', message: 'm', toolIds: ['warp'], kinds: ['mcp'] }];
+  assert.deepEqual(codes(focusReport(report, view('agents'))), ['malformed-config']);
+  assert.deepEqual(codes(focusReport(report, view('developer-tools'))), ['malformed-config']);
+});

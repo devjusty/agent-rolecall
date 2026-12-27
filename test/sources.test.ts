@@ -469,3 +469,26 @@ test('probed npm packages name the system Node.js install', async () => {
   assert.ok(result.tools.length);
   for (const tool of result.tools) assert.deepEqual(tool.evidence[0].node, { manager: 'system' });
 });
+
+test('Warp packages map to one agent that is also a developer tool', async () => {
+  for (const cask of ['warp', 'warp@preview', 'warp-agent-cli', 'oz', 'oz@preview']) {
+    assert.equal(classify('homebrew-cask', cask)?.id, 'warp');
+  }
+  for (const name of ['warp-terminal', 'oz-stable', 'oz-preview']) {
+    assert.equal(classify('dpkg', name)?.id, 'warp');
+    assert.equal(classify('rpm', name)?.id, 'warp');
+  }
+  assert.equal(classify('npm', 'warp'), undefined);
+  assert.equal(classify('homebrew-cask', 'cloudflare-warp'), undefined);
+  const ctx = context({
+    homebrew: JSON.stringify({
+      formulae: [{ name: 'crush', installed: [{ version: '1.0' }] }],
+      casks: [{ token: 'warp', installed: '0.2026.12.16' }],
+    }),
+  });
+  const { tools } = await scan(ctx, [homebrew]);
+  const [crush, warp] = tools;
+  assert.deepEqual([warp.id, warp.category, warp.alsoCategory, warp.installed], ['warp', 'agent', 'developer-tool', true]);
+  assert.equal(crush.id, 'crush');
+  assert.equal('alsoCategory' in crush, false);
+});

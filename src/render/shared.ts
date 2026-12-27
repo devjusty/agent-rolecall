@@ -46,11 +46,26 @@ export function visibleSections(report: Report): Sections {
   return { agents: !anyTool || view.has('agents'), developerTools: !anyTool || view.has('developer-tools'), components: [] };
 }
 
+// The category a tool is listed and counted under: its main one, or its second one in a view of only that category.
+export function shownCategory(tool: Tool, report: Report): Tool['category'] {
+  if (!tool.alsoCategory) return tool.category;
+  const flags = { agent: 'agents', 'developer-tool': 'developer-tools' } as const;
+  const inView = (category: Tool['category']) => !!report.view?.includes(flags[category]);
+  return inView(tool.alsoCategory) && !inView(tool.category) ? tool.alsoCategory : tool.category;
+}
+
+// ` (also a developer tool)` / ` (also an agent)` for a tool with a second category; empty for any other tool.
+export function alsoNote(tool: Tool, report: Report): string {
+  if (!tool.alsoCategory) return '';
+  return shownCategory(tool, report) === 'agent' ? ' (also a developer tool)' : ' (also an agent)';
+}
+
 export const viewLine = (report: Report): string | undefined => (report.view?.length ? `View: ${report.view.join(', ')}` : undefined);
 
 export function summaryLine(report: Report): string {
   // `generic` holds shared skill folders no tool claims; it is not an agent.
-  const count = (category: Tool['category']) => report.tools.filter(tool => tool.category === category && tool.id !== 'generic').length;
+  const count = (category: Tool['category']) =>
+    report.tools.filter(tool => shownCategory(tool, report) === category && tool.id !== 'generic').length;
   const bySeverity = (['error', 'warning'] as const)
     .map(severity => [severity, report.findings.filter(f => f.severity === severity).length] as const)
     .filter(([, n]) => n)

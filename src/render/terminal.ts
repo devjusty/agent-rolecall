@@ -1,6 +1,6 @@
 import { nodeLabel } from '../audit.js';
 import type { Component, NodeOrigin, Report, Tool } from '../model.js';
-import { summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
+import { alsoNote, shownCategory, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 
 // `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
 function list(indent: string, label: string, items: string[], width?: number): string[] {
@@ -170,7 +170,7 @@ function toolSection(title: string, tools: Tool[], options: EntryOptions, counte
   return [
     counted ? `${p.bold(title)}: ${counts}` : p.bold(title),
     ...[...tools].sort(byStatusThenName).flatMap(tool => {
-      const from = source(tool, options.home, options.expanded);
+      const from = source(tool, options.home, options.expanded) + options.note(tool);
       const shown = tool.installed ? from : p.dim(from);
       // A name longer than the column puts its source on the next line, still in the column.
       const head =
@@ -183,7 +183,7 @@ function toolSection(title: string, tools: Tool[], options: EntryOptions, counte
   ];
 }
 
-type EntryOptions = { expanded: boolean; home: string; width?: number; p: Paint };
+type EntryOptions = { expanded: boolean; home: string; width?: number; p: Paint; note: (tool: Tool) => string };
 
 // Marker for symlinked skills; plain skills get none.
 function skillLabel(c: Tool['components'][number]): string {
@@ -299,11 +299,11 @@ function findingLines(report: Report, p: Paint): string[] {
 export function renderTerminal(report: Report, expanded = false, width?: number, color = false): string {
   const home = report.scope.home;
   const p = paint(color);
-  const options: EntryOptions = { expanded, home, width, p };
+  const options: EntryOptions = { expanded, home, width, p, note: tool => alsoNote(tool, report) };
   const visible = visibleSections(report);
   const unattributed = report.tools.filter(tool => tool.id === 'generic');
-  const agents = report.tools.filter(tool => tool.category === 'agent' && tool.id !== 'generic');
-  const developers = report.tools.filter(tool => tool.category === 'developer-tool');
+  const agents = report.tools.filter(tool => shownCategory(tool, report) === 'agent' && tool.id !== 'generic');
+  const developers = report.tools.filter(tool => shownCategory(tool, report) === 'developer-tool');
   const view = viewLine(report);
   const cwd = tilde(report.scope.cwd, home);
   const lines = [

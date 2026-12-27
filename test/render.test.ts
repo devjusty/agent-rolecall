@@ -492,3 +492,41 @@ test('the summary does not count unattributed shared resources as an agent', () 
     assert.match(render(withShared), /1 agent, 1 developer tool, 1 finding/);
   }
 });
+
+test('a tool with a second category is listed and counted once', () => {
+  const warp: Tool = {
+    id: 'warp',
+    name: 'Warp',
+    category: 'agent',
+    alsoCategory: 'developer-tool',
+    installed: false,
+    footprint: true,
+    evidence: [source],
+    components: [],
+    capabilities: [],
+    installSources: [],
+  };
+  const only = (view?: string[]): Report => ({ ...report, tools: [warp], findings: [], comparison: { tools: [] }, ...(view && { view }) });
+  for (const view of [undefined, ['agents', 'developer-tools']]) {
+    const text = renderTerminal(only(view));
+    assert.match(text, /Warp\s+config only \(also a developer tool\)/);
+    assert.match(text, /Developer tools: none detected/);
+    assert.match(text, /Summary: 1 agent, 0 developer tools/);
+  }
+  const developer = renderTerminal(only(['developer-tools']));
+  assert.match(developer, /Developer tools: 1 config only/);
+  assert.match(developer, /Warp\s+config only \(also an agent\)/);
+  assert.match(developer, /Summary: 0 agents, 1 developer tool,/);
+  assert.match(renderTerminal(only(['developer-tools', 'mcp'])), /Summary: 0 agents, 1 developer tool,/);
+  const markdown = renderMarkdown(only());
+  assert.match(markdown, /## Agents \(1\)/);
+  assert.match(markdown, /## Developer tools \(0\)/);
+  assert.match(markdown, /also a developer tool/);
+  assert.match(renderMarkdown(only(['developer-tools'])), /## Developer tools \(1\)[\s\S]*also an agent/);
+  const html = renderHtml(only());
+  assert.match(html, /Agents \(1\)/);
+  assert.match(html, /Developer tools \(0\)/);
+  assert.match(html, /also a developer tool/);
+  assert.match(renderHtml(only(['developer-tools'])), /Developer tools \(1\)[\s\S]*also an agent/);
+  assert.equal(JSON.parse(renderJson(only())).tools[0].alsoCategory, 'developer-tool');
+});

@@ -1,14 +1,14 @@
 import type { Report, Tool } from '../model.js';
-import { friendlyTime, statusLabel, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
+import { alsoNote, friendlyTime, shownCategory, statusLabel, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
-function toolRows(tools: Tool[]): string {
+function toolRows(tools: Tool[], report: Report): string {
   return tools
     .map(
       tool =>
-        `<tr><td>${escapeHtml(tool.name)}</td><td class="s-${tool.installed ? 'installed' : 'not-installed'}">${escapeHtml(statusLabel(tool))}</td><td>${escapeHtml(tool.installSources.join(', ') || '—')}</td></tr>`,
+        `<tr><td>${escapeHtml(tool.name)}</td><td class="s-${tool.installed ? 'installed' : 'not-installed'}">${escapeHtml(statusLabel(tool) + alsoNote(tool, report))}</td><td>${escapeHtml(tool.installSources.join(', ') || '—')}</td></tr>`,
     )
     .join('');
 }
@@ -19,8 +19,8 @@ function table(headers: string[], body: string): string {
 export function renderHtml(report: Report): string {
   const nameOf = toolNamer(report);
   const home = (path: string): string => escapeHtml(tilde(path, report.scope.home));
-  const agents = report.tools.filter(tool => tool.category === 'agent');
-  const developers = report.tools.filter(tool => tool.category === 'developer-tool');
+  const agents = report.tools.filter(tool => shownCategory(tool, report) === 'agent');
+  const developers = report.tools.filter(tool => shownCategory(tool, report) === 'developer-tool');
   const componentCount = report.tools.reduce((n, tool) => n + tool.components.length, 0);
   const components = report.tools
     .filter(tool => tool.components.length)
@@ -49,7 +49,7 @@ export function renderHtml(report: Report): string {
   const visible = visibleSections(report);
   const view = viewLine(report);
   const toolSection = (title: string, tools: Tool[]): string =>
-    `<section><h2>${title} (${tools.length})</h2>${table(['Tool', 'Status', 'Install sources'], toolRows(tools))}</section>`;
+    `<section><h2>${title} (${tools.length})</h2>${table(['Tool', 'Status', 'Install sources'], toolRows(tools, report))}</section>`;
   // Component views show only the Components and Findings tables.
   const comparisonSection = visible.components.length
     ? ''

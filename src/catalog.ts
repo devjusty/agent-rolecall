@@ -5,6 +5,8 @@ type CatalogEntry = {
   id: string;
   name: string;
   category: Tool['category'];
+  // Set when the tool also belongs to the other category; reports list it once and both tool flags include it.
+  alsoCategory?: Tool['category'];
   packages: Partial<Record<PackageSource, string[]>>;
   executables: string[];
 };
@@ -28,6 +30,19 @@ export const catalog: CatalogEntry[] = [
     executables: ['amp'],
   },
   { id: 'kiro', name: 'Kiro', category: 'agent', packages: {}, executables: ['kiro-cli'] },
+  {
+    id: 'warp',
+    name: 'Warp',
+    category: 'agent',
+    alsoCategory: 'developer-tool',
+    packages: {
+      'homebrew-cask': ['warp', 'warp@preview', 'warp-agent-cli', 'oz', 'oz@preview'],
+      dpkg: ['warp-terminal', 'oz-stable', 'oz-preview'],
+      rpm: ['warp-terminal', 'oz-stable', 'oz-preview'],
+    },
+    // Its `oz` and `warp` commands are not listed: both names are too generic to be evidence on PATH.
+    executables: ['warp-terminal', 'oz-preview'],
+  },
   { id: 'herdr', name: 'Herdr', category: 'developer-tool', packages: { 'homebrew-formula': ['herdr'] }, executables: ['herdr'] },
   {
     id: 'agent-browser',
