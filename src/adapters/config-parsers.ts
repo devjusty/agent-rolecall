@@ -96,6 +96,19 @@ const codexEvents = [
   'Stop',
   'Interrupt',
 ];
+// Devin ignores any other key in its hook files.
+const devinEvents = [
+  'PreToolUse',
+  'PostToolUse',
+  'PermissionRequest',
+  'UserPromptSubmit',
+  'Stop',
+  'PreCompact',
+  'PostCompaction',
+  'SessionStart',
+  'SessionTitle',
+  'SessionEnd',
+];
 const antigravityEvents = new Set(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
 
 function antigravityHooks(object: Json, source: Evidence, sink: Sink, path: string): void {
@@ -115,6 +128,11 @@ function grokHooks(object: Json, source: Evidence, sink: Sink, path: string): vo
   addHooks(object, source, sink, key => (Array.isArray(hooks[key]) ? key : undefined));
 }
 
+// In `hooks.v1.json` the whole file is the hooks object; Devin's other files keep it under `hooks`.
+function devinHooks(object: Json, source: Evidence, sink: Sink, path: string): void {
+  addHooks(basename(path) === 'hooks.v1.json' ? { hooks: object } : object, source, sink, allowlist(devinEvents));
+}
+
 const hookParsers: Record<string, Parser> = {
   'claude-code': (object, source, sink) => addHooks(object, source, sink),
   cursor: (object, source, sink) => {
@@ -125,6 +143,8 @@ const hookParsers: Record<string, Parser> = {
     addHooks(object, source, sink, key => crushEvents.find(name => name.toLowerCase() === key.replaceAll('_', '').toLowerCase())),
   codex: (object, source, sink) => addHooks(object, source, sink, allowlist(codexEvents)),
   grok: grokHooks,
+  devin: devinHooks,
+  windsurf: devinHooks,
   'gemini-cli': (object, source, sink) => addHooks(object, source, sink, allowlist(geminiEvents)),
   antigravity: antigravityHooks,
   'antigravity-ide': antigravityHooks,
@@ -204,6 +224,14 @@ function grokOffSettings(object: Json, source: Evidence, sink: Sink, path: strin
 }
 
 const isTurnedOff = (server: unknown): boolean => isObject(server) && server.enabled === false;
+
+// How a server's own entry turns it off, for the tools whose rule is known. OpenCode's two forms have their own parser.
+const serverOffRules: Record<string, (server: Json) => boolean> = {
+  codex: isTurnedOff,
+  grok: isTurnedOff,
+  devin: server => server.disabled === true,
+  windsurf: server => server.disabled === true,
+};
 
 const pluginParsers: Record<string, Parser> = {
   codex: (object, source, sink, path, home) => {
@@ -321,6 +349,5 @@ export function parseConfig(
   const managed = id === 'claude-code' && source.scope === 'system' ? serverMap(object, 'managedMcpServers') : undefined;
   if (managed) addMcpServers(sink, source, managed);
   const servers = mcpServersFor(id, path, object);
-  const isOff = id === 'codex' || id === 'grok' ? isTurnedOff : undefined;
-  if (servers) addMcpServers(sink, source, servers, undefined, isOff);
+  if (servers) addMcpServers(sink, source, servers, undefined, serverOffRules[id]);
 }

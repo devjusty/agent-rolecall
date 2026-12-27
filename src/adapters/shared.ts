@@ -76,7 +76,14 @@ async function scanConfig(id: string, context: ScanContext, sink: Sink, location
 }
 
 // Tools that read only one type of file from their rules folders.
-const ruleExtension: Record<string, string> = { codex: '.rules', 'claude-code': '.md', cursor: '.mdc', grok: '.md' };
+const ruleExtension: Record<string, string> = {
+  codex: '.rules',
+  'claude-code': '.md',
+  cursor: '.mdc',
+  grok: '.md',
+  devin: '.md',
+  windsurf: '.md',
+};
 
 // Tools whose plugins are always folders (Gemini calls them extensions).
 const folderPlugins = new Set(['gemini-cli', 'grok']);

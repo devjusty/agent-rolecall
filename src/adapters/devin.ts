@@ -1,31 +1,37 @@
-import { join } from 'node:path';
-import { agentAdapter } from './shared.js';
-import { codeiumChannels, devinConfigDir, devinProjectShared } from './windsurf.js';
+import { basename, dirname, isAbsolute, join } from 'node:path';
+import type { ScanContext } from '../model.js';
+import { devinCliFiles, devinCommonFiles, devinDesktopFiles, located, mergeFiles } from './devin-files.js';
+import { isVersion, launcherTarget, withNativeVersion } from './native-install.js';
+import { agentAdapter, workspaceDirs } from './shared.js';
 
-// The Devin CLI (`devin`; Homebrew cask `devin-cli`). Project `.devin/` MCP, skills and rules are shared with Devin
-// Desktop (windsurf.ts), so alone they show neither product; `.devin/config*.json` and `hooks.v1.json` are the CLI's.
-export const devinAdapter = agentAdapter('devin', 'Devin CLI', async context => {
-  const user = devinConfigDir(context);
-  const project = join(context.cwd, '.devin');
-  const shared = await devinProjectShared(context);
-  const channels = codeiumChannels(context);
+// The Devin CLI (`devin`; Homebrew cask `devin-cli`). Besides its own files it reads the project files both Devin
+// products share, and imports Devin Desktop's.
+const agent = agentAdapter('devin', 'Devin CLI', async context => {
+  const levels = await workspaceDirs(context);
+  const shared = mergeFiles(await devinCommonFiles(context), await devinDesktopFiles(context));
   return {
+    ...(await devinCliFiles(context)),
     executable: 'devin',
-    config: [
-      { path: join(user, 'config.json'), scope: 'user' },
-      { path: join(user, 'mcp_config.json'), scope: 'user' },
-      ...['config.json', 'config.local.json', 'hooks.v1.json'].map(file => ({ path: join(project, file), scope: 'project' as const })),
-    ],
-    plain: [{ path: join(context.home, '.devin', 'global_rules.md'), scope: 'user' }],
-    rules: [{ path: join(context.home, '.devin', 'rules'), scope: 'user' }],
-    skills: [{ path: join(user, 'skills'), scope: 'user' }],
+    executableDirs: [{ path: join(context.home, '.local', 'bin'), names: ['devin'] }],
     // Subagent profiles (no component kind for subagents yet): presence only.
-    data: [{ path: join(project, 'agents'), scope: 'project' }],
-    // Besides the project files both products read, the CLI imports Devin Desktop's per-channel MCP servers and skills.
-    shared: {
-      ...shared,
-      config: [...shared.config, ...channels.map(dir => ({ path: join(dir, 'mcp_config.json'), scope: 'user' as const }))],
-      skills: [...shared.skills, ...channels.map(dir => ({ path: join(dir, 'skills'), scope: 'user' as const }))],
-    },
+    data: located('project', ...levels.map(dir => join(dir, '.devin', 'agents'))),
+    shared: { ...shared, skills: [...shared.skills, ...located('project', ...levels.map(dir => join(dir, '.codeium', 'skills')))] },
   };
 });
+
+// Devin's install script links ~/.local/bin/devin to `_versions/current/bin/devin` in its data folder, and `current` to
+// the version's folder. A launcher made under an older folder name still goes through that name.
+async function installedVersion(context: ScanContext): Promise<string | undefined> {
+  const launcher = await launcherTarget(context, join(context.home, '.local', 'bin', 'devin'));
+  const xdg = context.env.XDG_DATA_HOME;
+  const data = xdg && isAbsolute(xdg) ? xdg : join(context.home, '.local', 'share');
+  const current = (folder: string) => join(data, folder, 'cli', '_versions', 'current');
+  const known = ['devin', 'cognition', 'chisel'].map(folder => join(current(folder), 'bin', 'devin'));
+  if (!launcher || !known.includes(launcher)) return undefined;
+  const target = await launcherTarget(context, current('devin'));
+  if (!target || dirname(target) !== dirname(current('devin'))) return undefined;
+  const version = basename(target);
+  return isVersion(version) && (await context.fs.stat(join(target, 'bin', 'devin'))).value ? version : undefined;
+}
+
+export const devinAdapter = withNativeVersion(agent, installedVersion);

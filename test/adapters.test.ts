@@ -3126,3 +3126,138 @@ test('Claude Code managed settings that cannot be listed are reported', async ()
       [['unreadable-directory', parts]],
     );
   }));
+
+test('Devin lists hook events from its config files, and its hooks.v1.json without a wrapper key', async () =>
+  fixture(async ctx => {
+    const entry = [{ hooks: [{ type: 'command', command: 'secret-command' }] }];
+    await putFile(join(ctx.home, '.config', 'devin', 'config.json'), { hooks: { Stop: entry, Unknown: entry }, theme_mode: 'dark' });
+    const project = join(ctx.cwd, '.devin');
+    await putFile(join(project, 'config.json'), { hooks: { PreToolUse: entry } });
+    await putFile(join(project, 'config.local.json'), { hooks: { SessionTitle: entry } });
+    await putFile(join(project, 'hooks.v1.json'), { SessionStart: entry, PostCompaction: entry, Unknown: entry });
+    // Devin Desktop runs the same agent, so once shown by its own files it lists the same hooks.
+    await mkdir(join(ctx.home, '.devin', 'extensions'), { recursive: true });
+    const report = await scan(ctx, [windsurf, devin]);
+    for (const id of ['devin', 'windsurf']) {
+      const tool = toolOf(report, id);
+      const expected = ['PostCompaction:project', 'PreToolUse:project', 'SessionStart:project', 'SessionTitle:project', 'Stop:user'];
+      assert.deepEqual(scoped(tool, 'hook'), expected, id);
+      assert.ok(tool.capabilities.includes('hooks'));
+    }
+    assert.equal(JSON.stringify(report).includes('secret-command'), false);
+  }));
+
+test('Devin marks MCP servers with `disabled: true` as off', async () =>
+  fixture(async ctx => {
+    const server = (disabled?: unknown) => ({ command: 'x', disabled });
+    await putFile(join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'), { mcpServers: { on: server(false), off: server(true) } });
+    await putFile(join(ctx.home, '.config', 'devin', 'mcp_config.json'), { mcpServers: { cliOff: server(true), cliOn: server() } });
+    const report = await scan(ctx, [windsurf, devin]);
+    for (const id of ['devin', 'windsurf'])
+      assert.deepEqual(states(toolOf(report, id), 'mcp'), ['cliOff (off)', 'cliOn', 'off (off)', 'on'], id);
+  }));
+
+test('Devin Desktop lists the user files its agent shares with the Devin CLI', async () =>
+  fixture(async ctx => {
+    // On Linux the desktop app's data folder is ~/.config/Devin, the same folder as the CLI's on a case-insensitive disk.
+    ctx.platform = 'win32';
+    const user = join(ctx.home, '.config', 'devin');
+    await putFile(join(user, 'skills', 'global', 'SKILL.md'));
+    for (const name of ['AGENTS.md', 'AGENTS.local.md', 'AGENT.md', '.windsurfrules']) await putFile(join(user, name));
+    await putFile(join(ctx.home, '.devin', 'global_rules.md'));
+    await putFile(join(ctx.home, '.devin', 'rules', 'mine.md'));
+    // Devin reads only .md files from a rules folder.
+    await putFile(join(ctx.home, '.devin', 'rules', 'notes.txt'));
+    // They belong to the CLI, so on their own they do not show Devin Desktop.
+    assert.deepEqual(toolStates((await scan(ctx, [windsurf, devin])).tools), [['devin', false, true]]);
+    await mkdir(join(ctx.home, '.devin', 'extensions'), { recursive: true });
+    const report = await scan(ctx, [windsurf, devin]);
+    const files = [
+      '.windsurfrules:user',
+      'AGENT.md:user',
+      'AGENTS.local.md:user',
+      'AGENTS.md:user',
+      'global_rules.md:user',
+      'mine.md:user',
+    ];
+    for (const id of ['devin', 'windsurf']) {
+      assert.deepEqual(scoped(toolOf(report, id), 'config'), files, id);
+      assert.deepEqual(scoped(toolOf(report, id), 'skill'), ['global:user'], id);
+    }
+  }));
+
+test('Devin project files are found at each level up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    const own = ['.devin/config.json', '.devin/config.local.json', '.devin/hooks.v1.json'];
+    const both = [
+      '.devin/mcp_config.json',
+      '.devin/mcp_config.local.json',
+      '.devin/global_rules.md',
+      'packages/web/AGENTS.md',
+      'AGENTS.local.md',
+      'AGENT.md',
+    ];
+    const windsurfFiles = ['.windsurfrules', 'packages/.windsurf/global_rules.md'];
+    const folders = ['.devin/skills', '.devin/rules', '.windsurf/skills', 'packages/.windsurf/rules'];
+    await put('../.devin/config.json');
+    for (const file of both) await put(file);
+    for (const folder of folders.slice(0, 2)) await put(`${folder}/x/SKILL.md`);
+    // Files both products read show neither.
+    assert.deepEqual([await found(devin), await found(windsurf)], [[], []]);
+    for (const file of [...own, ...windsurfFiles]) await put(file);
+    for (const folder of folders.slice(2)) await put(`${folder}/x/SKILL.md`);
+    await put('.codeium/skills/x/SKILL.md');
+    const expected = [...own, ...both, ...windsurfFiles, ...folders];
+    assert.deepEqual((await found(devin)).sort(), [...expected, '.codeium/skills'].sort());
+    assert.deepEqual((await found(windsurf)).sort(), expected.sort());
+  }));
+
+test('Devin rules in the home folder are listed once when the scan runs there', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.devin', 'rules', 'mine.md'));
+    await putFile(join(ctx.home, '.devin', 'global_rules.md'));
+    await mkdir(join(ctx.home, '.devin', 'extensions'));
+    const report = await scan({ ...ctx, cwd: ctx.home }, [windsurf, devin]);
+    for (const id of ['devin', 'windsurf'])
+      assert.deepEqual(scoped(toolOf(report, id), 'config'), ['global_rules.md:user', 'mine.md:user'], id);
+  }));
+
+test("An administrator's Devin system.json is listed under a Devin product already found", async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.ProgramData = join(ctx.home, 'ProgramData');
+    await putFile(join(ctx.env.ProgramData, 'Devin', 'system.json'), { account_id: 'secret-account' });
+    assert.deepEqual((await scan(ctx, [windsurf, devin])).tools, []);
+    await mkdir(join(ctx.home, '.devin', 'extensions'), { recursive: true });
+    await putFile(join(ctx.home, '.devin', 'global_rules.md'));
+    const report = await scan(ctx, [windsurf, devin]);
+    for (const id of ['devin', 'windsurf']) assert.ok(scoped(toolOf(report, id), 'config').includes('system.json:system'), id);
+    assert.equal(JSON.stringify(report).includes('secret-account'), false);
+  }));
+
+test("The Devin CLI's own installer is found off PATH, with its version", async () => {
+  // An install made under an older folder name keeps a launcher that goes through that name.
+  for (const [folder, dataHome] of [['devin'], ['cognition'], ['devin', 'xdg']]) {
+    await fixture(async ctx => {
+      const data = dataHome ? join(ctx.home, dataHome) : join(ctx.home, '.local', 'share');
+      if (dataHome) ctx.env.XDG_DATA_HOME = data;
+      const versions = join(data, 'devin', 'cli', '_versions');
+      await putProgram(join(versions, '3000.18.13', 'bin', 'devin'));
+      await putLink('3000.18.13', join(versions, 'current'));
+      if (folder !== 'devin') await putLink(join(data, 'devin'), join(data, folder));
+      await putLink(join(data, folder, 'cli', '_versions', 'current', 'bin', 'devin'), join(ctx.home, '.local', 'bin', 'devin'));
+      const tool = toolOf(await scan(ctx, [devin]), 'devin');
+      assert.deepEqual([tool.installed, tool.version, tool.installSources], [true, '3000.18.13', ['native-installer']], folder);
+    });
+  }
+  // A launcher that points elsewhere says nothing about the version.
+  await fixture(async ctx => {
+    const versions = join(ctx.home, '.local', 'share', 'devin', 'cli', '_versions');
+    await putProgram(join(versions, '3000.18.13', 'bin', 'devin'));
+    await putLink('3000.18.13', join(versions, 'current'));
+    await putProgram(join(ctx.home, 'dev', 'devin'));
+    await putLink(join(ctx.home, 'dev', 'devin'), join(ctx.home, '.local', 'bin', 'devin'));
+    const tool = toolOf(await scan(ctx, [devin]), 'devin');
+    assert.deepEqual([tool.installed, tool.version], [true, undefined]);
+  });
+});

@@ -23,6 +23,9 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **Grok Build installs:** the Homebrew casks `grok-build` and `cursor-cli` and the npm/pnpm package `@xai-official/grok` are now recognized, and the versions of xAI's and Cursor's own installers are shown (`via native-installer`).
 - **Turned-off items in Grok Build:** MCP servers, skills and plugins the Grok Build CLI's configuration turns off, and MCP servers turned off with `cursor-agent mcp disable`, are marked `(off)`, with `disabled: true` in JSON.
 - **Grok Build rules, instructions and admin files:** `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `~/.cursor/rules` and `.grok/rules` are now listed by name, and the administrator's hooks and Grok configuration are read.
+- **Devin installs:** the version of the Devin CLI's own installer is now shown (`via native-installer`), its `devin` command is found in `~/.local/bin` when that folder is not on `PATH`, and the dpkg/rpm package `devin-desktop` is recognized.
+- **Devin hooks, instructions and admin file:** hook events are now listed from Devin's `config.json`, `config.local.json` and `hooks.v1.json`; `AGENTS.md`, `AGENTS.local.md`, `AGENT.md` and `.windsurf/global_rules.md` are listed by name; and the administrator's `system.json` is listed.
+- **Turned-off MCP servers in Devin** are marked `(off)`, with `disabled: true` in JSON.
 - **Claude Code synced plugins:** plugins synced from a claude.ai account (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) are now listed by the name in their manifest.
 - **Impeccable** ([pbakaus/impeccable](https://github.com/pbakaus/impeccable)) is now a recognized developer tool: its `impeccable` command, npm/pnpm package, `~/.impeccable` folder (or `IMPECCABLE_HOME`), project `.impeccable/config.json`, and its skill in the user and project skills folders its installer writes to, or Codex's and GitHub Copilot's own.
 - **React Doctor** ([millionco/react-doctor](https://github.com/millionco/react-doctor)) is now a recognized developer tool: its `react-doctor` command, npm/pnpm package, project `doctor.config.*` (or `react-doctor.config.json`), and its skill in the user and project skills folders.
@@ -35,6 +38,9 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 - Codex project files (`.codex/`) and shared `.agents/skills` folders are now found at each level up to the repository root when the command runs from a subfolder.
 - Grok Build project files (`.cursor/`, `.grok/`) are now found when the command runs from a subfolder. The Grok Build Agent CLI's project MCP servers come only from the repository root, as in the tool itself.
+- Devin Desktop now lists the Devin CLI's user configuration, skills, rules and hooks, which its new local agent reads, and the Devin CLI lists the project's `.windsurf/` files and `.codeium/skills`, which it imports.
+- Devin project files (`.devin/`, `.windsurf/`) are now found at each level up to the repository root when the command runs from a subfolder.
+- Files in Devin's rules folders that Devin ignores (anything but `.md`) are no longer listed.
 - Grok Build CLI hooks are now listed by event instead of by file name, also from its `config.toml`.
 - Files in `.cursor/rules` that the Grok Build app ignores (anything but `.mdc`) are no longer listed.
 - The `cursor-agent` link that the unified Grok Build installer adds is no longer reported as the Grok Build Agent CLI.
