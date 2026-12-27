@@ -3298,12 +3298,15 @@ test('An MCP server that cannot start is a finding that never shows its command'
     await putProgram(join(bin, 'here'));
     await putLink(join(bin, 'here'), join(ctx.home, 'my tools', 'linked'));
     await putFile(join(bin, 'plain'));
+    // This scan is of a Linux machine. On a Windows host its `C:\` paths are not absolute there, and no file lacks the
+    // execute bit; the next test covers absolute Windows paths.
+    const absolute = process.platform === 'win32' ? [] : ['path', 'plain'];
+    const commands: Record<string, string> = { path: join(ctx.home, 'secret-path'), plain: join(bin, 'plain') };
     const missing = {
       empty: { command: ' ' },
       list: { command: [] },
       name: { command: 'secret-name' },
-      path: { command: join(ctx.home, 'secret-path') },
-      plain: { command: join(bin, 'plain') },
+      ...Object.fromEntries(absolute.map(name => [name, { command: commands[name] }])),
     };
     const fine = {
       off: { command: 'secret-name', disabled: true },
@@ -3328,14 +3331,18 @@ test('An MCP server that cannot start is a finding that never shows its command'
         ['MCP server "empty" has an empty command', path, 'warning', ['mcp']],
         ['MCP server "list" has an empty command', path, 'warning', ['mcp']],
         ['MCP server "name" cannot start: its program is not on the PATH of this scan', path, 'warning', ['mcp']],
-        ['MCP server "path" cannot start: its program does not exist or cannot be run', path, 'warning', ['mcp']],
-        ['MCP server "plain" cannot start: its program does not exist or cannot be run', path, 'warning', ['mcp']],
+        ...absolute.map(name => [
+          `MCP server "${name}" cannot start: its program does not exist or cannot be run`,
+          path,
+          'warning',
+          ['mcp'],
+        ]),
       ],
     );
     assert.equal(JSON.stringify(report).includes('secret-'), false);
     // Without a PATH there is nowhere to look for a bare name.
     ctx.env.PATH = '';
-    assert.equal(codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing').length, 4);
+    assert.equal(codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing').length, 2 + absolute.length);
   }));
 
 test('MCP programs are checked in each client format, and on Windows with its extensions', async () => {
@@ -3358,13 +3365,19 @@ test('MCP programs are checked in each client format, and on Windows with its ex
       bare: { command: 'npx' },
       dotted: { command: 'python3.11' },
       extension: { command: 'npx.cmd' },
+      absolute: { command: join(ctx.home, 'bin', 'npx.cmd') },
+      noExtension: { command: join(ctx.home, 'bin', 'npx') },
       share: { command: '\\\\server\\share\\x.exe' },
     };
-    await putFile(join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'), { mcpServers: { ...servers, gone: { command: 'gone.cmd' } } });
+    const missing = { gone: { command: 'gone.cmd' }, lost: { command: join(ctx.home, 'bin', 'lost.exe') } };
+    await putFile(join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'), { mcpServers: { ...servers, ...missing } });
     const found = codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing');
     assert.deepEqual(
       found.map(f => f.message),
-      ['MCP server "gone" cannot start: its program is not on the PATH of this scan'],
+      [
+        'MCP server "gone" cannot start: its program is not on the PATH of this scan',
+        'MCP server "lost" cannot start: its program does not exist or cannot be run',
+      ],
     );
   });
 });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { duplicateFindings } from '../src/duplicates.js';
 import type { Component, Evidence, Report, Tool } from '../src/model.js';
@@ -36,10 +37,16 @@ const messages = (changes: Partial<Tool>, facts: { versions?: string[]; pathDirs
 test('a tool from two package managers is a duplicate install, with the launcher that runs first', () => {
   const installSources = ['npm', 'pnpm'];
   assert.deepEqual(messages({ installSources }), [['duplicate-install', 'Installed with npm and pnpm', undefined]]);
-  const evidence = [launcher('/off/x'), launcher('/b/x'), launcher('/a/x')];
+  const evidence = ['off', 'b', 'a'].map(dir => launcher(join('/', dir, 'x')));
   assert.deepEqual(
     messages({ installSources: ['homebrew', ...installSources], evidence }, { pathDirs: ['/a', '/b'], versions: ['1.2', '1.3'] }),
-    [['duplicate-install', 'Installed with homebrew, npm and pnpm, in different versions; this launcher comes first on PATH', '/a/x']],
+    [
+      [
+        'duplicate-install',
+        'Installed with homebrew, npm and pnpm, in different versions; this launcher comes first on PATH',
+        join('/a/x'),
+      ],
+    ],
   );
   // A package revision is not another version.
   assert.deepEqual(messages({ installSources }, { versions: ['1.2.3', '1.2.3_1'] })[0][1], 'Installed with npm and pnpm');
