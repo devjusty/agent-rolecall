@@ -86,6 +86,9 @@ Without `--skills`, the full terminal report shows only per-tool skill counts, a
 | `missing-reference`        | `warning` | A skill directory has no `SKILL.md`, or a skill link's target is missing or empty. |
 | `skill-link-outside-roots` | `info`    | A skill link points outside every known skill root; it is listed as unverified.    |
 | `unreadable-directory`     | `warning` | A skills folder exists but cannot be listed.                                       |
+| `duplicate-skill`          | `info`    | One tool has the same skill name in two folders, as different files.               |
+
+`duplicate-skill` is one finding per tool, naming up to 10 skills. A project skill that replaces a user skill of the same name is often intended. Which copy a tool uses is not reported. Links to the same file, missing skills and skills marked `(off)` do not count.
 
 ## Not covered
 

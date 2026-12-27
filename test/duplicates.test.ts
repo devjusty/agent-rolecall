@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { duplicateFindings } from '../src/duplicates.js';
-import type { Component, Evidence, Tool } from '../src/model.js';
+import type { Component, Evidence, Report, Tool } from '../src/model.js';
+import { sanitizeReport } from '../src/redact.js';
 
 const source: Evidence = { path: '/h/.x/config', detector: 'x', confidence: 'confirmed', scope: 'user', kind: 'config' };
 const launcher = (path: string): Evidence => ({ ...source, path, kind: 'executable' });
@@ -46,15 +47,16 @@ test('a tool from two package managers is a duplicate install, with the launcher
   assert.deepEqual(messages({ installSources: ['homebrew'], evidence }), []);
 });
 
-test('a plugin on from two sources is a duplicate', () => {
+test('a plugin that is on more than once is a duplicate', () => {
   assert.deepEqual(messages({ components: [plugin('a@one'), plugin('a'), plugin('b@one')] }), [
-    ['duplicate-plugin', 'Plugin "a" is on from 2 sources: a, a@one', undefined],
+    ['duplicate-plugin', 'Plugin "a" is on more than once: a, a@one', undefined],
   ]);
   const scoped = [plugin('@org/a@1.0.0'), plugin('@org/a@2.0.0')];
-  assert.deepEqual(messages({ components: scoped })[0][1], 'Plugin "@org/a" is on from 2 sources: @org/a@1.0.0, @org/a@2.0.0');
+  assert.deepEqual(messages({ components: scoped })[0][1], 'Plugin "@org/a" is on more than once: @org/a@1.0.0, @org/a@2.0.0');
   for (const components of [
     [plugin('a@one'), plugin('a@one')],
     [plugin('a@one'), plugin('a@two', { disabled: true })],
+    [plugin('a@one'), plugin('a@two'), plugin('a@two', { disabled: true })],
     [plugin('@org/a'), plugin('@org/b')],
     [plugin('[unverified plugin]'), plugin('[unverified plugin]')],
   ])
@@ -66,7 +68,12 @@ test('a skill name in two folders is one finding per tool', () => {
   assert.deepEqual(messages({ components }), [['duplicate-skill', '2 skills are in more than one folder: a, b', undefined]]);
   assert.deepEqual(messages({ components: components.slice(0, 2) })[0][1], '1 skill is in more than one folder: a');
   const many = Array.from({ length: 12 }, (_, i) => String(i + 10)).flatMap(name => [skill(name, `/1/${name}`), skill(name, `/2/${name}`)]);
-  assert.match(String(messages({ components: many })[0][1]), /^12 skills are in more than one folder: 10, .*, 19 and 2 more$/);
+  assert.match(String(messages({ components: many })[0][1]), /^12 skills are in more than one folder: 10, .*, 19, and 2 more$/);
+  // A name such as `python` before other words would look like a command line, and the whole message would be redacted.
+  const python = [...many.slice(0, 18), skill('python', '/1/p'), skill('python', '/2/p'), ...many.slice(18)];
+  const [finding] = duplicateFindings(tool({ components: python }), { versions: new Set(), pathDirs: [] });
+  assert.match(finding.message, /python, and 3 more$/);
+  assert.deepEqual(sanitizeReport({ findings: [finding] } as unknown as Report), { findings: [finding] });
   // Links to one file, a missing skill and a skill turned off do not count.
   for (const second of [skill('a', '/1/a'), skill('a', '/2/a', { status: 'missing' }), skill('a', '/2/a', { disabled: true })])
     assert.deepEqual(messages({ components: [skill('a', '/1/a'), second] }), []);

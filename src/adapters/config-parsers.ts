@@ -28,9 +28,13 @@ function addPlugin(sink: Sink, source: Evidence, name: string, status: 'present'
 function serverCommand(server: Json): string | undefined {
   if (['url', 'serverUrl', 'httpUrl', 'uri'].some(key => typeof server[key] === 'string' && server[key])) return undefined;
   const command = server.command ?? server.cmd;
-  const program = Array.isArray(command) ? command[0] : command;
+  const program = Array.isArray(command) ? (command[0] ?? '') : command;
   return typeof program === 'string' ? program : undefined;
 }
+
+// Whether a server's entry gives its program another PATH (`envs` in Goose, `environment` in OpenCode).
+const setsPath = (server: Json): boolean =>
+  [server.env, server.envs, server.environment].some(env => isObject(env) && Object.keys(env).some(key => key.toUpperCase() === 'PATH'));
 
 // `isOff` tells whether a server's own entry turns it off, for tools whose rule for that is known.
 export function addMcpServers(sink: Sink, source: Evidence, servers: Json, profile?: string, isOff?: (server: Json) => boolean): void {
@@ -41,7 +45,7 @@ export function addMcpServers(sink: Sink, source: Evidence, servers: Json, profi
     const component: Component = { kind: 'mcp', name, source, ...(profile && { profile }), ...(isOff?.(server) && { disabled: true }) };
     sink.components.push(component);
     const command = serverCommand(server);
-    if (command !== undefined) sink.commands = [...(sink.commands ?? []), { server: component, command }];
+    if (command !== undefined) sink.commands = [...(sink.commands ?? []), { server: component, command, ownPath: setsPath(server) }];
     found = true;
   }
   if (found) sink.capabilities.add('mcp-servers');
@@ -237,11 +241,19 @@ function grokOffSettings(object: Json, source: Evidence, sink: Sink, path: strin
 const isTurnedOff = (server: unknown): boolean => isObject(server) && server.enabled === false;
 
 // How a server's own entry turns it off, for the tools whose rule is known. OpenCode's two forms have their own parser.
+const isDisabled = (server: Json): boolean => server.disabled === true;
 const serverOffRules: Record<string, (server: Json) => boolean> = {
   codex: isTurnedOff,
   grok: isTurnedOff,
-  devin: server => server.disabled === true,
-  windsurf: server => server.disabled === true,
+  goose: isTurnedOff,
+  devin: isDisabled,
+  windsurf: isDisabled,
+  crush: isDisabled,
+  kiro: isDisabled,
+  cline: isDisabled,
+  antigravity: isDisabled,
+  'antigravity-ide': isDisabled,
+  'antigravity-cli': isDisabled,
 };
 
 const pluginParsers: Record<string, Parser> = {
@@ -257,6 +269,10 @@ const pluginParsers: Record<string, Parser> = {
     if (isObject(object.enabledPlugins)) claudePlugins(object.enabledPlugins, source, sink);
   },
   grok: grokOffSettings,
+  'gemini-cli': (object, _source, sink) => {
+    const excluded = strings(serverMap(object, 'mcp')?.excluded).map(name => ({ name }));
+    sink.offServers = [...(sink.offServers ?? []), ...excluded];
+  },
   opencode: (object, source, sink) => {
     for (const list of [object.plugin, object.plugins]) {
       if (!Array.isArray(list)) continue;

@@ -62,6 +62,10 @@ No finding for a manager means either its query succeeded (its packages count as
 
 To get package data for a manager outside the trusted directories, install it (or a copy of it) in one of them.
 
+### A tool from two package managers
+
+`duplicate-install` (`info`) means that one tool was found through two or more package managers or installers, for example npm and pnpm. The message says when their versions differ, ignoring a package manager's own revision (`1.2.3_1`), and names the launcher that comes first on `PATH`. The same npm package in several Node.js versions does not count.
+
 ## Managers read from disk
 
 These are read directly, without running the manager. Roots that are symlinks, or reached through a symlink, are not followed. Only cataloged npm package names are looked up.

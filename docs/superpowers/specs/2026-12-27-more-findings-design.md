@@ -81,9 +81,9 @@ Findings: 4
              ~/.codeium/windsurf/bin/surf
              ~/.codeium/windsurf/bin/windsurf
              Fix: Remove the link, or install the tool again.
-  info     Fallow: Installed with npm and pnpm; ~/Library/pnpm/bin/fallow comes first on PATH
+  info     Fallow: Installed with npm and pnpm; this launcher comes first on PATH (~/Library/pnpm/bin/fallow)
              Fix: Keep one and uninstall the other, so updates reach the copy you use.
-  info     Claude Code: Plugin superpowers is on from 2 sources
+  info     Claude Code: Plugin "superpowers" is on more than once: superpowers, superpowers@claude-plugins-official
              Fix: Turn one of them off if you do not need both.
 ```
 

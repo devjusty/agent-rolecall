@@ -102,6 +102,14 @@ Claude Code also reads its machine-wide admin folder, `/Library/Application Supp
 
 Claude Code honors `CLAUDE_CONFIG_DIR` (absolute paths only): its user `settings.json`, `CLAUDE.md`, `rules/`, `skills/`, `plugins/` and `.claude.json` are read from that folder instead of `~/.claude` and `~/.claude.json`. ECC's Claude install files and GSD Core's Claude manifest are read from the same folder; the Grok Build CLI's Claude-compatible `~/.claude.json` is not (undocumented whether Grok follows it).
 
+## Dead launchers
+
+`dead-launcher` (`warning`) means that a link with the name of a known tool's launcher, in a folder where that tool is looked for, points to a program that no longer exists. The app was probably deleted without its uninstaller. Such a link never makes a tool appear.
+
+## Duplicate plugins
+
+`duplicate-plugin` (`info`) means that one agent has two plugins of the same name turned on, from different marketplaces or in different versions. Plugins marked `(off)` do not count.
+
 ## Configured MCP servers
 
 Configured MCP server names are listed under each agent; see [MCP servers](mcp.md) for the files and keys read per client, output, findings, and gaps.

@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
-import { access, stat as followStat, lstat, readdir, readFile, readlink } from 'node:fs/promises';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { access, stat as followStat, lstat, readdir, readFile, readlink, realpath } from 'node:fs/promises';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import type { Basis, Evidence, ReadonlyFs, ReadResult, ScanContext, Tool } from './model.js';
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -156,9 +156,15 @@ export function createReadonlyFs(): ReadonlyFs {
       }
     },
     async deadLinks(name, context) {
-      const dead: string[] = [];
-      for (const candidate of candidates(name, context)) if (await isDeadLink(candidate)) dead.push(candidate);
-      return dead;
+      // Keyed by the real folder: PATH can hold a folder and a link to it, such as `/bin` and `/usr/bin`.
+      const dead = new Map<string, string>();
+      for (const candidate of candidates(name, context)) {
+        if (!(await isDeadLink(candidate))) continue;
+        const place = join(await realpath(dirname(candidate)).catch(() => dirname(candidate)), basename(candidate));
+        const key = context.platform === 'win32' ? place.toLowerCase() : place;
+        if (!dead.has(key)) dead.set(key, candidate);
+      }
+      return [...dead.values()];
     },
     async findOnPath(name, context) {
       const windows = context.platform === 'win32';

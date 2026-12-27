@@ -39,7 +39,9 @@ Each entry under the listed key whose value is an object counts as one server, s
 
 VS Code's `User` folder is `~/Library/Application Support/Code/User` on macOS, `$XDG_CONFIG_HOME/Code/User` (default `~/.config/Code/User`) on Linux, and `%APPDATA%/Code/User` on Windows; Insiders uses `Code - Insiders`.
 
-Codex's project `.codex/config.toml` is read in the current directory and each parent up to the repository root. A Codex server with `enabled = false` is listed as `(off)`; other clients' own off settings are not read, except Claude Code's, OpenCode's, the Grok Build CLI's, the Grok Build Agent CLI's and the Devin products'.
+Codex's project `.codex/config.toml` is read in the current directory and each parent up to the repository root. A Codex server with `enabled = false` is listed as `(off)`; other clients' own off settings are not read, except Claude Code's, OpenCode's, the Grok Build CLI's, the Grok Build Agent CLI's, and those in the next paragraph.
+
+A server with `"disabled": true` is marked `(off)` in the Devin products, Crush, Kiro, Cline and the Antigravity tools. So is a Goose extension with `enabled: false`, and a Gemini CLI server named in `mcp.excluded`.
 
 The Grok Build CLI and the desktop app are read in the current directory and each parent up to the repository root. A Grok Build CLI server is listed as `(off)` when it has `enabled = false`, when the user `config.toml` names it in `disabled_mcp_servers`, or when a `requirements.toml` turns it off. The Grok Build Agent CLI reads only the repository root's `.cursor/mcp.json`, also from a subfolder. Servers turned off with `cursor-agent mcp disable` are read from `~/.cursor/projects/<project>/mcp-disabled.json` (seen on a real install; undocumented). Whether a server is turned off in the desktop app is not recorded in a readable file.
 
@@ -53,7 +55,7 @@ The Warp Agent CLI keeps its own servers, apart from the app's, in `.mcp.json` i
 
 Warp's own `.mcp.json` files may hold servers under `mcpServers`, `mcp_servers`, `servers` or `mcp.servers`, or as a flat map of server names; in a flat map only entries with a `command` or `url` are listed. Warp can also start servers from Claude Code's, Codex's and other agents' configuration, but those are not listed under Warp.
 
-The Devin products read project files in the current directory and each parent up to the repository root. A server with `"disabled": true` is marked `(off)`.
+The Devin products read project files in the current directory and each parent up to the repository root.
 
 Files that several clients read (project `.mcp.json`, also read by Warp along with `.agents/.mcp.json`; the Grok Build CLI's Claude- and Cursor-compatible files; the Grok Build Agent CLI (formerly Cursor CLI)'s `mcp.json` files; the Devin products' project `.devin/` MCP files; fx's project `.mcp.json`) are shared: they are read only for a tool already shown by its own files or executable, and then listed under each such tool. On their own they never make a tool appear.
 
@@ -63,11 +65,14 @@ JSON, JSONC, TOML and Goose YAML are parsed only at these locations. These paths
 
 MCP declarations live in general configuration files, so a configuration problem is tagged with `kinds` including `mcp` (JSON) and shows in `--mcp` views:
 
-| Finding             | Severity  | Meaning                                       |
-| ------------------- | --------- | --------------------------------------------- |
-| `unreadable-config` | `warning` | The file exists but cannot be read.           |
-| `malformed-config`  | `warning` | The file cannot be parsed; nothing is listed. |
-| `empty-config`      | `info`    | The file is empty.                            |
+| Finding               | Severity  | Meaning                                                                  |
+| --------------------- | --------- | ------------------------------------------------------------------------ |
+| `unreadable-config`   | `warning` | The file exists but cannot be read.                                      |
+| `malformed-config`    | `warning` | The file cannot be parsed; nothing is listed.                            |
+| `empty-config`        | `info`    | The file is empty.                                                       |
+| `mcp-command-missing` | `warning` | A server that is on has an empty command, or its program does not exist or cannot be run. |
+
+For `mcp-command-missing`, an absolute path must exist and be runnable, and a bare name such as `npx` must be on the `PATH` agent-rolecall runs with. An app started from the desktop can have a different `PATH`, so a server may still work there. Only the program's presence is checked: it is never opened or run, and the finding names the server, not the command. Nothing is checked for servers marked `(off)`, remote servers, relative paths, bare names when the server sets its own `PATH`, commands that contain a variable or `~`, whole command lines in one string (so a missing absolute path with a space in it is not reported either), and Windows network paths.
 
 ## Not covered
 

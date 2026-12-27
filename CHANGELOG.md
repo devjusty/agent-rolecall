@@ -25,7 +25,9 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **Grok Build rules, instructions and admin files:** `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `~/.cursor/rules` and `.grok/rules` are now listed by name, and the administrator's hooks and Grok configuration are read.
 - **Devin installs:** the version of the Devin CLI's own installer is now shown (`via native-installer`), its `devin` command is found in `~/.local/bin` when that folder is not on `PATH`, and the dpkg/rpm package `devin-desktop` is recognized.
 - **Devin hooks, instructions and admin file:** hook events are now listed from Devin's `config.json`, `config.local.json` and `hooks.v1.json`; `AGENTS.md`, `AGENTS.local.md`, `AGENT.md` and `.windsurf/global_rules.md` are listed by name; and the administrator's `system.json` is listed.
-- **Turned-off MCP servers in Devin** are marked `(off)`, with `disabled: true` in JSON.
+- **Turned-off MCP servers in Devin, Crush, Kiro, Cline, Goose, Gemini CLI and Antigravity** are marked `(off)`, with `disabled: true` in JSON.
+- **More findings:** an MCP server that is on but whose program is missing (`mcp-command-missing`), a launcher link whose program is gone (`dead-launcher`), a tool installed by two package managers (`duplicate-install`), and the same plugin or skill twice in one tool (`duplicate-plugin`, `duplicate-skill`).
+- **Suggested fixes:** every finding now says what you can do about it, in every format (JSON: `suggestion`). agent-rolecall never carries it out. `schemaVersion` does not change.
 - **Claude Code synced plugins:** plugins synced from a claude.ai account (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) are now listed by the name in their manifest.
 - **Impeccable** ([pbakaus/impeccable](https://github.com/pbakaus/impeccable)) is now a recognized developer tool: its `impeccable` command, npm/pnpm package, `~/.impeccable` folder (or `IMPECCABLE_HOME`), project `.impeccable/config.json`, and its skill in the user and project skills folders its installer writes to, or Codex's and GitHub Copilot's own.
 - **React Doctor** ([millionco/react-doctor](https://github.com/millionco/react-doctor)) is now a recognized developer tool: its `react-doctor` command, npm/pnpm package, project `doctor.config.*` (or `react-doctor.config.json`), and its skill in the user and project skills folders.
@@ -33,6 +35,8 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 ### Changed
 
 - **Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf)** are editors with a built-in agent, so `--developer-tools` now includes them too. A full report still lists and counts them once, under agents.
+
+- **Findings in the terminal, Markdown and HTML** are now listed most serious first, and the terminal folds findings that differ only in their path into one entry. The order in the JSON report does not change.
 
 ### Fixed
 

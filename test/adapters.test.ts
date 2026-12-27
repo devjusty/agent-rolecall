@@ -3291,7 +3291,14 @@ test('An MCP server that cannot start is a finding that never shows its command'
     ctx.env.PATH = bin;
     await putProgram(join(bin, 'here'));
     await putLink(join(bin, 'here'), join(ctx.home, 'my tools', 'linked'));
-    const missing = { empty: { command: ' ' }, name: { command: 'secret-name' }, path: { command: join(ctx.home, 'secret-path') } };
+    await putFile(join(bin, 'plain'));
+    const missing = {
+      empty: { command: ' ' },
+      list: { command: [] },
+      name: { command: 'secret-name' },
+      path: { command: join(ctx.home, 'secret-path') },
+      plain: { command: join(bin, 'plain') },
+    };
     const fine = {
       off: { command: 'secret-name', disabled: true },
       remote: { url: 'https://example.com' },
@@ -3302,6 +3309,8 @@ test('An MCP server that cannot start is a finding that never shows its command'
       variable: { command: `\${HOME}/secret-name` },
       home: { command: '~/secret-name' },
       line: { command: 'secret-name --flag' },
+      fullLine: { command: `${join(bin, 'here')} --flag` },
+      ownPath: { command: 'secret-name', env: { PATH: '/elsewhere' } },
       network: { command: '//server/share/secret-name' },
     };
     const path = join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json');
@@ -3311,14 +3320,16 @@ test('An MCP server that cannot start is a finding that never shows its command'
       codesOf(report, 'mcp-command-missing').map(f => [f.message, f.path, f.severity, f.kinds]),
       [
         ['MCP server "empty" has an empty command', path, 'warning', ['mcp']],
+        ['MCP server "list" has an empty command', path, 'warning', ['mcp']],
         ['MCP server "name" cannot start: its program is not on the PATH of this scan', path, 'warning', ['mcp']],
-        ['MCP server "path" cannot start: its program does not exist', path, 'warning', ['mcp']],
+        ['MCP server "path" cannot start: its program does not exist or cannot be run', path, 'warning', ['mcp']],
+        ['MCP server "plain" cannot start: its program does not exist or cannot be run', path, 'warning', ['mcp']],
       ],
     );
     assert.equal(JSON.stringify(report).includes('secret-'), false);
     // Without a PATH there is nowhere to look for a bare name.
     ctx.env.PATH = '';
-    assert.equal(codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing').length, 2);
+    assert.equal(codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing').length, 4);
   }));
 
 test('MCP programs are checked in each client format, and on Windows with its extensions', async () => {
@@ -3336,7 +3347,13 @@ test('MCP programs are checked in each client format, and on Windows with its ex
     ctx.platform = 'win32';
     ctx.env.PATH = join(ctx.home, 'bin');
     await putProgram(join(ctx.home, 'bin', 'npx.cmd'));
-    const servers = { bare: { command: 'npx' }, extension: { command: 'npx.cmd' }, share: { command: '\\\\server\\share\\x.exe' } };
+    await putProgram(join(ctx.home, 'bin', 'python3.11.exe'));
+    const servers = {
+      bare: { command: 'npx' },
+      dotted: { command: 'python3.11' },
+      extension: { command: 'npx.cmd' },
+      share: { command: '\\\\server\\share\\x.exe' },
+    };
     await putFile(join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'), { mcpServers: { ...servers, gone: { command: 'gone.cmd' } } });
     const found = codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing');
     assert.deepEqual(
@@ -3345,3 +3362,51 @@ test('MCP programs are checked in each client format, and on Windows with its ex
     );
   });
 });
+
+test('MCP servers that other clients turn off are marked, and their programs are not checked', async () =>
+  fixture(async ctx => {
+    ctx.env.PATH = join(ctx.home, 'bin');
+    const disabled = { on: { command: 'gone', disabled: false }, off: { command: 'gone', disabled: true } };
+    const servers = { mcpServers: disabled };
+    await putFile(join(ctx.home, '.config', 'crush', 'crush.json'), { mcp: disabled });
+    await putFile(join(ctx.home, '.kiro', 'settings', 'mcp.json'), servers);
+    await putFile(join(ctx.home, '.cline', 'data', 'settings', 'cline_mcp_settings.json'), servers);
+    await putFile(join(ctx.home, '.gemini', 'antigravity', 'mcp_config.json'), servers);
+    await putFile(join(ctx.home, '.gemini', 'settings.json'), {
+      mcp: { excluded: ['off'] },
+      mcpServers: { on: { command: 'gone' }, off: { command: 'gone' } },
+    });
+    const gooseConfig = 'extensions:\n  on:\n    cmd: gone\n    enabled: true\n  off:\n    cmd: gone\n    enabled: false\n';
+    await putFile(join(ctx.home, '.config', 'goose', 'config.yaml'), gooseConfig);
+    for (const adapter of [crush, kiro, cline, antigravityApp, gemini, goose]) {
+      const report = await scan(ctx, [adapter]);
+      assert.deepEqual(states(report.tools[0], 'mcp'), ['off (off)', 'on'], adapter.id);
+      assert.equal(codesOf(report, 'mcp-command-missing').length, 1, adapter.id);
+    }
+  }));
+
+test('A scan reports a tool, a plugin and a skill that are there twice', async () =>
+  fixture(async ctx => {
+    const [first, second] = [join(ctx.home, 'first'), join(ctx.home, 'second')];
+    ctx.env.PATH = [`${first}/`, second].join(delimiter);
+    for (const dir of [first, second]) await putProgram(join(dir, 'claude'));
+    const packaged = (id: string, version: string): Adapter => ({
+      id,
+      async scan() {
+        const tool = { id: 'claude-code', name: 'Claude Code', category: 'agent' as const, installed: true, footprint: false };
+        return { tools: [{ ...tool, version, evidence: [], components: [], capabilities: [], installSources: [id] }], findings: [] };
+      },
+    });
+    await putFile(join(ctx.home, '.claude', 'settings.json'), {
+      enabledPlugins: { 'a@one': true, 'a@two': true, 'b@one': true, 'b@two': true },
+    });
+    // Turned off for this project, so only one `b` is on.
+    await putFile(join(ctx.cwd, '.claude', 'settings.json'), { enabledPlugins: { 'b@one': false } });
+    for (const root of [ctx.home, ctx.cwd]) await putFile(join(root, '.claude', 'skills', 'twice', 'SKILL.md'));
+    const report = await scan(ctx, [claude, packaged('npm', '1.0.0'), packaged('pnpm', '2.0.0')]);
+    assert.deepEqual(report.findings.map(f => [f.code, f.message, f.path]).sort(), [
+      ['duplicate-install', 'Installed with npm and pnpm, in different versions; this launcher comes first on PATH', join(first, 'claude')],
+      ['duplicate-plugin', 'Plugin "a" is on more than once: a@one, a@two', undefined],
+      ['duplicate-skill', '1 skill is in more than one folder: twice', undefined],
+    ]);
+  }));
