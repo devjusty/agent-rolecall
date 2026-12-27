@@ -4,6 +4,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type CliIo, fitStatusLine, run } from '../src/cli.js';
+import { createReadonlyFs } from '../src/fs.js';
 import type { ScanContext } from '../src/model.js';
 import { renderTerminal } from '../src/render/terminal.js';
 import { focusFlags } from '../src/view.js';
@@ -57,6 +58,16 @@ function io(): { io: CliIo; output: string[]; errors: string[]; files: { path: s
       },
     },
   };
+}
+
+// Runs the CLI in this process on real files under `home` and `cwd`, with no package managers: calling the real ones
+// takes seconds per run and makes the report depend on what the machine has installed.
+async function runOnFiles(args: string[], home: string, cwd: string, env: NodeJS.ProcessEnv) {
+  const fixture = io();
+  const context = fixture.io.context as ScanContext;
+  fixture.io.context = { ...context, home, cwd, platform: process.platform, env, fs: createReadonlyFs() };
+  const status = await run(args, fixture.io);
+  return { status, stdout: fixture.output.join(''), stderr: fixture.errors.join('') };
 }
 
 test('output writes a single requested file without stdout contamination', async () => {
@@ -199,11 +210,12 @@ test('synthetic home and project render all formats without Claude, OpenCode or 
     await writeFile(join(cwd, '.fx.json'), JSON.stringify({ token: 'fx-secret-456' }));
     const bin = resolve('bin/agent-rolecall.mjs');
     for (const format of ['terminal', 'json', 'md', 'html']) {
-      const result = spawnSync(process.execPath, [bin, '--format', format], {
-        cwd,
-        env: { HOME: home, USERPROFILE: home, PATH: '' },
-        encoding: 'utf8',
-      });
+      const env = { HOME: home, USERPROFILE: home, PATH: '' };
+      // JSON goes through the published binary, with the real package managers; the other formats run in this process.
+      const result =
+        format === 'json'
+          ? spawnSync(process.execPath, [bin, '--format', format], { cwd, env, encoding: 'utf8' })
+          : await runOnFiles(['--format', format], home, cwd, env);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout.includes('seeded-secret-123'), false);
       assert.equal(result.stdout.includes('CANARY'), false);
@@ -246,14 +258,9 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
     await writeFile(join(vscode, 'profiles', 'profile-id', 'mcp.json'), JSON.stringify({ servers: { 'profile-mcp': {} } }));
     await writeFile(join(cwd, '.vscode', 'mcp.json'), JSON.stringify({ servers: { 'project-mcp': {} } }));
 
-    const bin = resolve('bin/agent-rolecall.mjs');
     let jsonOutput = '';
     for (const format of ['terminal', 'json', 'md', 'html']) {
-      const result = spawnSync(process.execPath, [bin, '--format', format], {
-        cwd,
-        env,
-        encoding: 'utf8',
-      });
+      const result = await runOnFiles(['--format', format], home, cwd, env);
       assert.equal(result.status, 0, result.stderr);
       for (const name of ['alpha-mcp', 'zeta-mcp', 'profile-mcp', 'project-mcp']) {
         assert.ok(result.stdout.includes(name), `${name} missing from ${format}`);
@@ -269,7 +276,7 @@ test('MCP components render across formats and terminal scopes, profiles, sortin
     const wrapped = renderTerminal(JSON.parse(jsonOutput), false, 50);
     assert.match(wrapped, /MCP {7}user \(default\): alpha-mcp,\n {32}zeta-mcp/);
 
-    const skills = spawnSync(process.execPath, [bin, '--skills'], { cwd, env, encoding: 'utf8' });
+    const skills = await runOnFiles(['--skills'], home, cwd, env);
     assert.equal(skills.status, 0, skills.stderr);
     assert.match(skills.stdout, /\nSkills\n/);
     assert.doesNotMatch(skills.stdout, /alpha-mcp|zeta-mcp|profile-mcp|project-mcp/);
