@@ -193,19 +193,23 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
   };
 }
 
-function skillRoots(context: ScanContext, found: Locations): string[] {
+// Folders a linked skill may point into. The project's shared root is trusted at each level up to the repository root, so a
+// link reads the same from any folder of the repository.
+async function skillRoots(context: ScanContext, found: Locations): Promise<string[]> {
+  const levels = await workspaceDirs(context);
   return [
     join(context.home, '.agents', 'skills'),
     join(context.home, '.config', 'agents', 'skills'),
-    join(context.cwd, '.agents', 'skills'),
+    ...levels.map(dir => join(dir, '.agents', 'skills')),
     ...[...(found.skills || []), ...(found.shared?.skills || [])].map(item => item.path),
   ];
 }
 
 // Scans the skill/plugin/hook/rule folders of `group` (the tool's own locations, or its shared ones).
 async function scanDirectories(id: string, context: ScanContext, sink: Sink, group: DirectoryLocations, found: Locations): Promise<void> {
+  const roots = await skillRoots(context, found);
   for (const [kind, directories] of directoryGroups(group)) {
-    for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, skillRoots(context, found));
+    for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, roots);
   }
 }
 

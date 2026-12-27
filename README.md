@@ -78,7 +78,7 @@ agent-rolecall --version
 
 ### Focus flags
 
-Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear; component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up. A tool that is both an agent and a developer tool (Warp) is included by either tool flag:
+Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear (Warp is both, so either one includes it); component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
 
 ```sh
 agent-rolecall --agents --skills                    # agents' skills only

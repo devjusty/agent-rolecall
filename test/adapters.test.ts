@@ -2164,21 +2164,35 @@ test('Warp reads project files from the repository root down', async () =>
     await putFile(join(ctx.cwd, '.warp', '.mcp.json'), { mcpServers: { nested: {} } });
     await putFile(join(root, '.warp', 'skills', 'a', 'SKILL.md'));
     await putFile(join(ctx.cwd, '.warp', 'skills', 'b', 'SKILL.md'));
-    await putFile(join(root, 'WARP.md'));
-    await putFile(join(ctx.cwd, 'WARP.md'));
+    for (const name of ['WARP.md', 'AGENTS.md']) {
+      await putFile(join(root, name));
+      await putFile(join(ctx.cwd, name));
+    }
     const tool = toolOf(await scan(ctx, [warp]), 'warp');
     assert.deepEqual(scoped(tool, 'mcp'), ['root:project']);
     assert.deepEqual(scoped(tool, 'skill'), ['a:project', 'b:project']);
-    assert.deepEqual(scoped(tool, 'config'), ['.mcp.json:project', 'WARP.md:project', 'WARP.md:project']);
+    assert.deepEqual(scoped(tool, 'config'), [
+      '.mcp.json:project',
+      'AGENTS.md:project',
+      'AGENTS.md:project',
+      'WARP.md:project',
+      'WARP.md:project',
+    ]);
   }));
 
 test('Warp in the home folder is not also a project', async () =>
   fixture(async ctx => {
     await putFile(join(ctx.home, '.warp', '.mcp.json'), { mcpServers: { one: {} } });
     await putFile(join(ctx.home, '.warp', 'skills', 'a', 'SKILL.md'));
+    for (const name of ['WARP.md', 'AGENTS.md']) await putFile(join(ctx.home, name));
+    await putFile(join(ctx.home, '.mcp.json'), { mcpServers: { other: {} } });
     ctx.cwd = ctx.home;
     const atHome = toolOf(await scan(ctx, [warp]), 'warp');
     assert.deepEqual([scoped(atHome, 'mcp'), scoped(atHome, 'skill')], [['one:user'], ['a:user']]);
+    assert.deepEqual(
+      atHome.evidence.filter(e => e.scope === 'project'),
+      [],
+    );
     // A home folder that is itself a repository (dotfiles): its root is home, so a subfolder is not taken for the root.
     await mkdir(join(ctx.home, '.git'));
     ctx.cwd = join(ctx.home, 'sub');
@@ -2209,4 +2223,46 @@ test("Other agents' MCP configuration is not credited to Warp", async () =>
     await putFile(join(ctx.home, '.codex', 'config.toml'), '[mcp_servers.codex]\ncommand = "x"\n');
     await putFile(join(ctx.home, '.agents', '.mcp.json'), { mcpServers: { agents: {} } });
     assert.deepEqual(scoped(toolOf(await scan(ctx, [warp]), 'warp'), 'mcp'), []);
+  }));
+
+test('Warp skills linked to the repository shared skills are present from a subfolder', async () =>
+  fixture(async ctx => {
+    const root = ctx.cwd;
+    ctx.cwd = join(root, 'ui');
+    await mkdir(join(root, '.git'));
+    await mkdir(ctx.cwd);
+    await putFile(join(root, '.agents', 'skills', 's', 'SKILL.md'));
+    await mkdir(join(root, '.warp', 'skills'), { recursive: true });
+    await symlink(join('..', '..', '.agents', 'skills', 's'), join(root, '.warp', 'skills', 's'));
+    const report = await scan(ctx, [warp]);
+    const skill = toolOf(report, 'warp').components.find(c => c.kind === 'skill');
+    assert.deepEqual([skill?.name, skill?.status], ['s', 'present']);
+    assert.deepEqual(report.findings, []);
+  }));
+
+test('Warp Windows CLI folders and the Oz Preview launcher are found', async () => {
+  await fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.LOCALAPPDATA = join(ctx.home, 'Local');
+    const tui = join(ctx.env.LOCALAPPDATA, 'Warp', 'tui');
+    await mkdir(tui, { recursive: true });
+    const footprint = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual([footprint.installed, footprint.evidence.map(e => e.path)], [false, [tui]]);
+    await putFile(join(ctx.env.LOCALAPPDATA, 'Warp', 'bin', 'warp.cmd'), '@exit /b 4');
+    assert.equal(toolOf(await scan(ctx, [warp]), 'warp').installed, true);
+  });
+  await fixture(async ctx => {
+    ctx.env.PATH = join(ctx.home, 'bin');
+    const oz = join(ctx.env.PATH, 'oz-preview');
+    await putFile(oz, '#!/bin/sh\nexit 4\n');
+    await chmod(oz, 0o755);
+    assert.equal(toolOf(await scan(ctx, [warp]), 'warp').installed, true);
+  });
+});
+
+test('A relative XDG_CONFIG_HOME is ignored for Warp settings', async () =>
+  fixture(async ctx => {
+    ctx.env.XDG_CONFIG_HOME = 'relative';
+    await putFile(join(ctx.home, '.config', 'warp-terminal', 'settings.toml'), '[general]\n');
+    assert.equal(toolOf(await scan(ctx, [warp]), 'warp').footprint, true);
   }));
