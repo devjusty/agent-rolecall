@@ -27,7 +27,7 @@ type Locations = {
   // Files and folders other clients also read (project `.mcp.json`, another client's config, `AGENTS.md`, a skills
   // folder two products share). They are scanned only when the tool's own files or executable already show it, so
   // they never create a footprint.
-  shared?: { config?: Located[]; plain?: Located[]; skills?: Located[]; rules?: Located[]; plugins?: Located[] };
+  shared?: { config?: Located[]; plain?: Located[]; skills?: Located[]; rules?: Located[]; plugins?: Located[]; data?: Located[] };
   projectRoot?: string;
   // MCP servers turned off by name in a file that is not one of these locations.
   offServers?: string[];
@@ -210,6 +210,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
       await scanFiles(id, context, sink, found);
       await scanDirectories(id, context, sink, found, found);
       if (sink.evidence.length && found.shared) {
+        await scanData(id, context, sink, found.shared.data ?? []);
         await scanFiles(id, context, sink, found.shared);
         await scanDirectories(id, context, sink, found.shared, found);
       }

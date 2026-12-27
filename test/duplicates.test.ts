@@ -43,6 +43,14 @@ test('a tool from two package managers is a duplicate install, with the launcher
   );
   // A package revision is not another version.
   assert.deepEqual(messages({ installSources }, { versions: ['1.2.3', '1.2.3_1'] })[0][1], 'Installed with npm and pnpm');
+  for (const revision of ['1.2.3-1', '1.2.3-1ubuntu2', 'v1.2.3']) {
+    assert.deepEqual(messages({ installSources }, { versions: ['1.2.3', revision] })[0][1], 'Installed with npm and pnpm', revision);
+  }
+  // A prerelease is.
+  for (const other of ['1.2.3', '1.2.3-beta.2']) {
+    const [[, message]] = messages({ installSources }, { versions: ['1.2.3-beta.1', other] });
+    assert.equal(message, 'Installed with npm and pnpm, in different versions', other);
+  }
   // Two launchers of one install are fine.
   assert.deepEqual(messages({ installSources: ['homebrew'], evidence }), []);
 });

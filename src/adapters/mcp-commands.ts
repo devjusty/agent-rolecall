@@ -11,7 +11,8 @@ async function isProgram({ env, fs, platform }: ScanContext, name: string, path:
   return (await fs.findOnPath(name.slice(0, -extension.length), { platform, env: { ...env, PATH: path, PATHEXT: extension } })).length > 0;
 }
 
-const isBareName = (command: string): boolean => !!command.trim() && !/[\\/]/.test(command);
+// A name to look up on PATH. `C:server.exe` is not one: Windows reads it as a path relative to that drive.
+const isBareName = (command: string): boolean => !!command.trim() && !/[\\/]|^[a-z]:/i.test(command);
 
 async function absoluteProblem(context: ScanContext, command: string): Promise<string | undefined> {
   const windows = context.platform === 'win32';

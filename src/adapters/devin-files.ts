@@ -34,17 +34,12 @@ export function devinSystemDirs(context: ScanContext): string[] {
   return names.map(name => join('/etc', name.toLowerCase()));
 }
 
-// The Devin CLI's own files: its user configuration, `~/.devin` rules, and `.devin/` configuration and hooks.
-export async function devinCliFiles(context: ScanContext): Promise<Files> {
+// The Devin CLI's own files: its user configuration and `~/.devin` rules.
+export function devinCliFiles(context: ScanContext): Files {
   const user = devinConfigDir(context);
   const home = join(context.home, '.devin');
-  const levels = await workspaceDirs(context);
-  const project = ['config.json', 'config.local.json', 'hooks.v1.json'];
   return {
-    config: [
-      ...located('user', join(user, 'config.json'), join(user, 'mcp_config.json')),
-      ...levels.flatMap(dir => located('project', ...project.map(name => join(dir, '.devin', name)))),
-    ],
+    config: located('user', join(user, 'config.json'), join(user, 'mcp_config.json')),
     plain: located('user', ...[...INSTRUCTIONS, '.windsurfrules'].map(name => join(user, name)), join(home, 'global_rules.md')),
     rules: located('user', join(home, 'rules')),
     skills: located('user', join(user, 'skills')),
@@ -67,16 +62,17 @@ export async function devinDesktopFiles(context: ScanContext): Promise<Files> {
   };
 }
 
-// Files that show neither product on their own: project `.devin/` MCP servers, skills and rules, instructions, and the
-// administrator's login and proxy settings.
+// Files that show neither product on their own: project `.devin/` configuration, hooks, MCP servers, skills and rules,
+// instructions, and the administrator's login and proxy settings.
 export async function devinCommonFiles(context: ScanContext): Promise<Files> {
   const levels = await workspaceDirs(context);
   // In the home folder these are the user's own rules, which the CLI's files already hold.
   const projects = levels.filter(dir => dir !== context.home);
   const [system] = devinSystemDirs(context);
+  const project = ['config.json', 'config.local.json', 'hooks.v1.json', 'mcp_config.json', 'mcp_config.local.json'];
   return {
     config: [
-      ...levels.flatMap(dir => located('project', ...['mcp_config.json', 'mcp_config.local.json'].map(name => join(dir, '.devin', name)))),
+      ...levels.flatMap(dir => located('project', ...project.map(name => join(dir, '.devin', name)))),
       ...(system ? located('system', join(system, 'system.json')) : []),
     ],
     plain: [

@@ -27,13 +27,13 @@ Today's findings mostly say that a file could not be read. Agent Rolecall alread
 
 ## Checks
 
-| Code | Severity | Raised when |
-| --- | --- | --- |
+| Code                  | Severity  | Raised when                                                          |
+| --------------------- | --------- | -------------------------------------------------------------------- |
 | `mcp-command-missing` | `warning` | A server that is on has an empty `command`, or one that is not found |
-| `dead-launcher` | `warning` | A known tool's launcher is a link and its target does not exist |
-| `duplicate-install` | `info` | One tool comes from two or more package managers or installers |
-| `duplicate-plugin` | `info` | One agent has the same plugin name on from two different sources |
-| `duplicate-skill` | `info` | One tool has the same skill name in two folders, as different files |
+| `dead-launcher`       | `warning` | A known tool's launcher is a link and its target does not exist      |
+| `duplicate-install`   | `info`    | One tool comes from two or more package managers or installers       |
+| `duplicate-plugin`    | `info`    | One agent has the same plugin name on from two different sources     |
+| `duplicate-skill`     | `info`    | One tool has the same skill name in two folders, as different files  |
 
 **`mcp-command-missing`**
 

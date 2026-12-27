@@ -46,6 +46,6 @@ export const windsurfAdapter = agentAdapter('windsurf', 'Devin Desktop (formerly
       ...located('user', join(context.home, '.devin', 'extensions'), join(context.home, '.windsurf', 'extensions')),
       ...located('user', ...appDataDirs(context)),
     ],
-    shared: mergeFiles(await devinCliFiles(context), await devinCommonFiles(context)),
+    shared: mergeFiles(devinCliFiles(context), await devinCommonFiles(context)),
   };
 });

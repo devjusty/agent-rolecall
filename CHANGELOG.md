@@ -34,6 +34,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ### Changed
 
+- **Devin CLI:** project `.devin/` configuration, hooks and `agents/` no longer make it appear on their own, because Devin Desktop reads them too. Each product lists them once its own files or launcher show it.
 - **Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf)** are editors with a built-in agent, so `--developer-tools` now includes them too. A full report still lists and counts them once, under agents.
 
 - **Findings in the terminal, Markdown and HTML** are now listed most serious first, and the terminal folds findings that differ only in their path into one entry. The order in the JSON report does not change.

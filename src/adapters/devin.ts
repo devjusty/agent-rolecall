@@ -10,12 +10,15 @@ const agent = agentAdapter('devin', 'Devin CLI', async context => {
   const levels = await workspaceDirs(context);
   const shared = mergeFiles(await devinCommonFiles(context), await devinDesktopFiles(context));
   return {
-    ...(await devinCliFiles(context)),
+    ...devinCliFiles(context),
     executable: 'devin',
     executableDirs: [{ path: join(context.home, '.local', 'bin'), names: ['devin'] }],
-    // Subagent profiles (no component kind for subagents yet): presence only.
-    data: located('project', ...levels.map(dir => join(dir, '.devin', 'agents'))),
-    shared: { ...shared, skills: [...shared.skills, ...located('project', ...levels.map(dir => join(dir, '.codeium', 'skills')))] },
+    shared: {
+      ...shared,
+      skills: [...shared.skills, ...located('project', ...levels.map(dir => join(dir, '.codeium', 'skills')))],
+      // Subagent profiles (no component kind for subagents yet): presence only.
+      data: located('project', ...levels.map(dir => join(dir, '.devin', 'agents'))),
+    },
   };
 });
 

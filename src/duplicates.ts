@@ -8,8 +8,8 @@ const joined = (names: string[]): string => names.join(', ').replace(/, ([^,]*)$
 // What `audit()` knows besides the tool itself: the versions its install sources gave, and the folders on PATH, in order.
 type Facts = { versions: Set<string>; pathDirs: string[] };
 
-// A version's leading number: package managers add their own revision to it (`1.2.3_1`, `1.2.3-1`).
-const release = (version: string): string => /^v?(\d+(?:\.\d+)*)/.exec(version)?.[1] ?? version;
+// A version without the revision a package manager adds to it (`1.2.3_1`, `1.2.3-1`), but with its prerelease (`1.2.3-beta.1`).
+const release = (version: string): string => /^v?(\d+(?:\.\d+)*(?:-[a-z][\da-z.-]*)?)/i.exec(version)?.[1] ?? version;
 
 function duplicateInstall(tool: Tool, { versions, pathDirs }: Facts): AdapterFinding[] {
   if (tool.installSources.length < 2) return [];
