@@ -25,11 +25,11 @@ A skill is a directory containing a `SKILL.md` file. Agent Rolecall lists the sk
 | Devin CLI                                                                  | `$XDG_CONFIG_HOME/devin/skills`, `~/.config/devin/skills` or `%APPDATA%\devin\skills`; Devin Desktop's `~/.codeium/<channel>/skills` (shared, imported) | `.devin/skills` (shared)                                |
 | fx                                                                         | `$FX_HOME/skills` or `~/.fx/skills`                                                                                                                     | `.fx/skills` (skipped when it is the profile folder)    |
 
-Project `.devin/skills` is shared by both Devin products: listed under each one already found, never on its own. The Grok Build Agent CLI (formerly Cursor CLI) reads the desktop app's `~/.cursor/skills`; those skills are listed once, under the desktop app. Project folders are relative to the directory agent-rolecall runs in.
+Project `.devin/skills` is shared by both Devin products: listed under each one already found, never on its own. The Grok Build Agent CLI (formerly Cursor CLI) reads the desktop app's `~/.cursor/skills`; those skills are listed once, under the desktop app. Project folders are relative to the directory agent-rolecall runs in; Codex's `.codex/skills` is also read in each parent folder up to the repository root. Codex skills turned off in its user `config.toml` are marked `(off)`; a skill in a shared root is not, because the setting applies only to Codex.
 
 ### Shared skill roots
 
-`~/.agents/skills`, `~/.config/agents/skills` and a project `.agents/skills` are read by several agents, so no agent claims them. They appear once, as the **inferred** "Unattributed agent resources" entry (`generic` in JSON), which is not an identified agent installation. A shared root alone never makes an agent appear.
+`~/.agents/skills`, `~/.config/agents/skills` and project `.agents/skills` folders (in the current directory and each parent up to the repository root) are read by several agents, so no agent claims them. They appear once, as the **inferred** "Unattributed agent resources" entry (`generic` in JSON), which is not an identified agent installation. A shared root alone never makes an agent appear.
 
 ## What counts as a skill
 

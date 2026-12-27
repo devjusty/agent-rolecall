@@ -2180,6 +2180,128 @@ test('CodeRabbit config is found in the current folder or the repository root, n
     assert.deepEqual(await found(coderabbit), ['packages/web/src/.coderabbit.yaml']);
   }));
 
+// `name` or `name (off)` for each of a tool's components of one kind, sorted.
+const states = (tool: Tool, kind: string) =>
+  tool.components
+    .filter(c => c.kind === kind)
+    .map(c => c.name + (c.disabled ? ' (off)' : ''))
+    .sort();
+
+test('Codex lists the plugins in config.toml and marks the ones turned off', async () =>
+  fixture(async ctx => {
+    const config = join(ctx.home, '.codex', 'config.toml');
+    const plugins = '[plugins."on@mk"]\nenabled = true\n[plugins."off@mk"]\nenabled = false\n[plugins."unset@mk"]\n';
+    await putFile(config, plugins);
+    // Policy, not a list of plugins.
+    await putFile(join(ctx.cwd, '.codex', 'hooks.json'), { plugins: { 'other@mk': {} } });
+    const tool = toolOf(await scan(ctx, [codex]), 'codex');
+    assert.deepEqual(states(tool, 'plugin'), ['off@mk (off)', 'on@mk', 'unset@mk']);
+    assert.ok(tool.capabilities.includes('plugins'));
+    // `_default` is not a plugin; it decides for plugins without their own `enabled`.
+    await putFile(config, `${plugins}[plugins._default]\nenabled = false\n`);
+    assert.deepEqual(states(toolOf(await scan(ctx, [codex]), 'codex'), 'plugin'), ['off@mk (off)', 'on@mk', 'unset@mk (off)']);
+  }));
+
+test('Codex marks MCP servers turned off with enabled = false', async () =>
+  fixture(async ctx => {
+    await putFile(
+      join(ctx.home, '.codex', 'config.toml'),
+      '[mcp_servers.on]\ncommand = "x"\n[mcp_servers.off]\ncommand = "x"\nenabled = false\n',
+    );
+    const tool = toolOf(await scan(ctx, [codex]), 'codex');
+    assert.deepEqual(states(tool, 'mcp'), ['off (off)', 'on']);
+    assert.equal('disabled' in tool.components.filter(c => c.name === 'on')[0], false);
+  }));
+
+test('Codex marks skills turned off by name or path in the user config, the last match winning', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.codex');
+    for (const name of ['by-name', 'by-path', 'by-home-path', 'back-on', 'both-keys', 'kept'])
+      await putFile(join(user, 'skills', name, 'SKILL.md'));
+    await putFile(join(ctx.cwd, '.codex', 'skills', 'project-skill', 'SKILL.md'));
+    const rule = (selector: string, enabled = false) => `[[skills.config]]\n${selector}\nenabled = ${enabled}\n`;
+    const path = (name: string) => `path = ${JSON.stringify(join(user, 'skills', name, 'SKILL.md'))}`;
+    await putFile(
+      join(user, 'config.toml'),
+      [
+        rule('name = "by-name"'),
+        rule(path('by-path')),
+        rule('path = "~/.codex/skills/by-home-path/SKILL.md"'),
+        rule('name = "back-on"'),
+        rule(path('back-on'), true),
+        // Codex ignores an entry with both selectors.
+        rule(`name = "both-keys"\n${path('both-keys')}`),
+        rule('name = "project-skill"'),
+      ].join(''),
+    );
+    // Codex reads these rules only from the user config.
+    await putFile(join(ctx.cwd, '.codex', 'config.toml'), rule('name = "kept"'));
+    const tool = toolOf(await scan(ctx, [codex]), 'codex');
+    assert.deepEqual(states(tool, 'skill'), [
+      'back-on',
+      'both-keys',
+      'by-home-path (off)',
+      'by-name (off)',
+      'by-path (off)',
+      'kept',
+      'project-skill (off)',
+    ]);
+  }));
+
+test('Codex reads project .codex folders and AGENTS.md at each level up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('../.codex/config.toml');
+    await put('../AGENTS.md');
+    // AGENTS.md is shared with other agents, so alone it is not a Codex footprint.
+    await put('AGENTS.md');
+    assert.deepEqual(await found(codex), []);
+    await put('.codex/hooks.json');
+    await put('.codex/rules/team.rules');
+    await put('packages/.codex/skills/mid/SKILL.md');
+    await put('packages/AGENTS.override.md');
+    assert.deepEqual((await found(codex)).sort(), [
+      '.codex/hooks.json',
+      '.codex/rules',
+      'AGENTS.md',
+      'packages/.codex/skills',
+      'packages/AGENTS.override.md',
+    ]);
+  }));
+
+test('Codex does not read its own home folder as a project folder', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.git'));
+    await mkdir(join(ctx.home, 'sub'));
+    await putFile(join(ctx.home, '.codex', 'config.toml'), '[mcp_servers.one]\ncommand = "x"\n');
+    const tool = toolOf(await scan({ ...ctx, cwd: join(ctx.home, 'sub') }, [codex]), 'codex');
+    assert.deepEqual(
+      tool.evidence.map(e => e.scope),
+      ['user'],
+    );
+  }));
+
+test('Codex lists its user instructions and .rules files, never their contents', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.codex');
+    await putFile(join(user, 'AGENTS.md'), 'private-text');
+    await putFile(join(user, 'AGENTS.override.md'), 'private-text');
+    await putFile(join(user, 'rules', 'default.rules'), 'private-text');
+    await putFile(join(user, 'rules', 'notes.txt'), 'private-text');
+    const report = await scan(ctx, [codex]);
+    const tool = toolOf(report, 'codex');
+    assert.deepEqual(states(tool, 'config'), ['AGENTS.md', 'AGENTS.override.md', 'default.rules']);
+    assert.deepEqual(tool.basis, ['instructions', 'rules']);
+    assert.ok(!JSON.stringify(report).includes('private-text'));
+  }));
+
+test('Shared project skills are found at each level up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('../.agents/skills/outside/SKILL.md');
+    await put('.agents/skills/top/SKILL.md');
+    await put('packages/.agents/skills/mid/SKILL.md');
+    assert.deepEqual((await found(generic)).sort(), ['.agents/skills', 'packages/.agents/skills']);
+  }));
+
 test('Codex lists hook events from hooks.json and config.toml, ignoring trust state and unsupported events', async () =>
   fixture(async ctx => {
     const user = join(ctx.home, '.codex');

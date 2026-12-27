@@ -1,5 +1,16 @@
 import type { Report, Tool } from '../model.js';
-import { alsoNote, friendlyTime, shownCategory, statusLabel, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
+import {
+  alsoNote,
+  friendlyTime,
+  offLabel,
+  shownCategory,
+  statusLabel,
+  summaryLine,
+  tilde,
+  toolNamer,
+  viewLine,
+  visibleSections,
+} from './shared.js';
 
 function cell(value: string): string {
   return value
@@ -63,7 +74,7 @@ export function renderMarkdown(report: Report): string {
     '| --- | --- | --- | --- | --- |',
     ...components.map(
       ([tool, c]) =>
-        `| ${cell(tool.name)} | ${c.source.scope} | ${c.kind} | ${cell(c.name)} | ${home(c.referencedPath || c.source.path)} |`,
+        `| ${cell(tool.name)} | ${c.source.scope} | ${c.kind} | ${cell(offLabel(c))} | ${home(c.referencedPath || c.source.path)} |`,
     ),
     '',
     ...comparison,

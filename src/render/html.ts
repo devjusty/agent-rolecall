@@ -1,5 +1,16 @@
 import type { Report, Tool } from '../model.js';
-import { alsoNote, friendlyTime, shownCategory, statusLabel, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
+import {
+  alsoNote,
+  friendlyTime,
+  offLabel,
+  shownCategory,
+  statusLabel,
+  summaryLine,
+  tilde,
+  toolNamer,
+  viewLine,
+  visibleSections,
+} from './shared.js';
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -28,7 +39,7 @@ export function renderHtml(report: Report): string {
       const rows = tool.components
         .map(
           c =>
-            `<tr><td>${c.source.scope}</td><td>${c.kind}</td><td>${escapeHtml(c.name)}</td><td>${home(c.referencedPath || c.source.path)}</td></tr>`,
+            `<tr><td>${c.source.scope}</td><td>${c.kind}</td><td>${escapeHtml(offLabel(c))}</td><td>${home(c.referencedPath || c.source.path)}</td></tr>`,
         )
         .join('');
       return `<details><summary>${escapeHtml(tool.name)} (${tool.components.length})</summary>${table(['Scope', 'Kind', 'Name', 'Path'], rows)}</details>`;

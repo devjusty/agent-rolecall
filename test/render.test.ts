@@ -530,3 +530,25 @@ test('a tool with a second category is listed and counted once', () => {
   assert.match(renderHtml(only(['developer-tools'])), /Developer tools \(1\)[\s\S]*also an agent/);
   assert.equal(JSON.parse(renderJson(only())).tools[0].alsoCategory, 'developer-tool');
 });
+
+test('every format marks a component that is turned off', () => {
+  const component = (kind: 'plugin' | 'mcp' | 'skill', name: string, extra = {}) => ({ kind, name, source, ...extra });
+  const tool: Tool = {
+    ...report.tools[0],
+    components: [
+      component('plugin', 'plug-off@mk', { disabled: true }),
+      component('plugin', 'plug-on@mk'),
+      component('mcp', 'server-off', { disabled: true }),
+      component('skill', 'skill-off', { disabled: true, status: 'present', linkTarget: '/x' }),
+    ],
+  };
+  const full = { ...report, tools: [tool] };
+  const terminal = renderTerminal(full);
+  assert.match(terminal, /plug-off \(off\), plug-on\n/);
+  assert.match(terminal, /server-off \(off\)/);
+  assert.match(renderTerminal({ ...full, view: ['skills'] }), /skill-off \(linked\) \(off\)/);
+  assert.match(renderTerminal({ ...full, view: ['plugins'] }), /plug-off@mk \(off\), plug-on@mk\n/);
+  assert.match(renderMarkdown(full), /server-off \\\(off\\\)/);
+  assert.match(renderHtml(full), /<td>server-off \(off\)<\/td>/);
+  assert.equal(JSON.parse(renderJson(full)).tools[0].components[0].disabled, true);
+});

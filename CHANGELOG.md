@@ -9,6 +9,9 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **Warp:** the Warp app, Warp Agent CLI and Oz CLI are now detected as one entry, with Warp's MCP servers, skills and `WARP.md` rules. Warp is both an agent and a developer tool, so `--agents` and `--developer-tools` both include it; a full report lists it once, under agents.
 - **`alsoCategory` in JSON:** a tool that belongs to both categories carries this optional field: Warp, Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf). `schemaVersion` does not change.
 - **Codex hooks:** hook events are now listed from `hooks.json` and the `[hooks]` table of `config.toml` in `~/.codex` (or `CODEX_HOME`), project `.codex/` and the admin folder. Only events Codex supports are listed; commands are never shown.
+- **Codex plugins:** plugins set in Codex's `config.toml` are now listed by name.
+- **Turned-off items in Codex:** plugins, MCP servers and skills that Codex's `config.toml` turns off are marked `(off)`. In JSON their component has `disabled: true`; `schemaVersion` does not change.
+- **Codex instructions and rules:** `AGENTS.md`, `AGENTS.override.md` and `rules/*.rules` files are now listed by name; their contents are never read.
 - **Claude Code synced plugins:** plugins synced from a claude.ai account (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) are now listed by the name in their manifest.
 - **Impeccable** ([pbakaus/impeccable](https://github.com/pbakaus/impeccable)) is now a recognized developer tool: its `impeccable` command, npm/pnpm package, `~/.impeccable` folder (or `IMPECCABLE_HOME`), project `.impeccable/config.json`, and its skill in the user and project skills folders its installer writes to, or Codex's and GitHub Copilot's own.
 - **React Doctor** ([millionco/react-doctor](https://github.com/millionco/react-doctor)) is now a recognized developer tool: its `react-doctor` command, npm/pnpm package, project `doctor.config.*` (or `react-doctor.config.json`), and its skill in the user and project skills folders.
@@ -19,6 +22,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ### Fixed
 
+- Codex project files (`.codex/`) and shared `.agents/skills` folders are now found at each level up to the repository root when the command runs from a subfolder.
 - Project config for CodeRabbit, Fallow, Impeccable and React Doctor is now found when the command runs from a subfolder of the repository, by each tool's own lookup rules. Impeccable's `.impeccable/config.local.json` now counts too.
 - In a repository subfolder, a skill linked into the `.agents/skills` folder at a higher level of the same repository is now checked instead of being marked as an unverified link.
 - The summary line no longer counts `Unattributed agent resources` (shared skill folders) as an agent. The JSON report is unchanged.

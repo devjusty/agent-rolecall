@@ -38,6 +38,8 @@ Each entry under the listed key whose value is an object counts as one server, s
 
 VS Code's `User` folder is `~/Library/Application Support/Code/User` on macOS, `$XDG_CONFIG_HOME/Code/User` (default `~/.config/Code/User`) on Linux, and `%APPDATA%/Code/User` on Windows; Insiders uses `Code - Insiders`.
 
+Codex's project `.codex/config.toml` is read in the current directory and each parent up to the repository root. A Codex server with `enabled = false` is listed as `(off)`; other clients' own off settings are not read.
+
 For Claude Code, `mcpServers` written inline in a synced plugin's `.claude-plugin/plugin.json` (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) is also read, with scope `user`. A plugin's own `.mcp.json` is not.
 
 Warp's own `.mcp.json` files may hold servers under `mcpServers`, `mcp_servers`, `servers` or `mcp.servers`, or as a flat map of server names; in a flat map only entries with a `command` or `url` are listed. Warp can also start servers from Claude Code's, Codex's and other agents' configuration, but those are not listed under Warp.

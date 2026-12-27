@@ -22,6 +22,9 @@ export function toolNamer(report: Report): (id: string) => string {
 export const tilde = (path: string, home: string): string =>
   home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
 
+// A component's name, marked when its own configuration turns it off.
+export const offLabel = (component: Component, name = component.name): string => (component.disabled ? `${name} (off)` : name);
+
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // "2026-12-18T21:28:45.949Z" -> "2026-12-18 21:28 UTC"; anything else is returned unchanged.

@@ -1,9 +1,9 @@
-import { basename, dirname } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import type { Evidence } from '../model.js';
-import type { Sink } from './sink.js';
+import type { Sink, SkillRule } from './sink.js';
 
 type Json = Record<string, unknown>;
-type Parser = (object: Json, source: Evidence, sink: Sink, path: string) => void;
+type Parser = (object: Json, source: Evidence, sink: Sink, path: string, home: string) => void;
 
 const isObject = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -19,16 +19,18 @@ function addHook(sink: Sink, source: Evidence, name: string): void {
   sink.capabilities.add('hooks');
 }
 
-function addPlugin(sink: Sink, source: Evidence, name: string, status: 'present' | 'unverified'): void {
-  sink.components.push({ kind: 'plugin', name, source, status });
+function addPlugin(sink: Sink, source: Evidence, name: string, status: 'present' | 'unverified', disabled = false): void {
+  sink.components.push({ kind: 'plugin', name, source, status, ...(disabled && { disabled }) });
   sink.capabilities.add('plugins');
 }
 
-export function addMcpServers(sink: Sink, source: Evidence, servers: Json, profile?: string): void {
+// `isOff` tells whether a server's own entry turns it off, for tools whose rule for that is known.
+export function addMcpServers(sink: Sink, source: Evidence, servers: Json, profile?: string, isOff?: (server: Json) => boolean): void {
   let found = false;
   for (const name of Object.keys(servers)) {
-    if (!isObject(servers[name])) continue;
-    sink.components.push({ kind: 'mcp', name, source, ...(profile && { profile }) });
+    const server = servers[name];
+    if (!isObject(server)) continue;
+    sink.components.push({ kind: 'mcp', name, source, ...(profile && { profile }), ...(isOff?.(server) && { disabled: true }) });
     found = true;
   }
   if (found) sink.capabilities.add('mcp-servers');
@@ -121,7 +123,38 @@ const hookParsers: Record<string, Parser> = {
   'antigravity-cli': antigravityHooks,
 };
 
+// Codex's `[plugins."name@marketplace"]` tables. `[plugins._default]` decides for plugins without their own `enabled`.
+function codexPlugins(plugins: Json, source: Evidence, sink: Sink): void {
+  const fallback = isObject(plugins._default) ? plugins._default.enabled : undefined;
+  for (const [name, plugin] of Object.entries(plugins)) {
+    if (name === '_default' || !isObject(plugin)) continue;
+    addPlugin(sink, source, pluginIdentifier(name), 'unverified', (plugin.enabled ?? fallback) === false);
+  }
+}
+
+// One `[[skills.config]]` entry. Codex ignores an entry with both selectors or neither.
+function codexSkillRule(entry: unknown, folder: string, home: string): SkillRule | undefined {
+  if (!isObject(entry) || typeof entry.enabled !== 'boolean') return undefined;
+  const { name, path, enabled } = entry;
+  if (typeof name === 'string' && path === undefined) return { name: name.trim(), enabled };
+  if (typeof path !== 'string' || name !== undefined) return undefined;
+  return {
+    path: resolve(
+      folder,
+      path.replace(/^~(?=[\\/])/, () => home),
+    ),
+    enabled,
+  };
+}
+
 const pluginParsers: Record<string, Parser> = {
+  codex: (object, source, sink, path, home) => {
+    if (basename(path) !== 'config.toml') return;
+    if (isObject(object.plugins)) codexPlugins(object.plugins, source, sink);
+    // Codex reads skill rules only from the user configuration.
+    if (source.scope !== 'user' || !isObject(object.skills) || !Array.isArray(object.skills.config)) return;
+    sink.skillRules = object.skills.config.flatMap(entry => codexSkillRule(entry, dirname(path), home) ?? []);
+  },
   'claude-code': (object, source, sink) => {
     if (!isObject(object.enabledPlugins)) return;
     for (const [name, enabled] of Object.entries(object.enabledPlugins)) {
@@ -195,14 +228,22 @@ function mcpServersFor(id: string, path: string, object: Json): Json | undefined
   return serverMap(object, 'mcpServers');
 }
 
-export function parseConfig(id: string, path: string, object: Json, source: Evidence, sink: Sink, cwd: string): void {
-  hookParsers[id]?.(object, source, sink, path);
+export function parseConfig(
+  id: string,
+  path: string,
+  object: Json,
+  source: Evidence,
+  sink: Sink,
+  { cwd, home }: { cwd: string; home: string },
+): void {
+  hookParsers[id]?.(object, source, sink, path, home);
   if (path.endsWith('plugin.json')) addPlugin(sink, source, pluginIdentifier(object.name), 'present');
-  pluginParsers[id]?.(object, source, sink, path);
+  pluginParsers[id]?.(object, source, sink, path, home);
   if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json') {
     addClaudeJsonServers(id, object, source, sink, cwd);
     return;
   }
   const servers = mcpServersFor(id, path, object);
-  if (servers) addMcpServers(sink, source, servers);
+  const isOff = id === 'codex' ? (server: Json) => server.enabled === false : undefined;
+  if (servers) addMcpServers(sink, source, servers, undefined, isOff);
 }

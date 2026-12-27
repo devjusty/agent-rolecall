@@ -6,7 +6,7 @@ import { evidencePresence } from '../fs.js';
 import type { Adapter, AdapterFinding, Basis, Component, Evidence, ScanContext, Tool } from '../model.js';
 import { parseConfig } from './config-parsers.js';
 import type { Located, Sink } from './sink.js';
-import { addLinkedSkills, addSkillEntry } from './skills.js';
+import { addLinkedSkills, addSkillEntry, applySkillRules } from './skills.js';
 
 type Locations = {
   config: Located[];
@@ -65,15 +65,16 @@ async function scanConfig(id: string, context: ScanContext, sink: Sink, location
   sink.components.push({ kind: 'config', name: basename(location.path), source });
   if (!text.value.trim()) return void finding('empty-config', 'info', 'Configuration is empty');
   try {
-    parseConfig(id, location.path, parseConfigObject(location.path, text.value), source, sink, context.cwd);
+    parseConfig(id, location.path, parseConfigObject(location.path, text.value), source, sink, context);
   } catch {
     finding('malformed-config', 'warning', 'Configuration is malformed');
   }
 }
 
 // Plugins/rules/hooks accept any entry except where a tool only accepts a type (Gemini extensions are dirs, rules are files).
-function acceptsEntry(id: string, kind: DirectoryKind, type: string | undefined): boolean {
-  if (kind === 'config') return type === 'file';
+function acceptsEntry(id: string, kind: DirectoryKind, entry: string, type: string | undefined): boolean {
+  // Codex reads only `.rules` files from its rules folders.
+  if (kind === 'config') return type === 'file' && (id !== 'codex' || entry.endsWith('.rules'));
   return !(kind === 'plugin' && id === 'gemini-cli') || type === 'directory';
 }
 
@@ -91,7 +92,7 @@ async function addEntry(
     if (type === 'directory') await addSkillEntry(context, sink, path, entry, source);
     return;
   }
-  if (!acceptsEntry(id, kind, type)) return;
+  if (!acceptsEntry(id, kind, entry, type)) return;
   sink.components.push({ kind, name: entry, source, referencedPath: path, status: 'present' });
   if (kind !== 'config') sink.capabilities.add(`${kind}s`);
 }
@@ -174,6 +175,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
         await scanFiles(id, context, sink, found.shared);
         await scanDirectories(id, context, sink, found.shared, found);
       }
+      applySkillRules(sink);
       const tools: Tool[] = sink.evidence.length
         ? [
             {

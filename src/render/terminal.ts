@@ -1,6 +1,6 @@
 import { nodeLabel } from '../audit.js';
 import type { Component, NodeOrigin, Report, Tool } from '../model.js';
-import { alsoNote, shownCategory, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
+import { alsoNote, offLabel, shownCategory, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 
 // `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
 function list(indent: string, label: string, items: string[], width?: number): string[] {
@@ -114,7 +114,7 @@ function scopedRows(tool: Tool, kind: Component['kind']): DetailRow[] {
     if (component.kind !== kind) continue;
     const key = `${component.source.scope}\0${component.profile ?? ''}`;
     const group = groups.get(key) ?? { scope: component.source.scope, profile: component.profile, names: new Set<string>() };
-    group.names.add(component.name);
+    group.names.add(offLabel(component));
     groups.set(key, group);
   }
   return [...groups.values()]
@@ -128,7 +128,9 @@ function scopedRows(tool: Tool, kind: Component['kind']): DetailRow[] {
 
 // Plugin names; outside --audit the `@marketplace` or `@version` suffix is dropped (`fallow@fallow-skills` -> `fallow`).
 function pluginNames(tool: Tool, expanded: boolean): string[] {
-  const names = tool.components.filter(c => c.kind === 'plugin').map(c => (expanded ? c.name : c.name.replace(/(?<=.)@[^@/]+$/, '')));
+  const names = tool.components
+    .filter(c => c.kind === 'plugin')
+    .map(c => offLabel(c, expanded ? c.name : c.name.replace(/(?<=.)@[^@/]+$/, '')));
   return [...new Set(names)].sort();
 }
 
@@ -197,7 +199,7 @@ type ToolSkills = { groups: Map<string, Set<string>>; linked: number; refs: stri
 function addSkill(result: ToolSkills, c: Component): void {
   const names = result.groups.get(c.source.scope) ?? new Set<string>();
   result.groups.set(c.source.scope, names);
-  const label = skillLabel(c);
+  const label = offLabel(c, skillLabel(c));
   if (!names.has(label)) {
     result.refs.push(c.referencedPath || `${c.source.path}/${c.name}`);
     if (c.linkTarget) result.linked++;

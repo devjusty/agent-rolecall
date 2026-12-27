@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { catalog } from '../catalog.js';
 import type { Adapter, AdapterFinding, Tool } from '../model.js';
-import { agentAdapter } from './shared.js';
+import { agentAdapter, workspaceDirs } from './shared.js';
 
 export const genericAdapter: Adapter = {
   id: 'generic',
@@ -24,12 +24,14 @@ export const genericAdapter: Adapter = {
       });
     }
     // Shared skill roots read by several agents; reported unattributed so no single agent is credited.
+    // Agents such as Codex read the project one at each level up to the repository root.
+    const projectDirs = (await workspaceDirs(context)).filter(dir => dir !== context.home);
     const shared = await agentAdapter('generic', 'Unattributed agent resources', () => ({
       config: [],
       skills: [
         { path: join(context.home, '.agents', 'skills'), scope: 'user' },
         { path: join(context.home, '.config', 'agents', 'skills'), scope: 'user' },
-        { path: join(context.cwd, '.agents', 'skills'), scope: 'project' },
+        ...projectDirs.map(dir => ({ path: join(dir, '.agents', 'skills'), scope: 'project' as const })),
       ],
     })).scan(context);
     for (const tool of shared.tools) {

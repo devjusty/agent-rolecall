@@ -26,6 +26,8 @@ export type Component = {
   referencedPath?: string;
   status?: 'present' | 'missing' | 'unverified';
   linkTarget?: string;
+  // Turned off in the tool's own configuration; absent when it is on or the state is not known.
+  disabled?: true;
 };
 
 export type Tool = {
