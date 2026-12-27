@@ -219,7 +219,11 @@ export const catalog: CatalogEntry[] = [
     name: 'Devin Desktop (formerly Windsurf)',
     category: 'agent',
     alsoCategory: 'developer-tool',
-    packages: { 'homebrew-cask': ['devin-desktop', 'devin-desktop@next', 'windsurf'], dpkg: ['windsurf'], rpm: ['windsurf'] },
+    packages: {
+      'homebrew-cask': ['devin-desktop', 'devin-desktop@next', 'windsurf'],
+      dpkg: ['devin-desktop', 'windsurf'],
+      rpm: ['devin-desktop', 'windsurf'],
+    },
     executables: ['devin-desktop', 'windsurf'],
   },
   { id: 'cline', name: 'Cline', category: 'agent', packages: {}, executables: [] },

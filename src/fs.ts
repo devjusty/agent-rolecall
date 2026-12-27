@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
-import { access, stat as followStat, lstat, readdir, readFile, readlink } from 'node:fs/promises';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { access, stat as followStat, lstat, readdir, readFile, readlink, realpath } from 'node:fs/promises';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import type { Basis, Evidence, ReadonlyFs, ReadResult, ScanContext, Tool } from './model.js';
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -38,6 +38,28 @@ function pathSuffixes(context: Pick<ScanContext, 'env' | 'platform'>, windows: b
   if (!windows) return [''];
   const extensions = (context.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
   return extensions.flatMap(extension => [...new Set([extension, extension.toUpperCase(), extension.toLowerCase()])]);
+}
+
+// Every path a program `name` could have on PATH, each once.
+function candidates(name: string, context: Pick<ScanContext, 'env' | 'platform'>): Set<string> {
+  const windows = context.platform === 'win32';
+  const suffixes = pathSuffixes(context, windows);
+  return new Set(pathDirectories(context, windows).flatMap(directory => suffixes.map(suffix => join(directory, `${name}${suffix}`))));
+}
+
+// A symlink whose target, at the end of any chain, does not exist.
+async function isDeadLink(path: string): Promise<boolean> {
+  try {
+    if (!(await lstat(path)).isSymbolicLink()) return false;
+  } catch {
+    return false;
+  }
+  try {
+    await followStat(path);
+    return false;
+  } catch (error) {
+    return missing(error);
+  }
 }
 
 async function isRunnableFile(candidate: string, windows: boolean): Promise<boolean> {
@@ -133,21 +155,25 @@ export function createReadonlyFs(): ReadonlyFs {
         return missing(error) ? {} : { error: 'unreadable' };
       }
     },
+    async deadLinks(name, context) {
+      // Keyed by the real folder: PATH can hold a folder and a link to it, such as `/bin` and `/usr/bin`.
+      const dead = new Map<string, string>();
+      for (const candidate of candidates(name, context)) {
+        if (!(await isDeadLink(candidate))) continue;
+        const place = join(await realpath(dirname(candidate)).catch(() => dirname(candidate)), basename(candidate));
+        const key = context.platform === 'win32' ? place.toLowerCase() : place;
+        if (!dead.has(key)) dead.set(key, candidate);
+      }
+      return [...dead.values()];
+    },
     async findOnPath(name, context) {
       const windows = context.platform === 'win32';
-      const found: string[] = [];
-      const seen = new Set<string>();
-      for (const directory of pathDirectories(context, windows)) {
-        for (const suffix of pathSuffixes(context, windows)) {
-          const candidate = join(directory, `${name}${suffix}`);
-          const key = windows ? candidate.toLowerCase() : candidate;
-          if (!seen.has(key) && (await isRunnableFile(candidate, windows))) {
-            found.push(candidate);
-            seen.add(key);
-          }
-        }
+      const found = new Map<string, string>();
+      for (const candidate of candidates(name, context)) {
+        const key = windows ? candidate.toLowerCase() : candidate;
+        if (!found.has(key) && (await isRunnableFile(candidate, windows))) found.set(key, candidate);
       }
-      return found;
+      return [...found.values()];
     },
   };
 }

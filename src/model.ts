@@ -59,7 +59,8 @@ export type AdapterFinding = {
 
 // A reported finding. Identical findings from several tools (e.g. a malformed file they all read) are merged
 // into one, with `toolIds` listing each tool, sorted; absent for scan-wide findings.
-export type Finding = Omit<AdapterFinding, 'toolId'> & { toolIds?: string[] };
+// `suggestion` says what to do about it, as fixed text for its code.
+export type Finding = Omit<AdapterFinding, 'toolId'> & { toolIds?: string[]; suggestion?: string };
 
 export type Comparison = {
   tools: {
@@ -92,6 +93,8 @@ export type ReadonlyFs = {
   // Raw target of one symlink. Data only: never followed or opened. Empty when `path` is not a symlink.
   readLink(path: string): Promise<ReadResult<string>>;
   findOnPath(name: string, context: Pick<ScanContext, 'env' | 'platform'>): Promise<string[]>;
+  // The places `findOnPath` looks in that hold a symlink to nothing.
+  deadLinks(name: string, context: Pick<ScanContext, 'env' | 'platform'>): Promise<string[]>;
 };
 export type MetadataProbe = {
   run(source: 'homebrew' | 'npm' | 'pnpm' | 'dpkg' | 'rpm'): Promise<{ stdout: string; error?: string }>;

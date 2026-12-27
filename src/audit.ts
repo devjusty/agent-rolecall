@@ -1,3 +1,4 @@
+import { duplicateFindings } from './duplicates.js';
 import type { AdapterFinding, Comparison, Evidence, Finding, NodeOrigin, Tool } from './model.js';
 
 // `nvm v18.19.0`, or `system` for the probed npm.
@@ -25,7 +26,14 @@ const managedLayouts = [
   { source: 'pnpm', path: /[\\/]global[\\/]/ },
 ] as const;
 
-export function audit(tools: Tool[], findings: AdapterFinding[], covered: string[] = []): AdapterFinding[] {
+// `covered`: package managers whose globals were read from disk. `versions`: every version found for a tool, by id.
+type ScanFacts = { covered?: string[]; versions?: Map<string, Set<string>>; pathDirs?: string[] };
+
+export function audit(
+  tools: Tool[],
+  findings: AdapterFinding[],
+  { covered = [], versions = new Map(), pathDirs = [] }: ScanFacts = {},
+): AdapterFinding[] {
   const confirmedPackages = new Set(tools.filter(tool => tool.evidence.some(item => item.kind === 'package')).map(tool => tool.id));
   // npm/pnpm "not probed" findings are moot when managed.ts already read that manager's globals from disk: it says so
   // (`covered`), or a tool it found there shows it.
@@ -69,6 +77,7 @@ export function audit(tools: Tool[], findings: AdapterFinding[], covered: string
             path: component.referencedPath,
           }),
         ),
+      ...duplicateFindings(tool, { versions: versions.get(tool.id) ?? new Set(), pathDirs }),
     );
   }
   return output;

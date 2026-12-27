@@ -552,3 +552,48 @@ test('every format marks a component that is turned off', () => {
   assert.match(renderHtml(full), /<td>server-off \(off\)<\/td>/);
   assert.equal(JSON.parse(renderJson(full)).tools[0].components[0].disabled, true);
 });
+
+test('findings are ordered by severity, folded in the terminal, and show their fix', () => {
+  const finding = (severity: 'info' | 'warning' | 'error', message: string, findingPath?: string, suggestion?: string) => ({
+    code: message,
+    severity,
+    message,
+    toolIds: ['herdr'],
+    path: findingPath,
+    suggestion,
+  });
+  const findings = [
+    finding('info', 'Note'),
+    finding('info', 'Note'),
+    finding('warning', 'Dead', '/home/a/one', 'Remove <it>.'),
+    finding('error', 'Broken'),
+    finding('warning', 'Dead', '/home/a/two', 'Remove <it>.'),
+  ];
+  const sample: Report = { ...report, findings };
+  const text = renderTerminal(sample, true);
+  assert.ok(
+    text.includes(
+      [
+        'Findings: 5',
+        '  error    Herdr: Broken',
+        '  warning  Herdr: Dead (2)',
+        '             ~/one',
+        '             ~/two',
+        '             Fix: Remove <it>.',
+        '  info     Herdr: Note (2)',
+        '',
+      ].join('\n'),
+    ),
+    text,
+  );
+  const markdown = renderMarkdown(sample);
+  assert.match(markdown, /\| Severity \| Tool \| Finding \| Path \| Fix \|/);
+  assert.match(markdown, /\| warning \| Herdr \| Dead \| ~\/one \| Remove &lt;it&gt;\. \|/);
+  assert.match(renderHtml(sample), /<td>~\/two<\/td><td>Remove &lt;it&gt;\.<\/td>/);
+  for (const output of [markdown, renderHtml(sample)])
+    assert.ok(output.indexOf('Broken') < output.indexOf('Dead') && output.indexOf('Dead') < output.indexOf('Note'));
+  assert.deepEqual(
+    JSON.parse(renderJson(sample)).findings.map((f: { message: string }) => f.message),
+    ['Note', 'Note', 'Dead', 'Broken', 'Dead'],
+  );
+});

@@ -41,6 +41,9 @@ const context = (probeResult = output): ScanContext => ({
     async findOnPath() {
       return [];
     },
+    async deadLinks() {
+      return [];
+    },
   } as unknown as ScanContext['fs'],
   probe: {
     async run(source) {
@@ -160,6 +163,7 @@ test('dpkg and rpm detect installed Linux packages, skip removed dpkg states and
   assert.equal(classify('rpm', 'antigravity')?.id, 'antigravity');
   assert.equal(classify('dpkg', 'cursor')?.id, 'cursor');
   assert.equal(classify('rpm', 'windsurf')?.id, 'windsurf');
+  for (const source of ['dpkg', 'rpm'] as const) assert.equal(classify(source, 'devin-desktop')?.id, 'windsurf');
   assert.equal(classify('dpkg', 'unrelated'), undefined);
   const ctx = context({
     dpkg: ['antigravity\t1.2.3-1\tii ', 'cursor\t0.9.0\trc ', 'g++\t4:13.2.0-7ubuntu1\tii ', 'unrelated\t2.0.0\tii '].join('\n'),
@@ -341,6 +345,9 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
       async findOnPath(name: string) {
         return [`/opt/untrusted/bin/${name}`];
       },
+      async deadLinks() {
+        return [];
+      },
     } as unknown as ScanContext['fs'],
     probe: {
       async run() {
@@ -352,6 +359,9 @@ test('not-found package probes report not probed and suppress npm/pnpm when mana
     ...notFoundCtx,
     fs: {
       async findOnPath() {
+        return [];
+      },
+      async deadLinks() {
         return [];
       },
     } as unknown as ScanContext['fs'],

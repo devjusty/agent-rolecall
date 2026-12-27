@@ -1,5 +1,5 @@
 import { basename, dirname, resolve } from 'node:path';
-import type { Evidence } from '../model.js';
+import type { Component, Evidence } from '../model.js';
 import type { Sink, SkillRule } from './sink.js';
 
 type Json = Record<string, unknown>;
@@ -24,13 +24,28 @@ function addPlugin(sink: Sink, source: Evidence, name: string, status: 'present'
   sink.capabilities.add('plugins');
 }
 
+// The program a server's entry starts: `command` (a list in OpenCode) or Goose's `cmd`. A server with a URL starts none.
+function serverCommand(server: Json): string | undefined {
+  if (['url', 'serverUrl', 'httpUrl', 'uri'].some(key => typeof server[key] === 'string' && server[key])) return undefined;
+  const command = server.command ?? server.cmd;
+  const program = Array.isArray(command) ? (command[0] ?? '') : command;
+  return typeof program === 'string' ? program : undefined;
+}
+
+// Whether a server's entry gives its program another PATH (`envs` in Goose, `environment` in OpenCode).
+const setsPath = (server: Json): boolean =>
+  [server.env, server.envs, server.environment].some(env => isObject(env) && Object.keys(env).some(key => key.toUpperCase() === 'PATH'));
+
 // `isOff` tells whether a server's own entry turns it off, for tools whose rule for that is known.
 export function addMcpServers(sink: Sink, source: Evidence, servers: Json, profile?: string, isOff?: (server: Json) => boolean): void {
   let found = false;
   for (const name of Object.keys(servers)) {
     const server = servers[name];
     if (!isObject(server)) continue;
-    sink.components.push({ kind: 'mcp', name, source, ...(profile && { profile }), ...(isOff?.(server) && { disabled: true }) });
+    const component: Component = { kind: 'mcp', name, source, ...(profile && { profile }), ...(isOff?.(server) && { disabled: true }) };
+    sink.components.push(component);
+    const command = serverCommand(server);
+    if (command !== undefined) sink.commands = [...(sink.commands ?? []), { server: component, command, ownPath: setsPath(server) }];
     found = true;
   }
   if (found) sink.capabilities.add('mcp-servers');
@@ -96,6 +111,19 @@ const codexEvents = [
   'Stop',
   'Interrupt',
 ];
+// Devin ignores any other key in its hook files.
+const devinEvents = [
+  'PreToolUse',
+  'PostToolUse',
+  'PermissionRequest',
+  'UserPromptSubmit',
+  'Stop',
+  'PreCompact',
+  'PostCompaction',
+  'SessionStart',
+  'SessionTitle',
+  'SessionEnd',
+];
 const antigravityEvents = new Set(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
 
 function antigravityHooks(object: Json, source: Evidence, sink: Sink, path: string): void {
@@ -115,6 +143,11 @@ function grokHooks(object: Json, source: Evidence, sink: Sink, path: string): vo
   addHooks(object, source, sink, key => (Array.isArray(hooks[key]) ? key : undefined));
 }
 
+// In `hooks.v1.json` the whole file is the hooks object; Devin's other files keep it under `hooks`.
+function devinHooks(object: Json, source: Evidence, sink: Sink, path: string): void {
+  addHooks(basename(path) === 'hooks.v1.json' ? { hooks: object } : object, source, sink, allowlist(devinEvents));
+}
+
 const hookParsers: Record<string, Parser> = {
   'claude-code': (object, source, sink) => addHooks(object, source, sink),
   cursor: (object, source, sink) => {
@@ -125,6 +158,8 @@ const hookParsers: Record<string, Parser> = {
     addHooks(object, source, sink, key => crushEvents.find(name => name.toLowerCase() === key.replaceAll('_', '').toLowerCase())),
   codex: (object, source, sink) => addHooks(object, source, sink, allowlist(codexEvents)),
   grok: grokHooks,
+  devin: devinHooks,
+  windsurf: devinHooks,
   'gemini-cli': (object, source, sink) => addHooks(object, source, sink, allowlist(geminiEvents)),
   antigravity: antigravityHooks,
   'antigravity-ide': antigravityHooks,
@@ -205,6 +240,22 @@ function grokOffSettings(object: Json, source: Evidence, sink: Sink, path: strin
 
 const isTurnedOff = (server: unknown): boolean => isObject(server) && server.enabled === false;
 
+// How a server's own entry turns it off, for the tools whose rule is known. OpenCode's two forms have their own parser.
+const isDisabled = (server: Json): boolean => server.disabled === true;
+const serverOffRules: Record<string, (server: Json) => boolean> = {
+  codex: isTurnedOff,
+  grok: isTurnedOff,
+  goose: isTurnedOff,
+  devin: isDisabled,
+  windsurf: isDisabled,
+  crush: isDisabled,
+  kiro: isDisabled,
+  cline: isDisabled,
+  antigravity: isDisabled,
+  'antigravity-ide': isDisabled,
+  'antigravity-cli': isDisabled,
+};
+
 const pluginParsers: Record<string, Parser> = {
   codex: (object, source, sink, path, home) => {
     if (basename(path) !== 'config.toml') return;
@@ -218,6 +269,10 @@ const pluginParsers: Record<string, Parser> = {
     if (isObject(object.enabledPlugins)) claudePlugins(object.enabledPlugins, source, sink);
   },
   grok: grokOffSettings,
+  'gemini-cli': (object, _source, sink) => {
+    const excluded = strings(serverMap(object, 'mcp')?.excluded).map(name => ({ name }));
+    sink.offServers = [...(sink.offServers ?? []), ...excluded];
+  },
   opencode: (object, source, sink) => {
     for (const list of [object.plugin, object.plugins]) {
       if (!Array.isArray(list)) continue;
@@ -321,6 +376,5 @@ export function parseConfig(
   const managed = id === 'claude-code' && source.scope === 'system' ? serverMap(object, 'managedMcpServers') : undefined;
   if (managed) addMcpServers(sink, source, managed);
   const servers = mcpServersFor(id, path, object);
-  const isOff = id === 'codex' || id === 'grok' ? isTurnedOff : undefined;
-  if (servers) addMcpServers(sink, source, servers, undefined, isOff);
+  if (servers) addMcpServers(sink, source, servers, undefined, serverOffRules[id]);
 }

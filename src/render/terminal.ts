@@ -1,6 +1,6 @@
 import { nodeLabel } from '../audit.js';
-import type { Component, NodeOrigin, Report, Tool } from '../model.js';
-import { alsoNote, offLabel, shownCategory, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
+import type { Component, Finding, NodeOrigin, Report, Tool } from '../model.js';
+import { alsoNote, offLabel, orderedFindings, shownCategory, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 
 // `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
 function list(indent: string, label: string, items: string[], width?: number): string[] {
@@ -288,10 +288,25 @@ function componentSection(report: Report, kind: Component['kind'], width?: numbe
 function findingLines(report: Report, p: Paint): string[] {
   const nameOf = toolNamer(report);
   const home = report.scope.home;
-  return report.findings.map(finding => {
+  // Findings that differ only in their path are one entry.
+  const entries = new Map<string, { finding: Finding; count: number; paths: string[] }>();
+  for (const finding of orderedFindings(report)) {
+    const key = [finding.severity, finding.code, finding.message, ...(finding.toolIds ?? [])].join('\0');
+    const entry = entries.get(key) ?? { finding, count: 0, paths: [] };
+    entry.count++;
+    if (finding.path) entry.paths.push(tilde(finding.path, home));
+    entries.set(key, entry);
+  }
+  const indent = ' '.repeat(13);
+  return [...entries.values()].flatMap(({ finding, count, paths }) => {
     const who = finding.toolIds?.map(nameOf).join(', ') || 'scan';
-    const where = finding.path ? p.dim(` (${tilde(finding.path, home)})`) : '';
-    return `  ${p.severity(finding.severity.padEnd(7))}  ${who}: ${finding.message}${where}`;
+    const many = count > 1;
+    const where = many ? ` (${count})` : paths.map(path => ` (${path})`).join('');
+    return [
+      `  ${p.severity(finding.severity.padEnd(7))}  ${who}: ${finding.message}${where && p.dim(where)}`,
+      ...(many ? paths.map(path => p.dim(indent + path)) : []),
+      ...(finding.suggestion ? [`${indent}Fix: ${finding.suggestion}`] : []),
+    ];
   });
 }
 

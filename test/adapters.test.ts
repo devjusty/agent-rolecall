@@ -422,7 +422,7 @@ test('a pre-2.0 Antigravity IDE install is found through its antigravity launche
 test('Devin and Grok are separate config footprints, generic only reports unclaimed directories', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.cwd, '.devin', 'skills', 'review'), { recursive: true });
-    await writeFile(join(ctx.cwd, '.devin', 'config.json'), '{}');
+    await putFile(join(ctx.home, '.config', 'devin', 'config.json'), {});
     await mkdir(join(ctx.cwd, '.grok', 'plugins'), { recursive: true });
     await writeFile(join(ctx.cwd, '.grok', 'config.toml'), '[models]\ndefault = "grok-build"');
     await mkdir(join(ctx.cwd, '.agents', 'skills', 'unclaimed'), { recursive: true });
@@ -3124,5 +3124,341 @@ test('Claude Code managed settings that cannot be listed are reported', async ()
     assert.deepEqual(
       findings.map(f => [f.code, f.path]),
       [['unreadable-directory', parts]],
+    );
+  }));
+
+test('Devin lists hook events from its config files, and its hooks.v1.json without a wrapper key', async () =>
+  fixture(async ctx => {
+    const entry = [{ hooks: [{ type: 'command', command: 'secret-command' }] }];
+    await putFile(join(ctx.home, '.config', 'devin', 'config.json'), { hooks: { Stop: entry, Unknown: entry }, theme_mode: 'dark' });
+    const project = join(ctx.cwd, '.devin');
+    await putFile(join(project, 'config.json'), { hooks: { PreToolUse: entry } });
+    await putFile(join(project, 'config.local.json'), { hooks: { SessionTitle: entry } });
+    await putFile(join(project, 'hooks.v1.json'), { SessionStart: entry, PostCompaction: entry, Unknown: entry });
+    // Devin Desktop runs the same agent, so once shown by its own files it lists the same hooks.
+    await mkdir(join(ctx.home, '.devin', 'extensions'), { recursive: true });
+    const report = await scan(ctx, [windsurf, devin]);
+    for (const id of ['devin', 'windsurf']) {
+      const tool = toolOf(report, id);
+      const expected = ['PostCompaction:project', 'PreToolUse:project', 'SessionStart:project', 'SessionTitle:project', 'Stop:user'];
+      assert.deepEqual(scoped(tool, 'hook'), expected, id);
+      assert.ok(tool.capabilities.includes('hooks'));
+    }
+    assert.equal(JSON.stringify(report).includes('secret-command'), false);
+  }));
+
+test('Devin marks MCP servers with `disabled: true` as off', async () =>
+  fixture(async ctx => {
+    const server = (disabled?: unknown) => ({ command: 'x', disabled });
+    await putFile(join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'), { mcpServers: { on: server(false), off: server(true) } });
+    await putFile(join(ctx.home, '.config', 'devin', 'mcp_config.json'), { mcpServers: { cliOff: server(true), cliOn: server() } });
+    const report = await scan(ctx, [windsurf, devin]);
+    for (const id of ['devin', 'windsurf'])
+      assert.deepEqual(states(toolOf(report, id), 'mcp'), ['cliOff (off)', 'cliOn', 'off (off)', 'on'], id);
+  }));
+
+test('Devin Desktop lists the user files its agent shares with the Devin CLI', async () =>
+  fixture(async ctx => {
+    // On Linux the desktop app's data folder is ~/.config/Devin, the same folder as the CLI's on a case-insensitive disk.
+    ctx.platform = 'win32';
+    const user = join(ctx.home, '.config', 'devin');
+    await putFile(join(user, 'skills', 'global', 'SKILL.md'));
+    for (const name of ['AGENTS.md', 'AGENTS.local.md', 'AGENT.md', '.windsurfrules']) await putFile(join(user, name));
+    await putFile(join(ctx.home, '.devin', 'global_rules.md'));
+    await putFile(join(ctx.home, '.devin', 'rules', 'mine.md'));
+    // Devin reads only .md files from a rules folder.
+    await putFile(join(ctx.home, '.devin', 'rules', 'notes.txt'));
+    // They belong to the CLI, so on their own they do not show Devin Desktop.
+    assert.deepEqual(toolStates((await scan(ctx, [windsurf, devin])).tools), [['devin', false, true]]);
+    await mkdir(join(ctx.home, '.devin', 'extensions'), { recursive: true });
+    const report = await scan(ctx, [windsurf, devin]);
+    const files = [
+      '.windsurfrules:user',
+      'AGENT.md:user',
+      'AGENTS.local.md:user',
+      'AGENTS.md:user',
+      'global_rules.md:user',
+      'mine.md:user',
+    ];
+    for (const id of ['devin', 'windsurf']) {
+      assert.deepEqual(scoped(toolOf(report, id), 'config'), files, id);
+      assert.deepEqual(scoped(toolOf(report, id), 'skill'), ['global:user'], id);
+    }
+  }));
+
+test('Devin project files are found at each level up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    const both = [
+      '.devin/config.json',
+      '.devin/config.local.json',
+      '.devin/hooks.v1.json',
+      '.devin/mcp_config.json',
+      '.devin/mcp_config.local.json',
+      '.devin/global_rules.md',
+      'packages/web/AGENTS.md',
+      'AGENTS.local.md',
+      'AGENT.md',
+    ];
+    const windsurfFiles = ['.windsurfrules', 'packages/.windsurf/global_rules.md'];
+    const folders = ['.devin/skills', '.devin/rules', '.windsurf/skills', 'packages/.windsurf/rules'];
+    await put('../.devin/config.json');
+    for (const file of both) await put(file);
+    for (const folder of folders.slice(0, 2)) await put(`${folder}/x/SKILL.md`);
+    // Files both products read show neither.
+    assert.deepEqual([await found(devin), await found(windsurf)], [[], []]);
+    for (const file of windsurfFiles) await put(file);
+    for (const folder of folders.slice(2)) await put(`${folder}/x/SKILL.md`);
+    await put('.codeium/skills/x/SKILL.md');
+    const expected = [...both, ...windsurfFiles, ...folders];
+    assert.deepEqual((await found(windsurf)).sort(), expected.sort());
+    // Devin Desktop's files do not show the CLI; its own user configuration does.
+    assert.deepEqual(await found(devin), []);
+    const user = '../home/.config/devin/config.json';
+    await put(user);
+    assert.deepEqual((await found(devin)).sort(), [...expected, '.codeium/skills', user].sort());
+  }));
+
+test('Devin rules in the home folder are listed once when the scan runs there', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.devin', 'rules', 'mine.md'));
+    await putFile(join(ctx.home, '.devin', 'global_rules.md'));
+    await mkdir(join(ctx.home, '.devin', 'extensions'));
+    const report = await scan({ ...ctx, cwd: ctx.home }, [windsurf, devin]);
+    for (const id of ['devin', 'windsurf'])
+      assert.deepEqual(scoped(toolOf(report, id), 'config'), ['global_rules.md:user', 'mine.md:user'], id);
+  }));
+
+test("An administrator's Devin system.json is listed under a Devin product already found", async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.ProgramData = join(ctx.home, 'ProgramData');
+    await putFile(join(ctx.env.ProgramData, 'Devin', 'system.json'), { account_id: 'secret-account' });
+    assert.deepEqual((await scan(ctx, [windsurf, devin])).tools, []);
+    await mkdir(join(ctx.home, '.devin', 'extensions'), { recursive: true });
+    await putFile(join(ctx.home, '.devin', 'global_rules.md'));
+    const report = await scan(ctx, [windsurf, devin]);
+    for (const id of ['devin', 'windsurf']) assert.ok(scoped(toolOf(report, id), 'config').includes('system.json:system'), id);
+    assert.equal(JSON.stringify(report).includes('secret-account'), false);
+  }));
+
+test("The Devin CLI's own installer is found off PATH, with its version", async () => {
+  // An install made under an older folder name keeps a launcher that goes through that name.
+  for (const [folder, dataHome] of [['devin'], ['cognition'], ['devin', 'xdg']]) {
+    await fixture(async ctx => {
+      const data = dataHome ? join(ctx.home, dataHome) : join(ctx.home, '.local', 'share');
+      if (dataHome) ctx.env.XDG_DATA_HOME = data;
+      const versions = join(data, 'devin', 'cli', '_versions');
+      await putProgram(join(versions, '3000.18.13', 'bin', 'devin'));
+      await putLink('3000.18.13', join(versions, 'current'));
+      if (folder !== 'devin') await putLink(join(data, 'devin'), join(data, folder));
+      await putLink(join(data, folder, 'cli', '_versions', 'current', 'bin', 'devin'), join(ctx.home, '.local', 'bin', 'devin'));
+      const tool = toolOf(await scan(ctx, [devin]), 'devin');
+      assert.deepEqual([tool.installed, tool.version, tool.installSources], [true, '3000.18.13', ['native-installer']], folder);
+    });
+  }
+  // A launcher that points elsewhere says nothing about the version.
+  await fixture(async ctx => {
+    const versions = join(ctx.home, '.local', 'share', 'devin', 'cli', '_versions');
+    await putProgram(join(versions, '3000.18.13', 'bin', 'devin'));
+    await putLink('3000.18.13', join(versions, 'current'));
+    await putProgram(join(ctx.home, 'dev', 'devin'));
+    await putLink(join(ctx.home, 'dev', 'devin'), join(ctx.home, '.local', 'bin', 'devin'));
+    const tool = toolOf(await scan(ctx, [devin]), 'devin');
+    assert.deepEqual([tool.installed, tool.version], [true, undefined]);
+  });
+});
+
+const codesOf = (report: Report, code: string) => report.findings.filter(finding => finding.code === code);
+
+test('A launcher link whose program is gone is a finding, and does not show its tool', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, '.codeium', 'windsurf', 'bin');
+    const dev = join(ctx.home, 'bin');
+    ctx.env.PATH = dev;
+    await putLink('/gone/Windsurf.app/windsurf', join(bin, 'windsurf'));
+    await putLink('/gone/fallow', join(dev, 'fallow'));
+    // The Grok Build agent's `cursor` shim is not the desktop app's launcher, dead or not.
+    await putLink('/gone/cursor', join(ctx.home, '.local', 'bin', 'cursor'));
+    ctx.env.PATH = [dev, join(ctx.home, '.local', 'bin')].join(delimiter);
+    const report = await scan(ctx, [windsurf, cursor, generic]);
+    assert.deepEqual(report.tools, []);
+    assert.deepEqual(
+      codesOf(report, 'dead-launcher').map(f => [f.toolIds, f.severity, f.path]),
+      [
+        [['fallow'], 'warning', join(dev, 'fallow')],
+        [['windsurf'], 'warning', join(bin, 'windsurf')],
+      ],
+    );
+  }));
+
+test('An MCP server that cannot start is a finding that never shows its command', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    ctx.env.PATH = bin;
+    await putProgram(join(bin, 'here'));
+    await putLink(join(bin, 'here'), join(ctx.home, 'my tools', 'linked'));
+    await putFile(join(bin, 'plain'));
+    // This scan is of a Linux machine. On a Windows host its `C:\` paths are not absolute there, and no file lacks the
+    // execute bit; the next test covers absolute Windows paths.
+    const absolute = process.platform === 'win32' ? [] : ['path', 'plain'];
+    const commands: Record<string, string> = { path: join(ctx.home, 'secret-path'), plain: join(bin, 'plain') };
+    const missing = {
+      empty: { command: ' ' },
+      list: { command: [] },
+      name: { command: 'secret-name' },
+      ...Object.fromEntries(absolute.map(name => [name, { command: commands[name] }])),
+    };
+    const fine = {
+      off: { command: 'secret-name', disabled: true },
+      remote: { url: 'https://example.com' },
+      both: { command: '', serverUrl: 'https://example.com' },
+      onPath: { command: 'here' },
+      link: { command: join(ctx.home, 'my tools', 'linked') },
+      relative: { command: './secret-name' },
+      variable: { command: `\${HOME}/secret-name` },
+      home: { command: '~/secret-name' },
+      line: { command: 'secret-name --flag' },
+      fullLine: { command: `${join(bin, 'here')} --flag` },
+      ownPath: { command: 'secret-name', env: { PATH: '/elsewhere' } },
+      network: { command: '//server/share/secret-name' },
+    };
+    const path = join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json');
+    await putFile(path, { mcpServers: { ...missing, ...fine } });
+    const report = await scan(ctx, [windsurf]);
+    assert.deepEqual(
+      codesOf(report, 'mcp-command-missing').map(f => [f.message, f.path, f.severity, f.kinds]),
+      [
+        ['MCP server "empty" has an empty command', path, 'warning', ['mcp']],
+        ['MCP server "list" has an empty command', path, 'warning', ['mcp']],
+        ['MCP server "name" cannot start: its program is not on the PATH of this scan', path, 'warning', ['mcp']],
+        ...absolute.map(name => [
+          `MCP server "${name}" cannot start: its program does not exist or cannot be run`,
+          path,
+          'warning',
+          ['mcp'],
+        ]),
+      ],
+    );
+    assert.equal(JSON.stringify(report).includes('secret-'), false);
+    // Without a PATH there is nowhere to look for a bare name.
+    ctx.env.PATH = '';
+    assert.equal(codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing').length, 2 + absolute.length);
+  }));
+
+test('MCP programs are checked in each client format, and on Windows with its extensions', async () => {
+  await fixture(async ctx => {
+    ctx.env.PATH = join(ctx.home, 'bin');
+    const count = async (adapter: Adapter) => codesOf(await scan(ctx, [adapter]), 'mcp-command-missing').length;
+    await putFile(join(ctx.home, '.config', 'goose', 'config.yaml'), 'extensions:\n  a:\n    type: stdio\n    cmd: gone\n');
+    assert.equal(await count(goose), 1);
+    await putFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), { mcp: { a: { type: 'local', command: ['gone', 'x'] } } });
+    assert.equal(await count(opencode), 1);
+    await putFile(join(ctx.home, '.config', 'Code', 'User', 'mcp.json'), { servers: { a: { command: 'gone' } } });
+    assert.equal(await count(vscodeAdapter), 1);
+  });
+  await fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.PATH = join(ctx.home, 'bin');
+    await putProgram(join(ctx.home, 'bin', 'npx.cmd'));
+    await putProgram(join(ctx.home, 'bin', 'python3.11.exe'));
+    const servers = {
+      bare: { command: 'npx' },
+      dotted: { command: 'python3.11' },
+      extension: { command: 'npx.cmd' },
+      absolute: { command: join(ctx.home, 'bin', 'npx.cmd') },
+      noExtension: { command: join(ctx.home, 'bin', 'npx') },
+      share: { command: '\\\\server\\share\\x.exe' },
+    };
+    const missing = { gone: { command: 'gone.cmd' }, lost: { command: join(ctx.home, 'bin', 'lost.exe') } };
+    await putFile(join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'), { mcpServers: { ...servers, ...missing } });
+    const found = codesOf(await scan(ctx, [windsurf]), 'mcp-command-missing');
+    assert.deepEqual(
+      found.map(f => f.message),
+      [
+        'MCP server "gone" cannot start: its program is not on the PATH of this scan',
+        'MCP server "lost" cannot start: its program does not exist or cannot be run',
+      ],
+    );
+  });
+});
+
+test('MCP servers that other clients turn off are marked, and their programs are not checked', async () =>
+  fixture(async ctx => {
+    ctx.env.PATH = join(ctx.home, 'bin');
+    const disabled = { on: { command: 'gone', disabled: false }, off: { command: 'gone', disabled: true } };
+    const servers = { mcpServers: disabled };
+    await putFile(join(ctx.home, '.config', 'crush', 'crush.json'), { mcp: disabled });
+    await putFile(join(ctx.home, '.kiro', 'settings', 'mcp.json'), servers);
+    await putFile(join(ctx.home, '.cline', 'data', 'settings', 'cline_mcp_settings.json'), servers);
+    await putFile(join(ctx.home, '.gemini', 'antigravity', 'mcp_config.json'), servers);
+    await putFile(join(ctx.home, '.gemini', 'settings.json'), {
+      mcp: { excluded: ['off'] },
+      mcpServers: { on: { command: 'gone' }, off: { command: 'gone' } },
+    });
+    const gooseConfig = 'extensions:\n  on:\n    cmd: gone\n    enabled: true\n  off:\n    cmd: gone\n    enabled: false\n';
+    await putFile(join(ctx.home, '.config', 'goose', 'config.yaml'), gooseConfig);
+    for (const adapter of [crush, kiro, cline, antigravityApp, gemini, goose]) {
+      const report = await scan(ctx, [adapter]);
+      assert.deepEqual(states(report.tools[0], 'mcp'), ['off (off)', 'on'], adapter.id);
+      assert.equal(codesOf(report, 'mcp-command-missing').length, 1, adapter.id);
+    }
+  }));
+
+test('A scan reports a tool, a plugin and a skill that are there twice', async () =>
+  fixture(async ctx => {
+    const [first, second] = [join(ctx.home, 'first'), join(ctx.home, 'second')];
+    ctx.env.PATH = [`${first}/`, second].join(delimiter);
+    for (const dir of [first, second]) await putProgram(join(dir, 'claude'));
+    const packaged = (id: string, version: string): Adapter => ({
+      id,
+      async scan() {
+        const tool = { id: 'claude-code', name: 'Claude Code', category: 'agent' as const, installed: true, footprint: false };
+        return { tools: [{ ...tool, version, evidence: [], components: [], capabilities: [], installSources: [id] }], findings: [] };
+      },
+    });
+    await putFile(join(ctx.home, '.claude', 'settings.json'), {
+      enabledPlugins: { 'a@one': true, 'a@two': true, 'b@one': true, 'b@two': true },
+    });
+    // Turned off for this project, so only one `b` is on.
+    await putFile(join(ctx.cwd, '.claude', 'settings.json'), { enabledPlugins: { 'b@one': false } });
+    for (const root of [ctx.home, ctx.cwd]) await putFile(join(root, '.claude', 'skills', 'twice', 'SKILL.md'));
+    const report = await scan(ctx, [claude, packaged('npm', '1.0.0'), packaged('pnpm', '2.0.0')]);
+    assert.deepEqual(report.findings.map(f => [f.code, f.message, f.path]).sort(), [
+      ['duplicate-install', 'Installed with npm and pnpm, in different versions; this launcher comes first on PATH', join(first, 'claude')],
+      ['duplicate-plugin', 'Plugin "a" is on more than once: a@one, a@two', undefined],
+      ['duplicate-skill', '1 skill is in more than one folder: twice', undefined],
+    ]);
+  }));
+
+test('Project .devin files alone show neither Devin product', async () =>
+  fixture(async ctx => {
+    ctx.env.PATH = join(ctx.home, 'bin');
+    const project = join(ctx.cwd, '.devin');
+    await putFile(join(project, 'config.json'), { mcpServers: { shared: {} } });
+    await putFile(join(project, 'config.local.json'), {});
+    await putFile(join(project, 'hooks.v1.json'), {});
+    await mkdir(join(project, 'agents'));
+    assert.deepEqual((await scan(ctx, [devin, windsurf])).tools, []);
+    // Once the CLI is found, it lists them.
+    await putProgram(join(ctx.home, 'bin', 'devin'));
+    const [tool, ...others] = (await scan(ctx, [devin, windsurf])).tools;
+    assert.deepEqual([tool.id, others], ['devin', []]);
+    assert.deepEqual(states(tool, 'mcp'), ['shared']);
+    const paths = tool.evidence.map(item => item.path);
+    for (const name of ['config.json', 'config.local.json', 'hooks.v1.json', 'agents']) {
+      assert.equal(paths.filter(path => path === join(project, name)).length, 1, name);
+    }
+  }));
+
+test('A Windows program relative to a drive is not looked up on PATH', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, 'bin'));
+    const windows = { ...ctx, platform: 'win32' as const, env: { PATH: join(ctx.home, 'bin') } };
+    const servers = { drive: { command: 'C:server.exe' }, bare: { command: 'server.exe' } };
+    await putFile(join(ctx.home, '.codeium', 'windsurf', 'mcp_config.json'), { mcpServers: servers });
+    const found = codesOf(await scan(windows, [windsurf]), 'mcp-command-missing');
+    assert.deepEqual(
+      found.map(f => f.message.split('"')[1]),
+      ['bare'],
     );
   }));

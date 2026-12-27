@@ -1,8 +1,9 @@
 import { audit, compare, mergeFindings } from './audit.js';
 import { catalog } from './catalog.js';
-import { evidenceBasis } from './fs.js';
+import { evidenceBasis, pathDirectories } from './fs.js';
 import type { Adapter, AdapterFinding, Report, ScanContext, Tool } from './model.js';
 import { sanitizeReport } from './redact.js';
+import { suggestions } from './suggestions.js';
 
 function copyTool(tool: Tool): Tool {
   return {
@@ -70,7 +71,9 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
     const alsoCategory = catalog.find(entry => entry.id === tool.id)?.alsoCategory;
     if (alsoCategory) tool.alsoCategory = alsoCategory;
   }
-  const audited = mergeFindings(audit(ordered, findings, covered));
+  const audited = mergeFindings(
+    audit(ordered, findings, { covered, versions, pathDirs: pathDirectories(context, context.platform === 'win32') }),
+  ).map(finding => ({ ...finding, suggestion: suggestions[finding.code] }));
   return sanitizeReport({
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),

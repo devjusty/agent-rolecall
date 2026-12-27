@@ -1,8 +1,8 @@
 import { isAbsolute, join } from 'node:path';
 import type { ScanContext } from '../model.js';
 import { claudeConfigDir } from './claude.js';
+import { devinConfigDir } from './devin-files.js';
 import type { Probe } from './shared.js';
-import { devinConfigDir } from './windsurf.js';
 
 // Skills folders of the agents that skill installers write to, for a developer tool that ships as a skill. From
 // Impeccable's installer (crates/skills/src/providers.rs), plus Codex's and Copilot's own for manual copies.

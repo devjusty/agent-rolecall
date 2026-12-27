@@ -59,6 +59,9 @@ function context(
       async findOnPath() {
         return [];
       },
+      async deadLinks() {
+        return [];
+      },
     },
     probe: {
       async run() {

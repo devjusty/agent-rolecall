@@ -9,7 +9,7 @@ export async function launcherTarget({ fs }: Pick<ScanContext, 'fs'>, path: stri
   return hops > 1 ? ((await launcherTarget({ fs }, target, hops - 1)) ?? target) : target;
 }
 
-const isVersion = (name: string): boolean => /^\d[\w.+-]{0,63}$/.test(name);
+export const isVersion = (name: string): boolean => /^\d[\w.+-]{0,63}$/.test(name);
 
 // The version of a program installed as `versions/<version>` or `versions/<version>/<program>`, from its launcher link in
 // ~/.local/bin. On Windows the launcher is a copy, so there the version is not known.
