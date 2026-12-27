@@ -19,6 +19,7 @@ Agent Rolecall recognizes these developer tools:
 | LM Studio                                                                                               | `lms`                                                                                                    | Homebrew cask `lm-studio`                                               |
 | Oh My OpenAgent (OmO) ([code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)) | `omo`, `oh-my-openagent`, `oh-my-opencode`, `omo-agent-toolkit`, `lazycodex`, `lazycodex-ai`             | npm/pnpm `omo-ai`, `oh-my-openagent`, `oh-my-opencode`                  |
 | Ollama                                                                                                  | `ollama`                                                                                                 | Homebrew formula `ollama`; Homebrew casks `ollama-app`, `ollama-binary` |
+| React Doctor ([millionco/react-doctor](https://github.com/millionco/react-doctor))                      | `react-doctor`                                                                                           | npm/pnpm `react-doctor`                                                 |
 | Visual Studio Code                                                                                      | `code`                                                                                                   | Homebrew cask `visual-studio-code`; dpkg/rpm `code`                     |
 | Visual Studio Code Insiders                                                                             | `code-insiders`                                                                                          | Homebrew cask `visual-studio-code@insiders`; dpkg/rpm `code-insiders`   |
 
@@ -50,6 +51,13 @@ Impeccable is a design skill plus the npm CLI that installs it, usually run as `
 - **Project config:** `.impeccable/config.json`. A `.impeccable/` folder without it is not evidence.
 
 A cloned repository can ship the project files. The skill is also still listed under the agent, or the shared skill folder, that holds it. The Claude Code plugin is listed under Claude Code; alone, it shows Impeccable only once `~/.impeccable/` exists. The VS Code and Chrome extensions, renamed skill folders and a skill folder linked from outside these folders are not detected.
+
+React Doctor checks React code and is usually run as `npx react-doctor`, so the command and package are often absent. It is detected as a footprint from:
+
+- **Project config:** `doctor.config.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`, `.json` or `.jsonc`, or the older `react-doctor.config.json`. Only the file's presence is checked, and `doctor.config` is a generic name, so another tool using it would be mistaken for React Doctor.
+- **Skill:** `react-doctor/SKILL.md` in the same user and project skills folders as Impeccable, plus the other project folders its installer writes to (such as `.windsurf`, `.roo` and `.factory`).
+
+A `reactDoctor` key in `package.json`, a project dependency or script, a `.react-doctor/` folder, its settings in the home folder, and the separate ESLint and Oxlint plugins are not detected.
 
 Oh My OpenAgent (OmO) is now a standalone harness: the native `omo` binary (install script, `~/.local/bin`) or the npm `omo-ai` launcher, plus the older OpenCode plugin packages. The bare `omo` command is checked although the unrelated, unmaintained npm package `omo` (2022) also installs one. It is detected as a footprint from its omo home, `$OMO_HOME` (absolute only) or `~/.omo/`: `omo.json[c]`, `install.json` (binary installs), `binary-runtime/` (a native binary run from outside `PATH`) or the legacy `config.jsonc`; from project `.omo/omo.json[c]` in any folder from the current one up to (not including) the home folder; or from legacy `oh-my-openagent.json[c]` / `oh-my-opencode.json[c]` in `~/.config/opencode/` or project `.opencode/`. A bare `.omo/` folder is not evidence.
 

@@ -95,6 +95,13 @@ export const catalog: CatalogEntry[] = [
     executables: ['gsd-core', 'gsd-tools', 'gsd-mcp-server', 'gsd_run'],
   },
   {
+    id: 'react-doctor',
+    name: 'React Doctor',
+    category: 'developer-tool',
+    packages: { npm: ['react-doctor'], pnpm: ['react-doctor'] },
+    executables: ['react-doctor'],
+  },
+  {
     id: 'ollama',
     name: 'Ollama',
     category: 'developer-tool',

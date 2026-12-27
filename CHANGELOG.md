@@ -11,6 +11,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **Codex hooks:** hook events are now listed from `hooks.json` and the `[hooks]` table of `config.toml` in `~/.codex` (or `CODEX_HOME`), project `.codex/` and the admin folder. Only events Codex supports are listed; commands are never shown.
 - **Claude Code synced plugins:** plugins synced from a claude.ai account (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) are now listed by the name in their manifest.
 - **Impeccable** ([pbakaus/impeccable](https://github.com/pbakaus/impeccable)) is now a recognized developer tool: its `impeccable` command, npm/pnpm package, `~/.impeccable` folder (or `IMPECCABLE_HOME`), project `.impeccable/config.json`, and its skill in the user and project skills folders its installer writes to, or Codex's and GitHub Copilot's own.
+- **React Doctor** ([millionco/react-doctor](https://github.com/millionco/react-doctor)) is now a recognized developer tool: its `react-doctor` command, npm/pnpm package, project `doctor.config.*` (or `react-doctor.config.json`), and its skill in the user and project skills folders.
 
 ### Changed
 

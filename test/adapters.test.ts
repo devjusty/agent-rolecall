@@ -33,6 +33,7 @@ import { lmstudioAdapter as lmstudio } from '../src/adapters/lmstudio.js';
 import { ollamaAdapter as ollama } from '../src/adapters/ollama.js';
 import { omoAdapter as omo } from '../src/adapters/omo.js';
 import { opencodeAdapter as opencode } from '../src/adapters/opencode.js';
+import { reactDoctorAdapter as reactDoctor } from '../src/adapters/react-doctor.js';
 import { router9Adapter as router9 } from '../src/adapters/router9.js';
 import { vscodeAdapter } from '../src/adapters/vscode.js';
 import { vscodeCopilotAdapter as vscodeCopilot } from '../src/adapters/vscode-copilot.js';
@@ -2037,6 +2038,55 @@ test('Impeccable is a footprint from its home folder or project config, and inst
     const atHome = await scan({ ...ctx, cwd: ctx.home }, [impeccable]);
     assert.deepEqual(
       atHome.tools[0].evidence.map(e => e.scope),
+      ['user'],
+    );
+  }));
+
+test('React Doctor is a footprint from its project config or its skill, and installed by its executable', async () =>
+  fixture(async ctx => {
+    const only = async (path: string, scope: string) => {
+      const { tools } = await scan(ctx, [reactDoctor]);
+      assert.deepEqual(toolStates(tools), [['react-doctor', false, true]], path);
+      assert.deepEqual(
+        tools[0].evidence.map(e => [e.path, e.scope]),
+        [[path, scope]],
+      );
+      await rm(path, { recursive: true });
+    };
+    const extensions = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs', 'json', 'jsonc'];
+    for (const name of [...extensions.map(extension => `doctor.config.${extension}`), 'react-doctor.config.json']) {
+      await putFile(join(ctx.cwd, name), '{}');
+      await only(join(ctx.cwd, name), 'project');
+    }
+    const skillRoots: [string, string][] = [
+      [join(ctx.home, '.agents', 'skills'), 'user'],
+      [join(ctx.home, '.claude', 'skills'), 'user'],
+      [join(ctx.cwd, '.agents', 'skills'), 'project'],
+      [join(ctx.cwd, '.windsurf', 'skills'), 'project'],
+    ];
+    for (const [root, scope] of skillRoots) {
+      await putFile(join(root, 'react-doctor', 'SKILL.md'));
+      await only(join(root, 'react-doctor'), scope);
+    }
+    // Neither another product's doctor file nor a scratch folder is evidence.
+    await putFile(join(ctx.cwd, 'doctor.config.yaml'));
+    await mkdir(join(ctx.cwd, '.react-doctor'));
+    assert.deepEqual((await scan(ctx, [reactDoctor])).tools, []);
+
+    const bin = join(ctx.home, 'bin');
+    await putFile(join(bin, 'react-doctor'));
+    await chmod(join(bin, 'react-doctor'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [reactDoctor, generic]);
+    // The emptied ~/.agents/skills folder is still reported separately, as shared skills.
+    assert.deepEqual(toolStates([toolOf(installed, 'react-doctor')]), [['react-doctor', true, false]]);
+  }));
+
+test('React Doctor in the home folder is the user skill only', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.agents', 'skills', 'react-doctor', 'SKILL.md'));
+    const { tools } = await scan({ ...ctx, cwd: ctx.home }, [reactDoctor]);
+    assert.deepEqual(
+      tools[0].evidence.map(e => e.scope),
       ['user'],
     );
   }));
