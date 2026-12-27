@@ -305,7 +305,9 @@ export function parseConfig(
   { cwd, home }: { cwd: string; home: string },
 ): void {
   hookParsers[id]?.(object, source, sink, path, home);
-  if (path.endsWith('plugin.json')) addPlugin(sink, source, pluginIdentifier(object.name), 'present');
+  // Manifests are in `.claude-plugin/` or `.cursor-plugin/`; a hook file can have the same name.
+  if (basename(path) === 'plugin.json' && dirname(path).endsWith('-plugin'))
+    addPlugin(sink, source, pluginIdentifier(object.name), 'present');
   pluginParsers[id]?.(object, source, sink, path, home);
   if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json') {
     addClaudeJsonServers(id, object, source, sink, cwd);

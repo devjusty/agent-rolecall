@@ -18,6 +18,14 @@ function settingsDirs(context: ScanContext): string[] {
   return ['warp-terminal', 'warp-terminal-preview'].map(name => join(base, name));
 }
 
+// The Warp Agent CLI keeps its own settings.toml and .mcp.json, apart from the app's.
+function cliConfigDirs(context: ScanContext): string[] {
+  if (context.platform === 'darwin') return [join(context.home, '.warp_cli')];
+  return settingsDirs(context)
+    .slice(0, 1)
+    .map(stable => join(stable, 'cli'));
+}
+
 // Where the Warp Agent CLI's install script puts its files (`tui`) and its `warp` launcher (`bin`).
 function cliDirs(context: ScanContext): { tui: string; bin: string } | undefined {
   if (context.platform !== 'win32') return { tui: join(context.home, '.warp', 'tui'), bin: join(context.home, '.local', 'bin') };
@@ -44,6 +52,7 @@ export const warpAdapter = agentAdapter('warp', 'Warp', async context => {
     config: [
       ...settingsDirs(context).map(dir => user(join(dir, 'settings.toml'))),
       user(join(warpHome, '.mcp.json')),
+      ...cliConfigDirs(context).flatMap(dir => [user(join(dir, 'settings.toml')), user(join(dir, '.mcp.json'))]),
       ...root.map(dir => project(join(dir, '.warp', '.mcp.json'))),
     ],
     skills: [user(join(warpHome, 'skills')), ...projectDirs.map(dir => project(join(dir, '.warp', 'skills')))],

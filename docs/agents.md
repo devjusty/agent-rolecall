@@ -60,7 +60,7 @@ On Linux the desktop packages install the app as `/usr/bin/opencode`, the CLI's 
 
 **Warp is both an agent and a developer tool.** It is a terminal with a built-in agent, so it has one entry (`warp` in JSON, with `category: "agent"` and `alsoCategory: "developer-tool"`). A full report lists and counts it once, under agents; `--agents` and `--developer-tools` both include it. The entry covers the Warp app, the Warp Agent CLI (`warp`) and the Oz CLI (`oz`), Stable and Preview:
 
-- **Settings:** `settings.toml` in `~/.warp` or `~/.warp-preview` (macOS), `$XDG_CONFIG_HOME/warp-terminal` or `warp-terminal-preview` (Linux, default `~/.config`), and `%LOCALAPPDATA%\warp\Warp\config` or `WarpPreview\config` (Windows).
+- **Settings:** `settings.toml` in `~/.warp` or `~/.warp-preview` (macOS), `$XDG_CONFIG_HOME/warp-terminal` or `warp-terminal-preview` (Linux, default `~/.config`), and `%LOCALAPPDATA%\warp\Warp\config` or `WarpPreview\config` (Windows). The Warp Agent CLI's own `settings.toml` and `.mcp.json` are in `~/.warp_cli` (macOS) or a `cli` folder inside the Stable one (Linux, Windows).
 - **Agent files:** `~/.warp/.mcp.json`, `~/.warp/skills`, the CLI's install folder `~/.warp/tui` (`%LOCALAPPDATA%\Warp\tui` on Windows; presence only), `.warp/.mcp.json` at the repository root, and `.warp/skills` and `WARP.md` at each level from the current directory up to that root.
 - **Shared files,** read only once Warp is found another way: `.mcp.json` and `.agents/.mcp.json` at the repository root, project `AGENTS.md` and `~/.agents/AGENTS.md`.
 - **Launchers:** a bare `oz` or `warp` on `PATH` is not evidence, because both names are too generic. `warp` counts only in `~/.local/bin` (`%LOCALAPPDATA%\Warp\bin` on Windows), where its install script puts it.
@@ -87,7 +87,7 @@ Claude Code's project files are found by its own rule for each file:
 - `.claude/settings.json` is read only in the current directory.
 - `.claude/settings.local.json` is read at the repository root and in the current directory (on Windows, only in the current directory).
 - `.claude/skills/`, `.claude/rules/*.md`, `.mcp.json`, `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` are read in the current directory and each parent up to the repository root. Claude Code itself looks above the root for all of these except skills.
-- `AGENTS.md` is listed only when none of those levels has a `CLAUDE.md` or `CLAUDE.local.md`, because Claude Code then reads it instead.
+- `AGENTS.md` and `.claude/AGENTS.md` are listed only when none of those levels has a `CLAUDE.md` or `CLAUDE.local.md`, because Claude Code then reads those instead.
 
 Instructions and rules are listed by name and never opened; `~/.claude/CLAUDE.md` and `~/.claude/rules/*.md` are too. Rules in subfolders of `rules/` and linked rule files are not listed. A project `CLAUDE.md` or `.mcp.json` alone does not make Claude Code appear.
 

@@ -16,6 +16,15 @@ function claudeJson(context: ScanContext): string {
   return override && isAbsolute(override) ? join(override, '.claude.json') : join(context.home, '.claude.json');
 }
 
+const unreadable = (path: string, message: string, kinds: AdapterFinding['kinds']): AdapterFinding => ({
+  code: 'unreadable-directory',
+  severity: 'warning',
+  message,
+  path,
+  toolId: 'claude-code',
+  kinds,
+});
+
 // Plugins synced from the user's claude.ai account: plugins/synced/<account>/<plugin>/.claude-plugin/plugin.json. They
 // are not in `enabledPlugins` or installed_plugins.json. The folder can be an id, so the name comes from the manifest.
 // Dot-folders are Claude Code's own bookkeeping. Layout seen on a real install (2.1.357); it is undocumented.
@@ -23,10 +32,7 @@ async function syncedPluginManifests(context: ScanContext, user: string): Promis
   const findings: AdapterFinding[] = [];
   const folders = async (path: string): Promise<string[]> => {
     const listed = await context.fs.list(path);
-    if (listed.error) {
-      const message = 'plugin directory cannot be read';
-      findings.push({ code: 'unreadable-directory', severity: 'warning', message, path, toolId: 'claude-code', kinds: ['plugin'] });
-    }
+    if (listed.error) findings.push(unreadable(path, 'plugin directory cannot be read', ['plugin']));
     const paths = (listed.value ?? []).filter(name => !name.startsWith('.')).map(name => join(path, name));
     const types = await Promise.all(paths.map(item => context.fs.stat(item)));
     return paths.filter((_, index) => types[index].value === 'directory');
@@ -46,10 +52,13 @@ function systemDir({ env, platform }: ScanContext): string | undefined {
 }
 
 // managed-settings.json, then managed-settings.d/*.json in alphabetical order, and the admin's MCP servers.
-async function managedConfig(context: ScanContext, system: string): Promise<string[]> {
+async function managedConfig(context: ScanContext, system: string): Promise<{ paths: string[]; findings: AdapterFinding[] }> {
   const parts = join(system, 'managed-settings.d');
-  const names = ((await context.fs.list(parts)).value ?? []).filter(name => name.endsWith('.json') && !name.startsWith('.'));
-  return [join(system, 'managed-settings.json'), ...names.map(name => join(parts, name)), join(system, 'managed-mcp.json')];
+  const listed = await context.fs.list(parts);
+  const findings = listed.error ? [unreadable(parts, 'managed settings directory cannot be read', ['mcp', 'plugin', 'hook'])] : [];
+  const names = (listed.value ?? []).filter(name => name.endsWith('.json') && !name.startsWith('.'));
+  const paths = [join(system, 'managed-settings.json'), ...names.map(name => join(parts, name)), join(system, 'managed-mcp.json')];
+  return { paths, findings };
 }
 
 // Claude Code reads the shared project settings.json only in the current directory. It keeps settings.local.json at the
@@ -60,16 +69,19 @@ export async function claudeProjectSettings(context: ScanContext): Promise<strin
   return [join(context.cwd, '.claude', 'settings.json'), ...locals.map(dir => join(dir, '.claude', 'settings.local.json'))];
 }
 
-// Project instructions at each level. Claude Code reads AGENTS.md only when no level has a CLAUDE.md or CLAUDE.local.md.
+// Project instructions at each level. Claude Code reads the AGENTS.md files only when no level has a CLAUDE.md or CLAUDE.local.md.
 async function projectInstructions(context: ScanContext, levels: string[]): Promise<string[]> {
   const own = levels.flatMap(dir => [join(dir, 'CLAUDE.md'), join(dir, '.claude', 'CLAUDE.md'), join(dir, 'CLAUDE.local.md')]);
   const found = await Promise.all(own.map(path => context.fs.stat(path)));
-  return found.some(item => item.value === 'file') ? own : levels.map(dir => join(dir, 'AGENTS.md'));
+  return found.some(item => item.value === 'file')
+    ? own
+    : levels.flatMap(dir => [join(dir, 'AGENTS.md'), join(dir, '.claude', 'AGENTS.md')]);
 }
 
 const agent = agentAdapter('claude-code', 'Claude Code', async context => {
   const user = claudeConfigDir(context);
   const system = systemDir(context);
+  const managed = system ? await managedConfig(context, system) : { paths: [], findings: [] };
   const synced = await syncedPluginManifests(context, user);
   // Claude Code looks above the repository root too, except for skills; the scan stops there, as for other agents.
   const levels = await workspaceDirs(context);
@@ -82,7 +94,7 @@ const agent = agentAdapter('claude-code', 'Claude Code', async context => {
     ),
   ];
   return {
-    findings: synced.findings,
+    findings: [...synced.findings, ...managed.findings],
     projectRoot: levels.at(-1),
     executable: 'claude',
     executableDirs: [{ path: join(context.home, '.local', 'bin'), names: ['claude'] }],
@@ -90,7 +102,7 @@ const agent = agentAdapter('claude-code', 'Claude Code', async context => {
     config: [
       ...at([claudeJson(context), join(user, 'settings.json')], 'user'),
       ...at(await claudeProjectSettings(context), 'project'),
-      ...at(system ? await managedConfig(context, system) : [], 'system'),
+      ...at(managed.paths, 'system'),
       ...synced.manifests,
     ],
     plain: [...at([join(user, 'CLAUDE.md')], 'user'), ...at(system ? [join(system, 'CLAUDE.md')] : [], 'system')],

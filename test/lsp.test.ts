@@ -79,6 +79,28 @@ test('lsp adapter reads the same OpenCode files as the OpenCode adapter', async 
     ]);
   }));
 
+test('an OpenCode server turned off in a closer file is not listed, and one turned on again is', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.git'));
+    const cwd = join(ctx.cwd, 'pkg');
+    await put(join(ctx.home, '.config', 'opencode', 'opencode.json'), { lsp: { a: {}, b: {}, back: { disabled: true } } });
+    await put(join(ctx.cwd, 'opencode.json'), { lsp: { a: {}, c: {}, back: {} } });
+    await put(join(cwd, 'opencode.json'), { lsp: { a: { disabled: true }, back: { disabled: false } } });
+    const { tools } = await lspAdapter.scan({ ...ctx, cwd });
+    assert.deepEqual(lsp(find(tools, 'opencode')), [
+      ['b', 'user'],
+      ['c', 'project'],
+      ['back', 'project'],
+    ]);
+  }));
+
+test('a Crush server turned off in the project stays listed for the user', async () =>
+  fixture(async ctx => {
+    await put(join(ctx.home, '.config', 'crush', 'crush.json'), { lsp: { go: {} } });
+    await put(join(ctx.cwd, 'crush.json'), { lsp: { go: { disabled: true } } });
+    assert.deepEqual(lsp(find((await lspAdapter.scan(ctx)).tools, 'crush')), [['go', 'user']]);
+  }));
+
 test('lsp adapter reads Claude plugins enabled in the settings.local.json at the repository root', async () =>
   fixture(async ctx => {
     await mkdir(join(ctx.cwd, '.git'));

@@ -1598,7 +1598,10 @@ test('OpenCode follows its config folder overrides and lists its instructions, n
     assert.deepEqual(await paths({}), ['.config/opencode/AGENTS.md']);
     assert.deepEqual(await paths({ XDG_CONFIG_HOME: 'relative', OPENCODE_CONFIG_DIR: 'relative' }), ['.config/opencode/AGENTS.md']);
     assert.deepEqual(await paths(xdg), ['xdg/opencode/AGENTS.md']);
-    assert.deepEqual(await paths({ ...xdg, OPENCODE_CONFIG_DIR: join(ctx.home, 'custom') }), ['custom/AGENTS.md']);
+    assert.deepEqual(await paths({ ...xdg, OPENCODE_CONFIG_DIR: join(ctx.home, 'custom') }), [
+      'xdg/opencode/AGENTS.md',
+      'custom/AGENTS.md',
+    ]);
     assert.deepEqual(await paths({ OPENCODE_CONFIG: join(ctx.home, 'extra.json') }), ['extra.json', '.config/opencode/AGENTS.md']);
   }));
 
@@ -2706,6 +2709,10 @@ test('Warp settings are found per platform and channel', async () => {
     ['linux', ['xdg', 'warp-terminal'], { XDG_CONFIG_HOME: 'xdg' }],
     ['win32', ['Local', 'warp', 'Warp', 'config'], { LOCALAPPDATA: 'Local' }],
     ['win32', ['Local', 'warp', 'WarpPreview', 'config'], { LOCALAPPDATA: 'Local' }],
+    ['darwin', ['.warp_cli']],
+    ['linux', ['.config', 'warp-terminal', 'cli']],
+    ['linux', ['xdg', 'warp-terminal', 'cli'], { XDG_CONFIG_HOME: 'xdg' }],
+    ['win32', ['Local', 'warp', 'Warp', 'config', 'cli'], { LOCALAPPDATA: 'Local' }],
   ];
   for (const [platform, folder, env = {}] of cases) {
     await fixture(async ctx => {
@@ -3078,4 +3085,44 @@ test('The Grok Build CLI lists hook events, rules and instructions up to the rep
       'team.md:project',
     ]);
     assert.ok(!JSON.stringify(report).includes('secret-command'));
+  }));
+
+test("The Warp Agent CLI's own MCP servers are listed", async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.config', 'warp-terminal', 'cli', '.mcp.json'), { mcpServers: { cliServer: {} } });
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [warp]), 'warp'), 'mcp'), ['cliServer:user']);
+  }));
+
+test('A Grok Build CLI hook file named plugin.json is not a plugin', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.grok', 'hooks', 'plugin.json'), { hooks: { Stop: [] } });
+    await putFile(join(ctx.home, '.grok', 'hooks', 'review-plugin.json'), { name: 'review', hooks: { SessionStart: [] } });
+    const tool = toolOf(await scan(ctx, [grok]), 'grok');
+    assert.deepEqual(states(tool, 'plugin'), []);
+    assert.deepEqual(states(tool, 'hook'), ['SessionStart', 'Stop']);
+  }));
+
+test('Claude Code lists .claude/AGENTS.md like AGENTS.md', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.claude', 'settings.json'), {});
+    await putFile(join(ctx.cwd, '.claude', 'AGENTS.md'));
+    const instructions = async () =>
+      states(toolOf(await scan(ctx, [claude]), 'claude-code'), 'config').filter(name => name.endsWith('.md'));
+    assert.deepEqual(await instructions(), ['AGENTS.md']);
+    await putFile(join(ctx.cwd, 'CLAUDE.md'));
+    assert.deepEqual(await instructions(), ['CLAUDE.md']);
+  }));
+
+test('Claude Code managed settings that cannot be listed are reported', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.ProgramFiles = join(ctx.home, 'Program Files');
+    const parts = join(ctx.env.ProgramFiles, 'ClaudeCode', 'managed-settings.d');
+    const { fs } = ctx;
+    ctx.fs = { ...fs, list: async path => (path === parts ? { error: 'unreadable' } : fs.list(path)) };
+    const { findings } = await scan(ctx, [claude]);
+    assert.deepEqual(
+      findings.map(f => [f.code, f.path]),
+      [['unreadable-directory', parts]],
+    );
   }));

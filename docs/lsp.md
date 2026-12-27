@@ -40,6 +40,8 @@ Claude Code declares language servers through plugins, so agent-rolecall finds t
 
 ## Findings
 
+OpenCode merges its files, so a server that a closer file turns off with `disabled: true` is not listed, even when a file further up declares it.
+
 Files that the agent's own adapter already reads (OpenCode's and Crush's config, Copilot's `lsp-config.json`) report their problems through that adapter. The LSP-only files report their own, with `kinds: ["lsp"]`:
 
 | Finding             | Severity  | Files                                                                                             |

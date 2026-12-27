@@ -4,13 +4,14 @@ import { agentAdapter, workspaceDirs } from './shared.js';
 import type { Located } from './sink.js';
 import { absolute } from './skill-folders.js';
 
-// OpenCode's user configuration folder: $OPENCODE_CONFIG_DIR, else `opencode` under $XDG_CONFIG_HOME or ~/.config
-// (on every platform).
+// OpenCode's user configuration folder: `opencode` under $XDG_CONFIG_HOME or ~/.config (on every platform).
 function userDir({ env, home }: ScanContext): string {
-  const [custom] = absolute(env.OPENCODE_CONFIG_DIR);
   const [xdg = join(home, '.config')] = absolute(env.XDG_CONFIG_HOME);
-  return custom ?? join(xdg, 'opencode');
+  return join(xdg, 'opencode');
 }
+
+// $OPENCODE_CONFIG_DIR adds a folder that overrides the user and project ones.
+const customDirs = (context: ScanContext): string[] => absolute(context.env.OPENCODE_CONFIG_DIR).filter(dir => dir !== userDir(context));
 
 // The machine-wide folder an administrator sets up. OpenCode takes ProgramData on the Windows system drive.
 function systemDir({ env, platform }: ScanContext): string | undefined {
@@ -20,12 +21,13 @@ function systemDir({ env, platform }: ScanContext): string | undefined {
 }
 
 // Folders laid out like the user folder: config files, skills and plugins. OpenCode looks for `.opencode` up to the
-// filesystem root; the scan stops at the repository root, as for other agents.
+// filesystem root; the scan stops at the repository root, as for other agents. From lowest to highest precedence.
 function configFolders(context: ScanContext, levels: string[]): Located[] {
   const system = systemDir(context);
   return [
     { path: userDir(context), scope: 'user' },
-    ...levels.map(dir => ({ path: join(dir, '.opencode'), scope: 'project' as const })),
+    ...[...levels].reverse().map(dir => ({ path: join(dir, '.opencode'), scope: 'project' as const })),
+    ...customDirs(context).map(path => ({ path, scope: 'user' as const })),
     ...(system ? [{ path: system, scope: 'system' as const }] : []),
   ];
 }
@@ -33,14 +35,16 @@ function configFolders(context: ScanContext, levels: string[]): Located[] {
 const inEach = (folders: Located[], names: string[]): Located[] =>
   folders.flatMap(({ path, scope }) => names.map(name => ({ path: join(path, name), scope })));
 
-// Every `opencode.json[c]` that applies, also read by the --lsp adapter.
+// Every `opencode.json[c]` that applies, from lowest to highest precedence; also read by the --lsp adapter.
 export async function opencodeConfigFiles(context: ScanContext): Promise<Located[]> {
   const levels = await workspaceDirs(context);
-  const user = userDir(context);
-  const projects = levels.filter(dir => dir !== user).map(path => ({ path, scope: 'project' as const }));
+  const [user, ...folders] = configFolders(context, levels);
+  const projects = levels.filter(dir => dir !== user.path).map(path => ({ path, scope: 'project' as const }));
+  const names = ['opencode.json', 'opencode.jsonc'];
   return [
-    ...inEach([...configFolders(context, levels), ...projects], ['opencode.json', 'opencode.jsonc']),
+    ...inEach([user], names),
     ...absolute(context.env.OPENCODE_CONFIG).map(path => ({ path, scope: 'user' as const })),
+    ...inEach([...projects.reverse(), ...folders], names),
   ];
 }
 
@@ -53,7 +57,7 @@ export const opencodeAdapter = agentAdapter('opencode', 'OpenCode', async contex
     // The install script's folder, which may not be on PATH.
     executableDirs: [{ path: join(context.home, '.opencode', 'bin'), names }],
     config: await opencodeConfigFiles(context),
-    plain: [{ path: join(userDir(context), 'AGENTS.md'), scope: 'user' }],
+    plain: [userDir(context), ...customDirs(context)].map(dir => ({ path: join(dir, 'AGENTS.md'), scope: 'user' })),
     skills: inEach(folders, ['skills', 'skill']),
     plugins: inEach(folders, ['plugins', 'plugin']),
     shared: { plain: levels.map(dir => ({ path: join(dir, 'AGENTS.md'), scope: 'project' })) },

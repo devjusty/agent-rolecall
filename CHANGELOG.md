@@ -6,7 +6,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ### Added
 
-- **Warp:** the Warp app, Warp Agent CLI and Oz CLI are now detected as one entry, with Warp's MCP servers, skills and `WARP.md` rules. Warp is both an agent and a developer tool, so `--agents` and `--developer-tools` both include it; a full report lists it once, under agents.
+- **Warp:** the Warp app, Warp Agent CLI and Oz CLI are now detected as one entry, with Warp's MCP servers, skills and `WARP.md` rules, including the Agent CLI's own settings and MCP servers. Warp is both an agent and a developer tool, so `--agents` and `--developer-tools` both include it; a full report lists it once, under agents.
 - **`alsoCategory` in JSON:** a tool that belongs to both categories carries this optional field: Warp, Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf). `schemaVersion` does not change.
 - **Codex hooks:** hook events are now listed from `hooks.json` and the `[hooks]` table of `config.toml` in `~/.codex` (or `CODEX_HOME`), project `.codex/` and the admin folder. Only events Codex supports are listed; commands are never shown.
 - **Codex plugins:** plugins set in Codex's `config.toml` are now listed by name.
@@ -15,7 +15,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **Claude Desktop** is now detected as its own entry, with the MCP servers in its `claude_desktop_config.json`.
 - **Claude Code installs:** the native installer's version is now shown (`via native-installer`), and the Homebrew casks `claude-code` and `claude-code@latest` and the dpkg/rpm package `claude-code` are recognized.
 - **Turned-off items in Claude Code:** plugins, skills, MCP servers and hooks that its settings turn off are marked `(off)`, with `disabled: true` in JSON. Turned-off plugins were left out before.
-- **Claude Code instructions, rules and admin folder:** `CLAUDE.md`, `CLAUDE.local.md` and `.claude/rules/*.md` are now listed by name, and the settings, MCP servers, skills and instructions an administrator installs are read.
+- **Claude Code instructions, rules and admin folder:** `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` (when Claude Code reads it) and `.claude/rules/*.md` are now listed by name, and the settings, MCP servers, skills and instructions an administrator installs are read.
 - **OpenCode Desktop** is now detected as its own entry: its app on macOS, Windows and Linux, its Homebrew cask, and its data folder.
 - **OpenCode V2:** the npm/pnpm package `@opencode/cli`, the Homebrew formula `opencode-v2`, the `opencode2` command and the install script's `~/.opencode/bin` folder are now recognized.
 - **OpenCode configuration:** `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG` and `XDG_CONFIG_HOME` are now followed, the admin folder and the `skill/` folder are read, and `AGENTS.md` is listed by name.
@@ -39,6 +39,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - Files in `.cursor/rules` that the Grok Build app ignores (anything but `.mdc`) are no longer listed.
 - The `cursor-agent` link that the unified Grok Build installer adds is no longer reported as the Grok Build Agent CLI.
 - The Grok Build Agent CLI's configuration is now found in `$XDG_CONFIG_HOME/cursor`.
+- With `--lsp`, an OpenCode server that a closer configuration file turns off is no longer listed.
 - Claude Code project files are now found when the command runs from a subfolder, by Claude Code's own rule for each file, also with `--lsp`.
 - OpenCode MCP servers written in the V1 form (directly under `mcp`) are now listed.
 - An OpenCode plugin entry that removes a plugin (`-name`) is no longer listed as a plugin.

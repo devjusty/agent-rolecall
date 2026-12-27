@@ -79,6 +79,7 @@
   - **Profiles:** read `~/.codex/<name>.config.toml`, which can add MCP servers. They apply only when the profile is selected, so label them with it.
   - **Project trust:** say when Codex ignores a project's `.codex/` files because the project is not trusted (`[projects."<path>"] trust_level`).
   - **Windows:** check the installer's `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin` for a launcher off `PATH`, and stop reading `managed_config.toml` there, because Codex ignores it on Windows.
+  - **Plugin default across files:** check in Codex's source whether `[plugins._default] enabled = false` in the user `config.toml` also turns off plugins that a project's `config.toml` lists without `enabled`; today they are listed as on.
   - **Linked worktrees:** Codex takes project hooks from the main checkout; follow it there.
   - **Desktop app:** recognize the Homebrew cask `codex-app` (deprecated) and research the app's other install methods.
   - **Plugin contents:** list the skills, MCP servers and hooks inside each plugin under `~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/`, and installed plugins that `config.toml` does not name (find out how Codex records those first).
@@ -198,7 +199,7 @@ Known coverage gaps remain for these additions; most detections have fixture cov
   - Scoop (`~/scoop/apps/<app>/current`), winget and Chocolatey installs are not read.
   - Goose: `%APPDATA%\Block\goose\config\config.yaml` is checked, but that path is not verified against source, and recipes there are not read.
   - Suspected, not checked against source: Crush (`%LOCALAPPDATA%\crush`?), and Amp uses `~/.config/amp` in its adapter, which may not be its Windows config folder.
-  - Desktop apps installed under `%LOCALAPPDATA%\Programs\...` with no launcher on `PATH` are missed (VS Code excepted: its `%APPDATA%` profiles are read).
+  - Desktop apps installed under `%LOCALAPPDATA%\Programs\...` with no launcher on `PATH` are missed (except VS Code, whose `%APPDATA%` profiles are read, and OpenCode Desktop, whose app folder is checked).
   - Only the installer's npm prefix `%APPDATA%\npm` is read; a prefix set in a user's `.npmrc` is not followed (`.npmrc` can hold tokens).
   - Covered: dot-folders in the home folder (`~/.claude`, `~/.codex`, ...), `PATHEXT` executables, `%APPDATA%\npm`, pnpm (`%LOCALAPPDATA%\pnpm`) fnm (`%APPDATA%\fnm`) and nvm-windows globals, Volta, mise, VS Code, the Codex admin folder, Ollama, LM Studio, Herdr, 9Router, Headroom Desktop, CodeRabbit and Beads Windows folders.
 
