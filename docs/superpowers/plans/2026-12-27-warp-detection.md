@@ -33,11 +33,13 @@
 ### Task 1: Second category, from catalog to report
 
 **Files:**
+
 - Modify: `src/model.ts` (`Tool`), `src/catalog.ts`, `src/scan.ts`, `src/view.ts`
 - Modify: `src/render/shared.ts`, `src/render/terminal.ts`, `src/render/markdown.ts`, `src/render/html.ts`
 - Test: `test/sources.test.ts`, `test/view.test.ts`, `test/render.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing new.
 - Produces:
   - `Tool.alsoCategory?: Tool['category']` and `CatalogEntry.alsoCategory?: Tool['category']`
@@ -87,11 +89,11 @@ Build a report from `sample()` plus `{ ...tool('warp', 'agent', [component('mcp'
 
 `'a tool with a second category is listed and counted once'`: a report holding only a config-only Warp tool (`installed: false`, `alsoCategory: 'developer-tool'`), rendered with three `view` values:
 
-| `report.view` | Terminal | `summaryLine` starts with |
-| --- | --- | --- |
-| absent | matches `/Warp\s+config only \(also a developer tool\)/` and `/Developer tools: none detected/` | `1 agent, 0 developer tools` |
-| `['developer-tools']` | matches `/Warp\s+config only \(also an agent\)/` | `0 agents, 1 developer tool` |
-| `['agents', 'developer-tools']` | same as absent | `1 agent, 0 developer tools` |
+| `report.view`                   | Terminal                                                                                        | `summaryLine` starts with    |
+| ------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------- |
+| absent                          | matches `/Warp\s+config only \(also a developer tool\)/` and `/Developer tools: none detected/` | `1 agent, 0 developer tools` |
+| `['developer-tools']`           | matches `/Warp\s+config only \(also an agent\)/`                                                | `0 agents, 1 developer tool` |
+| `['agents', 'developer-tools']` | same as absent                                                                                  | `1 agent, 0 developer tools` |
 
 For the absent view, also assert that Markdown contains `## Agents (1)` and `## Developer tools (0)`, that HTML contains `Agents (1)` and `Developer tools (0)`, that both contain `also a developer tool`, and that JSON keeps `alsoCategory`.
 
@@ -131,11 +133,13 @@ git commit -m "feat: support tools that are both agent and developer tool"
 ### Task 2: Warp adapter and MCP keys
 
 **Files:**
+
 - Create: `src/adapters/warp.ts`
 - Modify: `src/adapters/config-parsers.ts`, `src/cli.ts` (import, and register after `kiro`)
 - Test: `test/adapters.test.ts`
 
 **Interfaces:**
+
 - Consumes: the `warp` catalog entry (Task 1); `agentAdapter()` and `workspaceDirs()` from `src/adapters/shared.ts`.
 - Produces: `warpAdapter`, built with `agentAdapter('warp', 'Warp', ...)`.
 
@@ -160,7 +164,7 @@ const layouts = [
 ];
 ```
 
-   Also `{ one: { url: 'https://secret.invalid' } }` lists `one`, `{ mcpServers: {} }` lists nothing, and no report contains `secret`.
+Also `{ one: { url: 'https://secret.invalid' } }` lists `one`, `{ mcpServers: {} }` lists nothing, and no report contains `secret`.
 5. `'Warp settings never declare MCP servers'`: a `settings.toml` with `[tools]\ncommand = "x"\n` lists no `mcp` component.
 6. `'Warp reads project files from the repository root down'`: put `.git/` in `ctx.cwd` and scan with `cwd` set to `<repo>/ui`. Create `.warp/.mcp.json` (server `root`), `.warp/skills/a/SKILL.md` and `WARP.md` at the root, and `.warp/.mcp.json` (server `nested`), `.warp/skills/b/SKILL.md` and `WARP.md` in `ui`. Expect the MCP server `root` only, skills `a` and `b`, two `WARP.md` config components, all with scope `project`.
 7. `'Warp in the home folder is not also a project'`: `cwd = home`, with `~/.warp/.mcp.json` (server `one`) and `~/.warp/skills/a/SKILL.md`. Expect one `mcp` and one `skill` component, both with scope `user`.
@@ -214,9 +218,11 @@ git commit -m "feat: detect Warp, its agent CLI, MCP servers, skills and rules"
 ### Task 3: Documentation and final checks
 
 **Files:**
+
 - Modify: `README.md`, `CHANGELOG.md`, `AGENTS.md`, `docs/agents.md`, `docs/developer-tools.md`, `docs/mcp.md`, `docs/skills.md`, `docs/lsp.md`, `docs/development/ROADMAP.md`
 
 **Interfaces:**
+
 - Consumes: the behavior of Tasks 1 and 2.
 - Produces: nothing used by code.
 

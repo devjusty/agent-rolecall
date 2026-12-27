@@ -21,6 +21,8 @@ Agent Rolecall recognizes these developer tools:
 | Visual Studio Code                                                                                      | `code`                                                                                                   | Homebrew cask `visual-studio-code`; dpkg/rpm `code`                     |
 | Visual Studio Code Insiders                                                                             | `code-insiders`                                                                                          | Homebrew cask `visual-studio-code@insiders`; dpkg/rpm `code-insiders`   |
 
+Warp is also a developer tool, but is listed with the agents because it has one built in; see [Coding agents](agents.md). `--developer-tools` includes it.
+
 An em dash means this scanner has no package mapping or executable check for that entry; it does not mean the product cannot be installed another way.
 
 ## Footprint detection and limitations

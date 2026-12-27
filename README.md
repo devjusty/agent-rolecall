@@ -78,7 +78,7 @@ agent-rolecall --version
 
 ### Focus flags
 
-Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear; component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
+Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear; component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up. A tool that is both an agent and a developer tool (Warp) is included by either tool flag:
 
 ```sh
 agent-rolecall --agents --skills                    # agents' skills only
@@ -92,7 +92,7 @@ The HTML report is self-contained and can be opened locally. Markdown and HTML i
 
 ## What it recognizes
 
-Coding agents: Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, GitHub Copilot in VS Code, Goose, Amp, and Kiro. See [Coding agents](docs/agents.md) for detection sources and caveats, and [MCP servers](docs/mcp.md) for which MCP configuration files are read.
+Coding agents: Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, GitHub Copilot in VS Code, Goose, Amp, Kiro, and Warp (also a developer tool). See [Coding agents](docs/agents.md) for detection sources and caveats, and [MCP servers](docs/mcp.md) for which MCP configuration files are read.
 
 Developer tools: 9Router, Agent Browser, Archon, Beads, CodeRabbit CLI, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent (OmO), Ollama, and Visual Studio Code (and Insiders). See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
 
@@ -104,7 +104,7 @@ The scan checks supported files and directories for configuration, skills, hooks
 - **Components** are named skills, hooks, plugins, configured MCP servers, or configuration artifacts. An MCP component is only a declaration name; a component marked `unverified` is not proof it will run.
 - **Findings** carry `info`, `warning`, or `error` severity. Examples include malformed or unreadable configuration, missing skill references, unavailable package sources, and detector failures. Inspect the message and path rather than treating a count alone as a verdict. A problem in a file that several tools read (such as a malformed project `.mcp.json`) is reported once, naming each tool (JSON: `toolIds`, a sorted list; absent for scan-wide findings).
 - **Comparison** summarizes each detected tool's presence, capabilities, and counts of its findings by severity; it does not compare raw configuration values.
-- **JSON** has `schemaVersion: 1` and top-level `generatedAt`, `scope`, `tools`, `findings`, and `comparison` fields. Use the schema version when consuming it programmatically.
+- **JSON** has `schemaVersion: 1` and top-level `generatedAt`, `scope`, `tools`, `findings`, and `comparison` fields. Use the schema version when consuming it programmatically. A tool's `category` is `agent` or `developer-tool`; a tool that is both also has `alsoCategory`.
 
 ## Ask your coding agent
 
