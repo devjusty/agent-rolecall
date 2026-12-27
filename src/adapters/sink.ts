@@ -13,6 +13,8 @@ export type Sink = {
   offServers?: { name: string; file?: string }[];
   // On/off settings for plugins listed from their own manifests, by name.
   pluginStates?: Map<string, boolean>;
+  // On/off lists for plugins that are off unless a list turns them on, by name.
+  pluginLists?: { name: string; enabled: boolean; source: Evidence }[];
   // The last setting read that turns all hooks on or off.
   hooksOff?: { off: boolean; scope: Evidence['scope'] };
   // The folder the tool keys its per-project settings by, when that is not the current directory.

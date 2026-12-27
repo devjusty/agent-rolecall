@@ -2894,3 +2894,188 @@ test('A relative XDG_CONFIG_HOME is ignored for Warp settings', async () =>
     await putFile(join(ctx.home, '.config', 'warp-terminal', 'settings.toml'), '[general]\n');
     assert.equal(toolOf(await scan(ctx, [warp]), 'warp').footprint, true);
   }));
+
+test('Grok Build desktop reads project files up to the repository root, .mdc rules and instructions', async () =>
+  fixture(async ctx => {
+    const root = ctx.cwd;
+    ctx.cwd = join(root, 'pkg');
+    await mkdir(join(root, '.git'));
+    await mkdir(ctx.cwd);
+    await putFile(join(root, 'AGENTS.md'));
+    await putFile(join(root, 'CLAUDE.md'));
+    // Files other clients read do not show the app on their own.
+    assert.deepEqual((await scan(ctx, [cursor])).tools, []);
+    await putFile(join(root, '.cursorrules'));
+    await putFile(join(root, '.cursor', 'mcp.json'), { mcpServers: { rootServer: {} } });
+    await putFile(join(root, '.cursor', 'hooks.json'), { hooks: { stop: [] } });
+    await putFile(join(root, '.cursor', 'skills', 'deploy', 'SKILL.md'));
+    await putFile(join(root, '.cursor', 'rules', 'style.mdc'));
+    await putFile(join(root, '.cursor', 'rules', 'ignored.md'));
+    await putFile(join(ctx.cwd, '.cursor', 'rules', 'pkg.mdc'));
+    await putFile(join(ctx.home, '.cursor', 'rules', 'mine.mdc'));
+    const tool = toolOf(await scan(ctx, [cursor]), 'cursor');
+    assert.deepEqual(scoped(tool, 'mcp'), ['rootServer:project']);
+    assert.deepEqual(scoped(tool, 'hook'), ['stop:project']);
+    assert.deepEqual(scoped(tool, 'skill'), ['deploy:project']);
+    assert.deepEqual(scoped(tool, 'config'), [
+      '.cursorrules:project',
+      'AGENTS.md:project',
+      'CLAUDE.md:project',
+      'hooks.json:project',
+      'mcp.json:project',
+      'mine.mdc:user',
+      'pkg.mdc:project',
+      'style.mdc:project',
+    ]);
+  }));
+
+test('Grok Build desktop reads the hooks an administrator sets', async () =>
+  fixture(async ctx => {
+    // /etc/cursor and /Library elsewhere cannot be created in a test.
+    ctx.platform = 'win32';
+    ctx.env.ProgramData = join(ctx.home, 'ProgramData');
+    await putFile(join(ctx.env.ProgramData, 'Cursor', 'hooks.json'), { hooks: { sessionStart: [] } });
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [cursor]), 'cursor'), 'hook'), ['sessionStart:system']);
+  }));
+
+test('The Grok Build agent CLI reads the repository root MCP file and marks servers turned off for the project', async () =>
+  fixture(async ctx => {
+    const root = join(ctx.cwd, 'My repo__x.y');
+    ctx.cwd = join(root, 'pkg');
+    await mkdir(join(root, '.git'), { recursive: true });
+    await putFile(join(ctx.home, '.cursor', 'cli-config.json'), {});
+    await putFile(join(ctx.home, '.cursor', 'mcp.json'), { mcpServers: { userServer: {} } });
+    await putFile(join(root, '.cursor', 'mcp.json'), { mcpServers: { a: {}, b: {} } });
+    await putFile(join(ctx.cwd, '.cursor', 'mcp.json'), { mcpServers: { notRead: {} } });
+    const folder = root.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    assert.ok(folder.endsWith('-My-repo-x-y'));
+    const list = join(ctx.home, '.cursor', 'projects', folder, 'mcp-disabled.json');
+    await putFile(list, '["b","userServer",7]');
+    const tool = toolOf(await scan(ctx, [cursorAgent]), 'cursor-agent');
+    assert.deepEqual(states(tool, 'mcp'), ['a', 'b (off)', 'userServer (off)']);
+    await putFile(list, '{');
+    const broken = await scan(ctx, [cursorAgent]);
+    assert.deepEqual(states(toolOf(broken, 'cursor-agent'), 'mcp'), ['a', 'b', 'userServer']);
+    assert.ok(broken.findings.some(f => f.code === 'malformed-config' && f.toolIds?.includes('cursor-agent')));
+  }));
+
+test('The Grok Build agent CLI follows its config folder overrides', async () =>
+  fixture(async ctx => {
+    const found = async (env: NodeJS.ProcessEnv) =>
+      (await scan({ ...ctx, env: { PATH: '', ...env } }, [cursorAgent])).tools.flatMap(tool =>
+        tool.evidence.map(e => relative(ctx.home, e.path)),
+      );
+    const file = 'cli-config.json';
+    await putFile(join(ctx.home, 'xdg', 'cursor', file), {});
+    await putFile(join(ctx.home, 'moved', file), {});
+    const XDG_CONFIG_HOME = join(ctx.home, 'xdg');
+    assert.deepEqual(await found({ XDG_CONFIG_HOME: 'relative' }), []);
+    assert.deepEqual(await found({ XDG_CONFIG_HOME }), [join('xdg', 'cursor', file)]);
+    assert.deepEqual(await found({ XDG_CONFIG_HOME, CURSOR_CONFIG_DIR: join(ctx.home, 'moved') }), [join('moved', file)]);
+  }));
+
+// An executable file, and a link to it (or to any raw target).
+async function putProgram(path: string) {
+  await putFile(path, '#!/bin/sh\nexit 4\n');
+  await chmod(path, 0o755);
+}
+async function putLink(target: string, path: string) {
+  await mkdir(dirname(path), { recursive: true });
+  await symlink(target, path);
+}
+
+test('The Grok Build agent CLI reports its version from the launcher link', async () =>
+  fixture(async ctx => {
+    const program = join(ctx.home, '.local', 'share', 'cursor-agent', 'versions', '2026.12.23-045d656', 'cursor-agent');
+    await putProgram(program);
+    await putLink(program, join(ctx.home, '.local', 'bin', 'cursor-agent'));
+    const tool = toolOf(await scan(ctx, [cursorAgent, grok]), 'cursor-agent');
+    assert.deepEqual([tool.installed, tool.version, tool.installSources], [true, '2026.12.23-045d656', ['native-installer']]);
+  }));
+
+test('The unified Grok Build installer counts as the Grok Build CLI, not the old Cursor CLI', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, '.local', 'bin');
+    const grokBin = join(ctx.home, '.grok', 'bin');
+    ctx.env.PATH = bin;
+    await putProgram(join(ctx.home, '.grok', 'downloads', 'agent-host-2.0.25-macos-aarch64'));
+    await putLink('../downloads/agent-host-2.0.25-macos-aarch64', join(grokBin, 'agent-host'));
+    await putLink('agent-host', join(grokBin, 'grok'));
+    await putLink(join(grokBin, 'agent-host'), join(bin, 'agent-host'));
+    await putLink(join(grokBin, 'grok'), join(bin, 'grok'));
+    await putLink('agent-host', join(bin, 'cursor-agent'));
+    const { tools } = await scan(ctx, [cursorAgent, grok]);
+    assert.deepEqual(
+      tools.map(t => [t.id, t.installed, t.version, t.installSources]),
+      [['grok', true, '2.0.25', ['native-installer']]],
+    );
+  }));
+
+test('The Grok Build CLI marks servers, skills and plugins that its config turns off', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.grok');
+    await putFile(
+      join(user, 'config.toml'),
+      [
+        'disabled_mcp_servers = ["listed", "fromCursor"]',
+        '[mcp_servers.on]\ncommand = "x"',
+        '[mcp_servers.off]\ncommand = "x"\nenabled = false',
+        '[mcp_servers.listed]\ncommand = "x"',
+        '[skills]\ndisabled = ["wip"]',
+        '[plugins]\nenabled = ["mine", "user/a1b2/both", "installed"]\ndisabled = ["both"]',
+      ].join('\n'),
+    );
+    await putFile(join(ctx.home, '.cursor', 'mcp.json'), { mcpServers: { fromCursor: {} } });
+    for (const skill of ['wip', 'ready']) await putFile(join(user, 'skills', skill, 'SKILL.md'));
+    for (const plugin of ['mine', 'both', 'copied', 'marketplaces']) await mkdir(join(user, 'plugins', plugin), { recursive: true });
+    await putFile(join(user, 'plugins', 'known_marketplaces.json'), {});
+    // A repository turns on its own plugins only.
+    await putFile(join(ctx.cwd, '.grok', 'config.toml'), '[plugins]\nenabled = ["team", "copied"]\n');
+    await mkdir(join(ctx.cwd, '.grok', 'plugins', 'team'), { recursive: true });
+    const tool = toolOf(await scan(ctx, [grok]), 'grok');
+    assert.deepEqual(states(tool, 'mcp'), ['fromCursor (off)', 'listed (off)', 'off (off)', 'on']);
+    assert.deepEqual(states(tool, 'skill'), ['ready', 'wip (off)']);
+    assert.deepEqual(states(tool, 'plugin'), ['both (off)', 'copied (off)', 'installed', 'mine', 'team']);
+  }));
+
+test('The Grok Build CLI lists hook events, rules and instructions up to the repository root', async () =>
+  fixture(async ctx => {
+    const root = ctx.cwd;
+    const user = join(ctx.home, '.grok');
+    ctx.cwd = join(root, 'pkg');
+    await mkdir(join(root, '.git'));
+    await mkdir(ctx.cwd);
+    await putFile(join(root, 'AGENTS.md'));
+    assert.deepEqual((await scan(ctx, [grok])).tools, []);
+    await putFile(join(user, 'hooks', 'audit.json'), { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'secret-command' }] }] } });
+    await putFile(join(user, 'hooks', 'audit.sh'));
+    await putFile(join(user, 'config.toml'), '[[hooks.PreToolUse]]\nmatcher = "Bash"\n');
+    await putFile(join(user, 'managed_config.toml'), '[mcp_servers.company]\ncommand = "x"\n');
+    await putFile(join(user, 'AGENTS.md'));
+    await putFile(join(user, 'rules', 'mine.md'));
+    // Hooks in a project config.toml are not read by Grok.
+    await putFile(join(root, '.grok', 'config.toml'), '[mcp_servers.team]\ncommand = "x"\n[[hooks.Notification]]\n');
+    await putFile(join(root, '.grok', 'hooks', 'team.json'), { hooks: { SessionStart: [] } });
+    await putFile(join(root, '.grok', 'rules', 'team.md'));
+    await putFile(join(root, '.grok', 'rules', 'notes.txt'));
+    await putFile(join(root, '.grok', 'skills', 'deploy', 'SKILL.md'));
+    await putFile(join(root, '.cursor', 'mcp.json'), { mcpServers: { cursorRoot: {} } });
+    const report = await scan(ctx, [grok]);
+    const tool = toolOf(report, 'grok');
+    assert.deepEqual(scoped(tool, 'hook'), ['PreToolUse:user', 'SessionStart:project', 'Stop:user']);
+    assert.deepEqual(scoped(tool, 'mcp'), ['company:user', 'cursorRoot:project', 'team:project']);
+    assert.deepEqual(scoped(tool, 'skill'), ['deploy:project']);
+    assert.deepEqual(scoped(tool, 'config'), [
+      'AGENTS.md:project',
+      'AGENTS.md:user',
+      'audit.json:user',
+      'config.toml:project',
+      'config.toml:user',
+      'managed_config.toml:user',
+      'mcp.json:project',
+      'mine.md:user',
+      'team.json:project',
+      'team.md:project',
+    ]);
+    assert.ok(!JSON.stringify(report).includes('secret-command'));
+  }));

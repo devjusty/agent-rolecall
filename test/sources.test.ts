@@ -58,6 +58,11 @@ test('classifies only curated package IDs without cross-product aliasing', () =>
   assert.equal(classify('pnpm', 'react-doctor')?.id, 'react-doctor');
   assert.equal(classify('npm', 'oxlint-plugin-react-doctor'), undefined);
   assert.equal(classify('homebrew-cask', 'cursor')?.id, 'cursor');
+  assert.equal(classify('homebrew-cask', 'grok-build-app')?.id, 'cursor');
+  assert.equal(classify('homebrew-cask', 'cursor-cli')?.id, 'cursor-agent');
+  assert.equal(classify('homebrew-cask', 'grok-build')?.id, 'grok');
+  assert.equal(classify('npm', '@xai-official/grok')?.id, 'grok');
+  assert.equal(classify('pnpm', '@xai-official/grok')?.id, 'grok');
   assert.equal(classify('npm', 'unrelated'), undefined);
   assert.equal(classify('npm', 'grok'), undefined);
   assert.equal(classify('npm', 'herdr'), undefined);

@@ -28,6 +28,8 @@ type Locations = {
   // they never create a footprint.
   shared?: { config?: Located[]; plain?: Located[]; skills?: Located[]; rules?: Located[]; plugins?: Located[] };
   projectRoot?: string;
+  // MCP servers turned off by name in a file that is not one of these locations.
+  offServers?: string[];
   // Problems met while working out these locations, e.g. a parent folder that cannot be listed.
   findings?: AdapterFinding[];
 };
@@ -74,12 +76,17 @@ async function scanConfig(id: string, context: ScanContext, sink: Sink, location
 }
 
 // Tools that read only one type of file from their rules folders.
-const ruleExtension: Record<string, string> = { codex: '.rules', 'claude-code': '.md' };
+const ruleExtension: Record<string, string> = { codex: '.rules', 'claude-code': '.md', cursor: '.mdc', grok: '.md' };
 
-// Plugins/rules/hooks accept any entry except where a tool only accepts a type (Gemini extensions are dirs, rules are files).
+// Tools whose plugins are always folders (Gemini calls them extensions).
+const folderPlugins = new Set(['gemini-cli', 'grok']);
+
+// Plugins/rules/hooks accept any entry except where a tool only accepts a type.
 function acceptsEntry(id: string, kind: DirectoryKind, entry: string, type: string | undefined): boolean {
   if (kind === 'config') return type === 'file' && entry.endsWith(ruleExtension[id] ?? '');
-  return !(kind === 'plugin' && id === 'gemini-cli') || type === 'directory';
+  if (kind !== 'plugin' || !folderPlugins.has(id)) return true;
+  // Grok Build keeps its marketplaces' own files beside the plugins.
+  return type === 'directory' && !(id === 'grok' && entry === 'marketplaces');
 }
 
 async function addEntry(
@@ -176,6 +183,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
         capabilities: new Set(),
         findings: [...(found.findings ?? [])],
         projectRoot: found.projectRoot,
+        offServers: found.offServers?.map(name => ({ name })),
       };
       await scanExecutables(id, context, sink, found);
       await scanData(id, context, sink, found.data ?? []);

@@ -108,6 +108,13 @@ function antigravityHooks(object: Json, source: Evidence, sink: Sink, path: stri
   for (const event of events) addHook(sink, source, event);
 }
 
+// Grok Build reads hooks from its hook files and its own config files, but not from a project's config.toml.
+function grokHooks(object: Json, source: Evidence, sink: Sink, path: string): void {
+  const { hooks } = object;
+  if (!isObject(hooks) || (source.scope === 'project' && basename(path) === 'config.toml')) return;
+  addHooks(object, source, sink, key => (Array.isArray(hooks[key]) ? key : undefined));
+}
+
 const hookParsers: Record<string, Parser> = {
   'claude-code': (object, source, sink) => addHooks(object, source, sink),
   cursor: (object, source, sink) => {
@@ -117,6 +124,7 @@ const hookParsers: Record<string, Parser> = {
   crush: (object, source, sink) =>
     addHooks(object, source, sink, key => crushEvents.find(name => name.toLowerCase() === key.replaceAll('_', '').toLowerCase())),
   codex: (object, source, sink) => addHooks(object, source, sink, allowlist(codexEvents)),
+  grok: grokHooks,
   'gemini-cli': (object, source, sink) => addHooks(object, source, sink, allowlist(geminiEvents)),
   antigravity: antigravityHooks,
   'antigravity-ide': antigravityHooks,
@@ -179,6 +187,24 @@ function claudePlugins(plugins: Json, source: Evidence, sink: Sink): void {
   }
 }
 
+// What a Grok Build config file turns on or off. A project's file sets only plugins. A plugin is listed by name or as
+// `<scope>/<hash>/<name>`. A server that requirements.toml turns off is off in every file.
+function grokOffSettings(object: Json, source: Evidence, sink: Sink, path: string): void {
+  if (!path.endsWith('.toml')) return;
+  const plugins = serverMap(object, 'plugins') ?? {};
+  const entries = (list: unknown, enabled: boolean) =>
+    strings(list).map(id => ({ name: pluginIdentifier(id.slice(id.lastIndexOf('/') + 1)), enabled, source }));
+  sink.pluginLists = [...(sink.pluginLists ?? []), ...entries(plugins.enabled, true), ...entries(plugins.disabled, false)];
+  if (source.scope === 'project') return;
+  const skills = strings(serverMap(object, 'skills')?.disabled).map(name => ({ name, enabled: false }));
+  sink.skillRules = [...(sink.skillRules ?? []), ...skills];
+  const servers = serverMap(object, 'mcp_servers') ?? {};
+  const pinned = basename(path) === 'requirements.toml' ? Object.keys(servers).filter(name => isTurnedOff(servers[name])) : [];
+  sink.offServers = [...(sink.offServers ?? []), ...[...strings(object.disabled_mcp_servers), ...pinned].map(name => ({ name }))];
+}
+
+const isTurnedOff = (server: unknown): boolean => isObject(server) && server.enabled === false;
+
 const pluginParsers: Record<string, Parser> = {
   codex: (object, source, sink, path, home) => {
     if (basename(path) !== 'config.toml') return;
@@ -191,6 +217,7 @@ const pluginParsers: Record<string, Parser> = {
     claudeOffSettings(object, source, sink);
     if (isObject(object.enabledPlugins)) claudePlugins(object.enabledPlugins, source, sink);
   },
+  grok: grokOffSettings,
   opencode: (object, source, sink) => {
     for (const list of [object.plugin, object.plugins]) {
       if (!Array.isArray(list)) continue;
@@ -292,6 +319,6 @@ export function parseConfig(
   const managed = id === 'claude-code' && source.scope === 'system' ? serverMap(object, 'managedMcpServers') : undefined;
   if (managed) addMcpServers(sink, source, managed);
   const servers = mcpServersFor(id, path, object);
-  const isOff = id === 'codex' ? (server: Json) => server.enabled === false : undefined;
+  const isOff = id === 'codex' || id === 'grok' ? isTurnedOff : undefined;
   if (servers) addMcpServers(sink, source, servers, undefined, isOff);
 }

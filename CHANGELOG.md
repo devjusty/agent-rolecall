@@ -20,6 +20,9 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **OpenCode V2:** the npm/pnpm package `@opencode/cli`, the Homebrew formula `opencode-v2`, the `opencode2` command and the install script's `~/.opencode/bin` folder are now recognized.
 - **OpenCode configuration:** `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG` and `XDG_CONFIG_HOME` are now followed, the admin folder and the `skill/` folder are read, and `AGENTS.md` is listed by name.
 - **Turned-off MCP servers in OpenCode** are marked `(off)`, with `disabled: true` in JSON.
+- **Grok Build installs:** the Homebrew casks `grok-build` and `cursor-cli` and the npm/pnpm package `@xai-official/grok` are now recognized, and the versions of xAI's and Cursor's own installers are shown (`via native-installer`).
+- **Turned-off items in Grok Build:** MCP servers, skills and plugins the Grok Build CLI's configuration turns off, and MCP servers turned off with `cursor-agent mcp disable`, are marked `(off)`, with `disabled: true` in JSON.
+- **Grok Build rules, instructions and admin files:** `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `~/.cursor/rules` and `.grok/rules` are now listed by name, and the administrator's hooks and Grok configuration are read.
 - **Claude Code synced plugins:** plugins synced from a claude.ai account (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) are now listed by the name in their manifest.
 - **Impeccable** ([pbakaus/impeccable](https://github.com/pbakaus/impeccable)) is now a recognized developer tool: its `impeccable` command, npm/pnpm package, `~/.impeccable` folder (or `IMPECCABLE_HOME`), project `.impeccable/config.json`, and its skill in the user and project skills folders its installer writes to, or Codex's and GitHub Copilot's own.
 - **React Doctor** ([millionco/react-doctor](https://github.com/millionco/react-doctor)) is now a recognized developer tool: its `react-doctor` command, npm/pnpm package, project `doctor.config.*` (or `react-doctor.config.json`), and its skill in the user and project skills folders.
@@ -31,6 +34,11 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 ### Fixed
 
 - Codex project files (`.codex/`) and shared `.agents/skills` folders are now found at each level up to the repository root when the command runs from a subfolder.
+- Grok Build project files (`.cursor/`, `.grok/`) are now found when the command runs from a subfolder. The Grok Build Agent CLI's project MCP servers come only from the repository root, as in the tool itself.
+- Grok Build CLI hooks are now listed by event instead of by file name, also from its `config.toml`.
+- Files in `.cursor/rules` that the Grok Build app ignores (anything but `.mdc`) are no longer listed.
+- The `cursor-agent` link that the unified Grok Build installer adds is no longer reported as the Grok Build Agent CLI.
+- The Grok Build Agent CLI's configuration is now found in `$XDG_CONFIG_HOME/cursor`.
 - Claude Code project files are now found when the command runs from a subfolder, by Claude Code's own rule for each file, also with `--lsp`.
 - OpenCode MCP servers written in the V1 form (directly under `mcp`) are now listed.
 - An OpenCode plugin entry that removes a plugin (`-name`) is no longer listed as a plugin.

@@ -211,7 +211,7 @@ export const catalog: CatalogEntry[] = [
     id: 'cursor-agent',
     name: 'Grok Build Agent CLI (formerly Cursor CLI)',
     category: 'agent',
-    packages: {},
+    packages: { 'homebrew-cask': ['cursor-cli'] },
     executables: ['cursor-agent'],
   },
   {
@@ -223,7 +223,13 @@ export const catalog: CatalogEntry[] = [
     executables: ['devin-desktop', 'windsurf'],
   },
   { id: 'cline', name: 'Cline', category: 'agent', packages: {}, executables: [] },
-  { id: 'grok', name: 'Grok Build CLI', category: 'agent', packages: {}, executables: [] },
+  {
+    id: 'grok',
+    name: 'Grok Build CLI',
+    category: 'agent',
+    packages: { npm: ['@xai-official/grok'], pnpm: ['@xai-official/grok'], 'homebrew-cask': ['grok-build'] },
+    executables: ['grok'],
+  },
   { id: 'devin', name: 'Devin CLI', category: 'agent', packages: { 'homebrew-cask': ['devin-cli'] }, executables: ['devin'] },
   { id: 'fx', name: 'fx', category: 'agent', packages: { 'homebrew-formula': ['fx-agent'] }, executables: ['fx'] },
   {

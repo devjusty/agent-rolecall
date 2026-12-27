@@ -1,5 +1,6 @@
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import type { Adapter, AdapterFinding, ScanContext } from '../model.js';
+import { isAbsolute, join, resolve } from 'node:path';
+import type { AdapterFinding, ScanContext } from '../model.js';
+import { versionsFolderInstall, withNativeVersion } from './native-install.js';
 import { agentAdapter, workspaceDirs } from './shared.js';
 import type { Located } from './sink.js';
 
@@ -106,23 +107,5 @@ const agent = agentAdapter('claude-code', 'Claude Code', async context => {
   };
 });
 
-// The version of a native install: its launcher ~/.local/bin/claude links to ~/.local/share/claude/versions/<version>.
-// Only the link's text is read. On Windows the launcher is a copy, so there the version is not known.
-async function nativeVersion({ fs, home }: ScanContext): Promise<string | undefined> {
-  const bin = join(home, '.local', 'bin');
-  const link = (await fs.readLink(join(bin, 'claude'))).value;
-  if (!link) return undefined;
-  const target = resolve(bin, link);
-  const version = basename(target);
-  const inVersions = dirname(target) === join(home, '.local', 'share', 'claude', 'versions');
-  return inVersions && /^\d[\w.+-]{0,63}$/.test(version) && (await fs.stat(target)).value ? version : undefined;
-}
-
-export const claudeAdapter: Adapter = {
-  id: agent.id,
-  async scan(context) {
-    const [result, version] = await Promise.all([agent.scan(context), nativeVersion(context)]);
-    if (!version) return result;
-    return { ...result, tools: result.tools.map(tool => ({ ...tool, version, installSources: ['native-installer'] })) };
-  },
-};
+// A native install's launcher ~/.local/bin/claude links to ~/.local/share/claude/versions/<version>.
+export const claudeAdapter = withNativeVersion(agent, context => versionsFolderInstall(context, 'claude'));
