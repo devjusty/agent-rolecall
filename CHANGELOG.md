@@ -19,6 +19,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ### Fixed
 
+- Project config for CodeRabbit, Fallow, Impeccable and React Doctor is now found when the command runs from a subfolder of the repository, by each tool's own lookup rules. Impeccable's `.impeccable/config.local.json` now counts too.
 - In a repository subfolder, a skill linked into the `.agents/skills` folder at a higher level of the same repository is now checked instead of being marked as an unverified link.
 - The summary line no longer counts `Unattributed agent resources` (shared skill folders) as an agent. The JSON report is unchanged.
 - `pnpm not probed` is no longer reported when pnpm's global folder was read from disk but holds no known tool. When that folder is missing, unreadable or in an unknown layout, the finding stays and now says its global packages could not be read from disk.

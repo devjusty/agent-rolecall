@@ -246,13 +246,24 @@ async function probeMatches(context: ScanContext, [path, , type]: Probe): Promis
   return (await context.fs.stat(path)).value === type;
 }
 
+// Project probes for the config files `names` in the first of `dirs` that holds any of them, for tools that use the
+// nearest config. Pass `workspaceDirs()` for a tool that looks in each folder up to the repository root.
+export async function nearestConfig(context: ScanContext, dirs: string[], names: string[]): Promise<Probe[]> {
+  for (const dir of dirs) {
+    const probes = names.map((name): Probe => [join(dir, name), 'project', 'file']);
+    const matches = await Promise.all(probes.map(probe => probeMatches(context, probe)));
+    if (matches.includes(true)) return probes.filter((_, index) => matches[index]);
+  }
+  return [];
+}
+
 // Developer-tool add-on detected only by on-disk footprint; executables/packages come from the catalog.
-export function footprintAdapter(id: string, name: string, probes: (context: ScanContext) => Probe[]): Adapter {
+export function footprintAdapter(id: string, name: string, probes: (context: ScanContext) => Probe[] | Promise<Probe[]>): Adapter {
   return {
     id,
     async scan(context) {
       const evidence: Evidence[] = [];
-      for (const probe of probes(context)) {
+      for (const probe of await probes(context)) {
         if (!(await probeMatches(context, probe))) continue;
         const [path, scope, type] = probe;
         evidence.push({ path, scope, ...probeEvidence[type], detector: id, confidence: 'confirmed' });

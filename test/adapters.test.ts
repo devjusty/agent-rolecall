@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 import { agentBrowserAdapter as agentBrowser } from '../src/adapters/agent-browser.js';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
@@ -41,7 +41,7 @@ import { warpAdapter as warp } from '../src/adapters/warp.js';
 import { windsurfAdapter as windsurf } from '../src/adapters/windsurf.js';
 import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
-import type { Report, ScanContext, Tool } from '../src/model.js';
+import type { Adapter, Report, ScanContext, Tool } from '../src/model.js';
 import { renderTerminal } from '../src/render/terminal.js';
 import { scan } from '../src/scan.js';
 import { makeTempDir } from './helpers.js';
@@ -2089,6 +2089,95 @@ test('React Doctor in the home folder is the user skill only', async () =>
       tools[0].evidence.map(e => e.scope),
       ['user'],
     );
+  }));
+
+// A repository in ctx.cwd, scanned from packages/web/src. `found` lists a tool's evidence paths relative to the repository.
+async function fromSubfolder(
+  run: (repo: { put: (path: string) => Promise<void>; found: (adapter: Adapter) => Promise<string[]> }) => Promise<void>,
+) {
+  await fixture(async ctx => {
+    const root = ctx.cwd;
+    const cwd = join(root, 'packages', 'web', 'src');
+    await mkdir(join(root, '.git'));
+    await mkdir(cwd, { recursive: true });
+    await run({
+      put: path => putFile(join(root, path), '{}'),
+      found: async adapter => {
+        const { tools } = await scan({ ...ctx, cwd }, [adapter]);
+        return tools.flatMap(tool => tool.evidence.map(e => relative(root, e.path).replaceAll(sep, '/')));
+      },
+    });
+  });
+}
+
+test('Fallow config is found in the nearest folder up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('../.fallowrc.json');
+    assert.deepEqual(await found(fallow), []);
+    await put('fallow.toml');
+    assert.deepEqual(await found(fallow), ['fallow.toml']);
+    await put('packages/.fallowrc.json');
+    assert.deepEqual(await found(fallow), ['packages/.fallowrc.json']);
+  }));
+
+test('React Doctor config is found up to the repository or monorepo root', async () => {
+  await fromSubfolder(async ({ put, found }) => {
+    await put('../doctor.config.ts');
+    assert.deepEqual(await found(reactDoctor), []);
+    await put('doctor.config.json');
+    await put('packages/web/package.json');
+    assert.deepEqual(await found(reactDoctor), ['doctor.config.json']);
+    await put('packages/web/doctor.config.ts');
+    assert.deepEqual(await found(reactDoctor), ['packages/web/doctor.config.ts']);
+  });
+  // A monorepo root inside the repository ends the search, after its own folder is checked.
+  for (const marker of ['pnpm-workspace.yaml', 'nx.json']) {
+    await fromSubfolder(async ({ put, found }) => {
+      await put('doctor.config.json');
+      await put(`packages/${marker}`);
+      assert.deepEqual(await found(reactDoctor), [], marker);
+      await put('packages/doctor.config.js');
+      assert.deepEqual(await found(reactDoctor), ['packages/doctor.config.js'], marker);
+    });
+  }
+  for (const workspaces of [['*'], { packages: ['*'] }]) {
+    await fixture(async ctx => {
+      await mkdir(join(ctx.cwd, '.git'));
+      await putFile(join(ctx.cwd, 'doctor.config.json'), '{}');
+      await putFile(join(ctx.cwd, 'mono', 'package.json'), { workspaces });
+      await mkdir(join(ctx.cwd, 'mono', 'web'));
+      assert.deepEqual((await scan({ ...ctx, cwd: join(ctx.cwd, 'mono', 'web') }, [reactDoctor])).tools, []);
+    });
+  }
+});
+
+test('Impeccable project config is found up to the repository root, but never in the home folder', async () => {
+  await fromSubfolder(async ({ put, found }) => {
+    await put('.impeccable/config.json');
+    assert.deepEqual(await found(impeccable), ['.impeccable/config.json']);
+    await put('packages/.impeccable/config.local.json');
+    assert.deepEqual(await found(impeccable), ['packages/.impeccable/config.local.json']);
+  });
+  await fixture(async ctx => {
+    await mkdir(join(ctx.home, '.git'));
+    await mkdir(join(ctx.home, 'sub'));
+    await putFile(join(ctx.home, '.impeccable', 'config.json'), '{}');
+    const { tools } = await scan({ ...ctx, cwd: join(ctx.home, 'sub') }, [impeccable]);
+    assert.deepEqual(
+      tools[0].evidence.map(e => e.scope),
+      ['user'],
+    );
+  });
+});
+
+test('CodeRabbit config is found in the current folder or the repository root, not between', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('packages/.coderabbit.yaml');
+    assert.deepEqual(await found(coderabbit), []);
+    await put('.coderabbit.yaml');
+    assert.deepEqual(await found(coderabbit), ['.coderabbit.yaml']);
+    await put('packages/web/src/.coderabbit.yaml');
+    assert.deepEqual(await found(coderabbit), ['packages/web/src/.coderabbit.yaml']);
   }));
 
 test('Codex lists hook events from hooks.json and config.toml, ignoring trust state and unsupported events', async () =>

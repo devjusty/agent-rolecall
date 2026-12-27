@@ -1,6 +1,8 @@
-import { join } from 'node:path';
-import { footprintAdapter } from './shared.js';
+import { footprintAdapter, nearestConfig, workspaceDirs } from './shared.js';
 
-export const fallowAdapter = footprintAdapter('fallow', 'Fallow', context =>
-  ['.fallowrc.json', '.fallowrc.jsonc', 'fallow.toml', '.fallow.toml'].map(name => [join(context.cwd, name), 'project', 'file'] as const),
+const configFiles = ['.fallowrc.json', '.fallowrc.jsonc', 'fallow.toml', '.fallow.toml'];
+
+// Fallow uses the nearest config from the current directory up to the repository root.
+export const fallowAdapter = footprintAdapter('fallow', 'Fallow', async context =>
+  nearestConfig(context, await workspaceDirs(context), configFiles),
 );
