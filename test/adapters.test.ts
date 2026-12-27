@@ -35,6 +35,7 @@ import { opencodeAdapter as opencode } from '../src/adapters/opencode.js';
 import { router9Adapter as router9 } from '../src/adapters/router9.js';
 import { vscodeAdapter } from '../src/adapters/vscode.js';
 import { vscodeCopilotAdapter as vscodeCopilot } from '../src/adapters/vscode-copilot.js';
+import { warpAdapter as warp } from '../src/adapters/warp.js';
 import { windsurfAdapter as windsurf } from '../src/adapters/windsurf.js';
 import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
@@ -2053,4 +2054,159 @@ test('Claude Code reports unreadable synced plugin folders and still lists the r
       root.findings.map(item => [item.code, item.path]),
       [['unreadable-directory', synced]],
     );
+  }));
+
+// Writes a file (objects as JSON), creating its folder.
+async function putFile(path: string, content: string | object = '') {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, typeof content === 'string' ? content : JSON.stringify(content));
+}
+
+// A tool's components of one kind as sorted `name:scope`.
+const scoped = (tool: Tool, kind: string) =>
+  tool.components
+    .filter(c => c.kind === kind)
+    .map(c => `${c.name}:${c.source.scope}`)
+    .sort();
+
+test('Warp settings are found per platform and channel', async () => {
+  const cases: [NodeJS.Platform, string[], NodeJS.ProcessEnv?][] = [
+    ['darwin', ['.warp']],
+    ['darwin', ['.warp-preview']],
+    ['linux', ['.config', 'warp-terminal']],
+    ['linux', ['.config', 'warp-terminal-preview']],
+    ['linux', ['xdg', 'warp-terminal'], { XDG_CONFIG_HOME: 'xdg' }],
+    ['win32', ['Local', 'warp', 'Warp', 'config'], { LOCALAPPDATA: 'Local' }],
+    ['win32', ['Local', 'warp', 'WarpPreview', 'config'], { LOCALAPPDATA: 'Local' }],
+  ];
+  for (const [platform, folder, env = {}] of cases) {
+    await fixture(async ctx => {
+      ctx.platform = platform;
+      for (const [name, value] of Object.entries(env)) ctx.env[name] = join(ctx.home, value as string);
+      const settings = join(ctx.home, ...folder, 'settings.toml');
+      await putFile(settings, '[general]\n');
+      const tool = toolOf(await scan(ctx, [warp]), 'warp');
+      assert.deepEqual([tool.installed, tool.footprint], [false, true], settings);
+      assert.deepEqual(
+        tool.evidence.map(e => e.path),
+        [settings],
+      );
+    });
+  }
+});
+
+test('Warp launchers count only under distinctive names or in the install folder', async () => {
+  await fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    ctx.env.PATH = bin;
+    for (const name of ['oz', 'warp']) {
+      await putFile(join(bin, name), '#!/bin/sh\nexit 4\n');
+      await chmod(join(bin, name), 0o755);
+    }
+    assert.deepEqual((await scan(ctx, [warp])).tools, []);
+    await putFile(join(bin, 'warp-terminal'), '#!/bin/sh\nexit 4\n');
+    await chmod(join(bin, 'warp-terminal'), 0o755);
+    assert.equal(toolOf(await scan(ctx, [warp]), 'warp').installed, true);
+  });
+  await fixture(async ctx => {
+    const target = join(ctx.home, '.warp', 'tui', 'warp-tui');
+    await putFile(target, '#!/bin/sh\nexit 4\n');
+    await chmod(target, 0o755);
+    const launcher = join(ctx.home, '.local', 'bin', 'warp');
+    await mkdir(dirname(launcher), { recursive: true });
+    await symlink(target, launcher);
+    const tool = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.equal(tool.installed, true);
+    assert.ok(tool.evidence.some(e => e.kind === 'executable' && e.path === launcher));
+  });
+});
+
+test('Warp CLI install folder alone is a footprint', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.warp', 'tui'), { recursive: true });
+    const tool = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual([tool.installed, tool.footprint], [false, true]);
+  }));
+
+test('Warp MCP files accept every documented layout', async () =>
+  fixture(async ctx => {
+    const server = { command: 'secret-cmd' };
+    const layouts: [object, string[]][] = [
+      [{ mcpServers: { one: server } }, ['one:user']],
+      [{ mcp_servers: { one: server } }, ['one:user']],
+      [{ servers: { one: server } }, ['one:user']],
+      [{ mcp: { servers: { one: server } } }, ['one:user']],
+      [{ $schema: 'x', options: { debug: true }, one: server }, ['one:user']],
+      [{ one: { url: 'https://secret.invalid' } }, ['one:user']],
+      [{ mcpServers: {} }, []],
+    ];
+    for (const [layout, expected] of layouts) {
+      await putFile(join(ctx.home, '.warp', '.mcp.json'), layout);
+      const report = await scan(ctx, [warp]);
+      assert.deepEqual(scoped(toolOf(report, 'warp'), 'mcp'), expected, JSON.stringify(layout));
+      assert.equal(JSON.stringify(report).includes('secret'), false);
+    }
+  }));
+
+test('Warp settings never declare MCP servers', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'darwin';
+    await putFile(join(ctx.home, '.warp', 'settings.toml'), '[tools]\ncommand = "x"\n[mcpServers.fake]\ncommand = "x"\n');
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [warp]), 'warp'), 'mcp'), []);
+  }));
+
+test('Warp reads project files from the repository root down', async () =>
+  fixture(async ctx => {
+    const root = ctx.cwd;
+    ctx.cwd = join(root, 'ui');
+    await mkdir(join(root, '.git'));
+    await putFile(join(root, '.warp', '.mcp.json'), { mcpServers: { root: {} } });
+    await putFile(join(ctx.cwd, '.warp', '.mcp.json'), { mcpServers: { nested: {} } });
+    await putFile(join(root, '.warp', 'skills', 'a', 'SKILL.md'));
+    await putFile(join(ctx.cwd, '.warp', 'skills', 'b', 'SKILL.md'));
+    await putFile(join(root, 'WARP.md'));
+    await putFile(join(ctx.cwd, 'WARP.md'));
+    const tool = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual(scoped(tool, 'mcp'), ['root:project']);
+    assert.deepEqual(scoped(tool, 'skill'), ['a:project', 'b:project']);
+    assert.deepEqual(scoped(tool, 'config'), ['.mcp.json:project', 'WARP.md:project', 'WARP.md:project']);
+  }));
+
+test('Warp in the home folder is not also a project', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.warp', '.mcp.json'), { mcpServers: { one: {} } });
+    await putFile(join(ctx.home, '.warp', 'skills', 'a', 'SKILL.md'));
+    ctx.cwd = ctx.home;
+    const atHome = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual([scoped(atHome, 'mcp'), scoped(atHome, 'skill')], [['one:user'], ['a:user']]);
+    // A home folder that is itself a repository (dotfiles): its root is home, so a subfolder is not taken for the root.
+    await mkdir(join(ctx.home, '.git'));
+    ctx.cwd = join(ctx.home, 'sub');
+    await putFile(join(ctx.cwd, '.warp', '.mcp.json'), { mcpServers: { nested: {} } });
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [warp]), 'warp'), 'mcp'), ['one:user']);
+  }));
+
+test('Shared files alone never show Warp', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.cwd, 'AGENTS.md'));
+    await putFile(join(ctx.home, '.agents', 'AGENTS.md'));
+    await putFile(join(ctx.cwd, '.mcp.json'), { mcpServers: { shared: {} } });
+    await putFile(join(ctx.cwd, '.agents', '.mcp.json'), { mcpServers: { agents: {} } });
+    assert.deepEqual((await scan(ctx, [warp])).tools, []);
+    await putFile(join(ctx.home, '.warp', '.mcp.json'), { mcpServers: {} });
+    const tool = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual(scoped(tool, 'mcp'), ['agents:project', 'shared:project']);
+    assert.deepEqual(
+      scoped(tool, 'config').filter(name => name.startsWith('AGENTS.md')),
+      ['AGENTS.md:project', 'AGENTS.md:user'],
+    );
+  }));
+
+test("Other agents' MCP configuration is not credited to Warp", async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.warp', '.mcp.json'), { mcpServers: {} });
+    await putFile(join(ctx.home, '.claude.json'), { mcpServers: { claude: {} } });
+    await putFile(join(ctx.home, '.codex', 'config.toml'), '[mcp_servers.codex]\ncommand = "x"\n');
+    await putFile(join(ctx.home, '.agents', '.mcp.json'), { mcpServers: { agents: {} } });
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [warp]), 'warp'), 'mcp'), []);
   }));

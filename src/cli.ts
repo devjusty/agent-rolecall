@@ -35,6 +35,7 @@ import { opencodeAdapter as opencode } from './adapters/opencode.js';
 import { router9Adapter as router9 } from './adapters/router9.js';
 import { vscodeAdapter as vscode } from './adapters/vscode.js';
 import { vscodeCopilotAdapter as vscodeCopilot } from './adapters/vscode-copilot.js';
+import { warpAdapter as warp } from './adapters/warp.js';
 import { windsurfAdapter as windsurf } from './adapters/windsurf.js';
 import { createReadonlyFs } from './fs.js';
 import type { Report, ScanContext } from './model.js';
@@ -176,6 +177,7 @@ const adapters = [
   goose,
   amp,
   kiro,
+  warp,
   coderabbit,
   fallow,
   ecc,

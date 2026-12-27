@@ -1,4 +1,4 @@
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
 import type { Evidence } from '../model.js';
 import type { Sink } from './sink.js';
 
@@ -167,7 +167,23 @@ function addClaudeJsonServers(id: string, object: Json, source: Evidence, sink: 
   if (user) addMcpServers(sink, source, user);
 }
 
-function mcpServersFor(id: string, object: Json): Json | undefined {
+// Warp's own `.warp/.mcp.json` accepts several wrapper keys, or a flat map of server names; other keys of a flat map are
+// told apart by having no `command` or `url`. Shared `.mcp.json` files use `mcpServers`; settings.toml has no servers.
+function warpServers(path: string, object: Json): Json | undefined {
+  if (basename(path) !== '.mcp.json') return undefined;
+  if (basename(dirname(path)) !== '.warp') return serverMap(object, 'mcpServers');
+  const wrapped =
+    serverMap(object, 'mcpServers') ??
+    serverMap(object, 'mcp_servers') ??
+    serverMap(object, 'servers') ??
+    nestedServerMap(object, 'mcp', 'servers');
+  if (wrapped) return wrapped;
+  const isServer = (value: unknown) => isObject(value) && (typeof value.command === 'string' || typeof value.url === 'string');
+  return Object.fromEntries(Object.entries(object).filter(([, value]) => isServer(value)));
+}
+
+function mcpServersFor(id: string, path: string, object: Json): Json | undefined {
+  if (id === 'warp') return warpServers(path, object);
   const topLevelKey: Record<string, string> = { goose: 'extensions', codex: 'mcp_servers', grok: 'mcp_servers', crush: 'mcp' };
   const key = topLevelKey[id];
   if (key) {
@@ -187,6 +203,6 @@ export function parseConfig(id: string, path: string, object: Json, source: Evid
     addClaudeJsonServers(id, object, source, sink, cwd);
     return;
   }
-  const servers = mcpServersFor(id, object);
+  const servers = mcpServersFor(id, path, object);
   if (servers) addMcpServers(sink, source, servers);
 }
