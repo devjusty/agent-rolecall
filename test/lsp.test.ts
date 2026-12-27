@@ -65,6 +65,20 @@ test('lsp adapter reads OpenCode user and project lsp maps', async () =>
     assert.ok(!text.includes('pyright-langserver'));
   }));
 
+test('lsp adapter reads the same OpenCode files as the OpenCode adapter', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.git'));
+    const cwd = join(ctx.cwd, 'pkg');
+    await mkdir(cwd);
+    await put(join(ctx.cwd, 'opencode.json'), { lsp: { root: {} } });
+    await put(join(ctx.home, 'xdg', 'opencode', 'opencode.json'), { lsp: { moved: {} } });
+    const { tools } = await lspAdapter.scan({ ...ctx, cwd, env: { PATH: '', XDG_CONFIG_HOME: join(ctx.home, 'xdg') } });
+    assert.deepEqual(lsp(find(tools, 'opencode')), [
+      ['moved', 'user'],
+      ['root', 'project'],
+    ]);
+  }));
+
 test('lsp adapter ignores boolean opencode lsp', async () =>
   fixture(async ctx => {
     await put(join(ctx.home, '.config', 'opencode', 'opencode.json'), { lsp: true });

@@ -12,6 +12,10 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **Codex plugins:** plugins set in Codex's `config.toml` are now listed by name.
 - **Turned-off items in Codex:** plugins, MCP servers and skills that Codex's `config.toml` turns off are marked `(off)`. In JSON their component has `disabled: true`; `schemaVersion` does not change.
 - **Codex instructions and rules:** `AGENTS.md`, `AGENTS.override.md` and `rules/*.rules` files are now listed by name; their contents are never read.
+- **OpenCode Desktop** is now detected as its own entry: its app on macOS, Windows and Linux, its Homebrew cask, and its data folder.
+- **OpenCode V2:** the npm/pnpm package `@opencode/cli`, the Homebrew formula `opencode-v2`, the `opencode2` command and the install script's `~/.opencode/bin` folder are now recognized.
+- **OpenCode configuration:** `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG` and `XDG_CONFIG_HOME` are now followed, the admin folder and the `skill/` folder are read, and `AGENTS.md` is listed by name.
+- **Turned-off MCP servers in OpenCode** are marked `(off)`, with `disabled: true` in JSON.
 - **Claude Code synced plugins:** plugins synced from a claude.ai account (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) are now listed by the name in their manifest.
 - **Impeccable** ([pbakaus/impeccable](https://github.com/pbakaus/impeccable)) is now a recognized developer tool: its `impeccable` command, npm/pnpm package, `~/.impeccable` folder (or `IMPECCABLE_HOME`), project `.impeccable/config.json`, and its skill in the user and project skills folders its installer writes to, or Codex's and GitHub Copilot's own.
 - **React Doctor** ([millionco/react-doctor](https://github.com/millionco/react-doctor)) is now a recognized developer tool: its `react-doctor` command, npm/pnpm package, project `doctor.config.*` (or `react-doctor.config.json`), and its skill in the user and project skills folders.
@@ -23,6 +27,9 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 ### Fixed
 
 - Codex project files (`.codex/`) and shared `.agents/skills` folders are now found at each level up to the repository root when the command runs from a subfolder.
+- OpenCode MCP servers written in the V1 form (directly under `mcp`) are now listed.
+- An OpenCode plugin entry that removes a plugin (`-name`) is no longer listed as a plugin.
+- OpenCode project files are now found at each level up to the repository root when the command runs from a subfolder, also with `--lsp`.
 - Project config for CodeRabbit, Fallow, Impeccable and React Doctor is now found when the command runs from a subfolder of the repository, by each tool's own lookup rules. Impeccable's `.impeccable/config.local.json` now counts too.
 - In a repository subfolder, a skill linked into the `.agents/skills` folder at a higher level of the same repository is now checked instead of being marked as an unverified link.
 - The summary line no longer counts `Unattributed agent resources` (shared skill folders) as an agent. The JSON report is unchanged.

@@ -3,6 +3,7 @@ import type { Adapter, Evidence, ScanContext, Tool } from '../model.js';
 import { copilotHome } from './copilot.js';
 import { crushUserDir } from './crush.js';
 import { claudeLspFiles } from './lsp-claude.js';
+import { opencodeConfigFiles } from './opencode.js';
 import { parseConfigObject } from './shared.js';
 import type { Sink } from './sink.js';
 
@@ -65,7 +66,7 @@ async function readLspFile(context: ScanContext, file: LspFile, sink: Sink): Pro
   if (file.evidenceOnlyWithServers && declared) record();
 }
 
-function lspFiles(context: ScanContext): LspFile[] {
+async function lspFiles(context: ScanContext): Promise<LspFile[]> {
   const files: LspFile[] = [];
   const add = (
     toolId: string,
@@ -77,10 +78,8 @@ function lspFiles(context: ScanContext): LspFile[] {
   ) => {
     for (const path of paths) files.push({ toolId, toolName, path, scope, shared, servers });
   };
-  const jsonAndC = (root: string) => [join(root, 'opencode.json'), join(root, 'opencode.jsonc')];
   const openCode = (o: Record<string, unknown>) => o.lsp;
-  add('opencode', 'OpenCode', openCode, true, 'user', jsonAndC(join(context.home, '.config', 'opencode')));
-  add('opencode', 'OpenCode', openCode, true, 'project', [...jsonAndC(context.cwd), ...jsonAndC(join(context.cwd, '.opencode'))]);
+  for (const { path, scope } of await opencodeConfigFiles(context)) add('opencode', 'OpenCode', openCode, true, scope, [path]);
   const crush = (o: Record<string, unknown>) => o.lsp;
   add('crush', 'Crush', crush, true, 'user', [join(crushUserDir(context), 'crush.json')]);
   add('crush', 'Crush', crush, true, 'project', [join(context.cwd, '.crush.json'), join(context.cwd, 'crush.json')]);
@@ -115,7 +114,7 @@ export const lspAdapter: Adapter = {
       sinks.set(id, entry);
       return entry.sink;
     };
-    const files = [...lspFiles(context), ...(await claudeLspFiles(context, sinkFor('claude-code', 'Claude Code')))];
+    const files = [...(await lspFiles(context)), ...(await claudeLspFiles(context, sinkFor('claude-code', 'Claude Code')))];
     for (const file of files) await readLspFile(context, file, sinkFor(file.toolId, file.toolName));
     const tools = [...sinks.entries()]
       .filter(([, { sink }]) => sink.evidence.length || sink.components.length)

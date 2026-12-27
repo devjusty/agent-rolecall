@@ -164,8 +164,20 @@ export const catalog: CatalogEntry[] = [
     id: 'opencode',
     name: 'OpenCode',
     category: 'agent',
-    packages: { npm: ['opencode-ai'], pnpm: ['opencode-ai'], 'homebrew-formula': ['opencode'] },
-    executables: ['opencode'],
+    // V1 is `opencode-ai` and the `opencode` formula; V2 is `@opencode/cli` and `opencode-v2`.
+    packages: {
+      npm: ['@opencode/cli', 'opencode-ai'],
+      pnpm: ['@opencode/cli', 'opencode-ai'],
+      'homebrew-formula': ['opencode', 'opencode-v2'],
+    },
+    executables: ['opencode', 'opencode2'],
+  },
+  {
+    id: 'opencode-desktop',
+    name: 'OpenCode Desktop',
+    category: 'agent',
+    packages: { 'homebrew-cask': ['opencode-desktop'] },
+    executables: [],
   },
   {
     id: 'codex',

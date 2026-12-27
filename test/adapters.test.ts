@@ -33,12 +33,14 @@ import { lmstudioAdapter as lmstudio } from '../src/adapters/lmstudio.js';
 import { ollamaAdapter as ollama } from '../src/adapters/ollama.js';
 import { omoAdapter as omo } from '../src/adapters/omo.js';
 import { opencodeAdapter as opencode } from '../src/adapters/opencode.js';
+import { opencodeDesktopAdapter as opencodeDesktop } from '../src/adapters/opencode-desktop.js';
 import { reactDoctorAdapter as reactDoctor } from '../src/adapters/react-doctor.js';
 import { router9Adapter as router9 } from '../src/adapters/router9.js';
 import { vscodeAdapter } from '../src/adapters/vscode.js';
 import { vscodeCopilotAdapter as vscodeCopilot } from '../src/adapters/vscode-copilot.js';
 import { warpAdapter as warp } from '../src/adapters/warp.js';
 import { windsurfAdapter as windsurf } from '../src/adapters/windsurf.js';
+import { classify } from '../src/catalog.js';
 import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
 import type { Adapter, Report, ScanContext, Tool } from '../src/model.js';
@@ -1384,6 +1386,141 @@ test('OpenCode lists V1 tuple, V2 object plugins and both plugin directories', a
     assert.equal(JSON.stringify(report).includes('CANARY'), false);
     assert.match(renderTerminal(report), /Plugins {3}@c\/plugin, a-plugin, b-plugin, new\.ts, old\.ts/);
   }));
+
+test('OpenCode lists V1 and V2 MCP servers and marks the ones turned off by each version', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), {
+      mcp: {
+        timeout: { startup: 5 },
+        servers: { 'v2-on': { command: ['x'] }, 'v2-off': { command: ['x'], disabled: true } },
+        'v1-on': { type: 'local', command: ['x'] },
+        'v1-off': { type: 'remote', url: 'https://example.com', enabled: false },
+        // Only switches a server another file defines.
+        elsewhere: { enabled: false },
+      },
+    });
+    // A V1 server may itself be called `servers`.
+    await putFile(join(ctx.cwd, 'opencode.json'), { mcp: { servers: { type: 'local', command: ['x'], environment: { A: 'b' } } } });
+    const tool = toolOf(await scan(ctx, [opencode]), 'opencode');
+    assert.deepEqual(states(tool, 'mcp'), ['servers', 'v1-off (off)', 'v1-on', 'v2-off (off)', 'v2-on']);
+  }));
+
+test('OpenCode does not list plugin removals as plugins', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), { plugins: ['kept', '-removed', '-@acme/removed', '-*'] });
+    assert.deepEqual(states(toolOf(await scan(ctx, [opencode]), 'opencode'), 'plugin'), ['kept']);
+  }));
+
+test('OpenCode reads project files at each level up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('../opencode.json');
+    await put('AGENTS.md');
+    assert.deepEqual(await found(opencode), []);
+    await put('opencode.json');
+    await put('.opencode/skill/one/SKILL.md');
+    await put('packages/.opencode/opencode.jsonc');
+    await put('packages/.opencode/skills/two/SKILL.md');
+    await put('packages/web/.opencode/plugins/three.ts');
+    assert.deepEqual((await found(opencode)).sort(), [
+      '.opencode/skill',
+      'AGENTS.md',
+      'opencode.json',
+      'packages/.opencode/opencode.jsonc',
+      'packages/.opencode/skills',
+      'packages/web/.opencode/plugins',
+    ]);
+  }));
+
+test('OpenCode follows its config folder overrides and lists its instructions, never their contents', async () =>
+  fixture(async ctx => {
+    const paths = async (env: NodeJS.ProcessEnv) => {
+      const report = await scan({ ...ctx, env: { PATH: '', ...env } }, [opencode]);
+      assert.ok(!JSON.stringify(report).includes('private-text'));
+      return report.tools.flatMap(tool => tool.evidence.map(e => relative(ctx.home, e.path).replaceAll(sep, '/')));
+    };
+    for (const root of ['.config/opencode', 'xdg/opencode', 'custom']) await putFile(join(ctx.home, root, 'AGENTS.md'), 'private-text');
+    await putFile(join(ctx.home, 'extra.json'), '{}');
+    const xdg = { XDG_CONFIG_HOME: join(ctx.home, 'xdg') };
+    assert.deepEqual(await paths({}), ['.config/opencode/AGENTS.md']);
+    assert.deepEqual(await paths({ XDG_CONFIG_HOME: 'relative', OPENCODE_CONFIG_DIR: 'relative' }), ['.config/opencode/AGENTS.md']);
+    assert.deepEqual(await paths(xdg), ['xdg/opencode/AGENTS.md']);
+    assert.deepEqual(await paths({ ...xdg, OPENCODE_CONFIG_DIR: join(ctx.home, 'custom') }), ['custom/AGENTS.md']);
+    assert.deepEqual(await paths({ OPENCODE_CONFIG: join(ctx.home, 'extra.json') }), ['extra.json', '.config/opencode/AGENTS.md']);
+  }));
+
+test('OpenCode reads its admin folder and finds its launcher off PATH', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.ProgramData = join(ctx.home, 'ProgramData');
+    await putFile(join(ctx.env.ProgramData, 'opencode', 'opencode.json'), { mcp: { servers: { admin: { command: ['x'] } } } });
+    const managed = toolOf(await scan(ctx, [opencode]), 'opencode');
+    assert.deepEqual(scoped(managed, 'mcp'), ['admin:system']);
+    assert.equal(managed.installed, false);
+    ctx.platform = 'linux';
+    const launcher = join(ctx.home, '.opencode', 'bin', 'opencode');
+    await putFile(launcher);
+    await chmod(launcher, 0o755);
+    const tool = toolOf(await scan(ctx, [opencode]), 'opencode');
+    assert.equal(tool.installed, true);
+    assert.deepEqual(
+      tool.evidence.map(e => e.path),
+      [launcher],
+    );
+  }));
+
+test('OpenCode Desktop is its own entry, found by its app or data folder on each platform', async () =>
+  fixture(async ctx => {
+    const local = join(ctx.home, 'Local');
+    const roaming = join(ctx.home, 'Roaming');
+    const evidence = async (platform: NodeJS.Platform, env: NodeJS.ProcessEnv = {}) => {
+      const { tools } = await scan({ ...ctx, platform, env: { PATH: '', ...env } }, [opencodeDesktop, opencode]);
+      assert.ok(tools.every(tool => tool.id === 'opencode-desktop'));
+      // A real app in /Applications on the machine running the tests is not part of this check.
+      return tools
+        .flatMap(tool => tool.evidence)
+        .filter(e => e.path.startsWith(ctx.home))
+        .map(e => `${e.kind} ${relative(ctx.home, e.path).replaceAll(sep, '/')}`);
+    };
+    const windows = { LOCALAPPDATA: local, APPDATA: roaming, PATHEXT: '.EXE' };
+    assert.deepEqual(await evidence('win32', windows), []);
+    const mac = join(ctx.home, 'Applications', 'OpenCode.app', 'Contents', 'MacOS', 'OpenCode');
+    const exe = join(local, 'Programs', 'OpenCode Beta', 'OpenCode Beta.EXE');
+    for (const app of [mac, exe]) {
+      await putFile(app);
+      await chmod(app, 0o755);
+    }
+    for (const folder of [
+      'Library/Application Support/ai.opencode.desktop',
+      'Roaming/rune-opencode.stable',
+      '.config/ai.opencode.desktop.dev',
+      '.local/share/rune-opencode',
+    ])
+      await mkdir(join(ctx.home, folder), { recursive: true });
+    assert.deepEqual(await evidence('darwin'), [
+      'executable Applications/OpenCode.app/Contents/MacOS/OpenCode',
+      'directory Library/Application Support/ai.opencode.desktop',
+    ]);
+    assert.deepEqual(await evidence('win32', windows), [
+      'executable Local/Programs/OpenCode Beta/OpenCode Beta.EXE',
+      'directory Roaming/rune-opencode.stable',
+    ]);
+    assert.deepEqual(await evidence('linux'), ['directory .config/ai.opencode.desktop.dev', 'directory .local/share/rune-opencode']);
+  }));
+
+test('OpenCode Desktop is told apart from the CLI by the link its Linux packages add', async () =>
+  fixture(async ctx => {
+    const link = join('/opt', 'OpenCode', 'ai.opencode');
+    const fs: typeof ctx.fs = { ...ctx.fs, findOnPath: async (name, { env }) => (join(env.PATH ?? '', name) === link ? [link] : []) };
+    const { tools } = await scan({ ...ctx, fs }, [opencodeDesktop, opencode]);
+    assert.deepEqual(toolStates(tools), [['opencode-desktop', true, false]]);
+  }));
+
+test('OpenCode V2 and desktop packages are recognized', () => {
+  assert.equal(classify('homebrew-formula', 'opencode-v2')?.id, 'opencode');
+  assert.equal(classify('npm', '@opencode/cli')?.id, 'opencode');
+  assert.equal(classify('pnpm', '@opencode/cli')?.id, 'opencode');
+  assert.equal(classify('homebrew-cask', 'opencode-desktop')?.id, 'opencode-desktop');
+});
 
 test('OmO follows OMO_HOME, binary-install state and project .omo files up to home', async () =>
   fixture(async ctx => {

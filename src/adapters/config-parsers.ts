@@ -147,6 +147,14 @@ function codexSkillRule(entry: unknown, folder: string, home: string): SkillRule
   };
 }
 
+// The plugin an OpenCode list entry adds: V1 `plugin` holds string | [name, options], V2 `plugins` holds
+// string | { package, options }. `-name` removes a plugin another entry or file adds, so it names none.
+function opencodePluginSpec(entry: unknown): string | undefined {
+  if (Array.isArray(entry)) return opencodePluginSpec(entry[0]);
+  if (isObject(entry)) return opencodePluginSpec(entry.package);
+  return typeof entry === 'string' && !entry.startsWith('-') ? entry : undefined;
+}
+
 const pluginParsers: Record<string, Parser> = {
   codex: (object, source, sink, path, home) => {
     if (basename(path) !== 'config.toml') return;
@@ -161,14 +169,13 @@ const pluginParsers: Record<string, Parser> = {
       if (enabled === true) addPlugin(sink, source, pluginIdentifier(name), 'unverified');
     }
   },
-  // V1 `plugin` (string | [name, options]) and V2 `plugins` (string | { package, options }).
   opencode: (object, source, sink) => {
     for (const list of [object.plugin, object.plugins]) {
       if (!Array.isArray(list)) continue;
       sink.capabilities.add('plugins');
       for (const entry of list) {
-        const spec = Array.isArray(entry) ? entry[0] : isObject(entry) ? entry.package : entry;
-        if (typeof spec === 'string') addPlugin(sink, source, pluginIdentifier(spec), 'unverified');
+        const spec = opencodePluginSpec(entry);
+        if (spec) addPlugin(sink, source, pluginIdentifier(spec), 'unverified');
       }
     }
   },
@@ -215,6 +222,17 @@ function warpServers(path: string, object: Json): Json | undefined {
   return Object.fromEntries(Object.entries(object).filter(([, value]) => isServer(value)));
 }
 
+// OpenCode V2 keeps servers under `mcp.servers` and turns one off with `disabled: true`. V1 puts them directly under
+// `mcp`, told apart from V2's other keys by their `type`, and turns one off with `enabled: false`. V2 reads both.
+function addOpencodeServers(object: Json, source: Evidence, sink: Sink): void {
+  const mcp = serverMap(object, 'mcp') ?? {};
+  const isV1 = (value: unknown) => isObject(value) && (value.type === 'local' || value.type === 'remote');
+  const current = isV1(mcp.servers) ? {} : (serverMap(mcp, 'servers') ?? {});
+  const legacy = Object.fromEntries(Object.entries(mcp).filter(([name, value]) => isV1(value) && !Object.hasOwn(current, name)));
+  addMcpServers(sink, source, current, undefined, server => server.disabled === true);
+  addMcpServers(sink, source, legacy, undefined, server => server.enabled === false);
+}
+
 function mcpServersFor(id: string, path: string, object: Json): Json | undefined {
   if (id === 'warp') return warpServers(path, object);
   const topLevelKey: Record<string, string> = { goose: 'extensions', codex: 'mcp_servers', grok: 'mcp_servers', crush: 'mcp' };
@@ -223,7 +241,6 @@ function mcpServersFor(id: string, path: string, object: Json): Json | undefined
     const servers = serverMap(object, key);
     if (servers) return servers;
   }
-  if (id === 'opencode') return nestedServerMap(object, 'mcp', 'servers');
   if (id === 'amp') return serverMap(object, 'amp.mcpServers');
   return serverMap(object, 'mcpServers');
 }
@@ -241,6 +258,10 @@ export function parseConfig(
   pluginParsers[id]?.(object, source, sink, path, home);
   if ((id === 'claude-code' || id === 'grok') && basename(path) === '.claude.json') {
     addClaudeJsonServers(id, object, source, sink, cwd);
+    return;
+  }
+  if (id === 'opencode') {
+    addOpencodeServers(object, source, sink);
     return;
   }
   const servers = mcpServersFor(id, path, object);

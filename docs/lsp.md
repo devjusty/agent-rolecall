@@ -21,13 +21,13 @@ Combine it with other focus flags, for example `--lsp --skills`. In JSON, Markdo
 
 ## Where servers are read
 
-| Agent              | User configuration                                                                  | Project configuration                                  | Key                                                              |
-| ------------------ | ----------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------- |
-| OpenCode           | `~/.config/opencode/opencode.json` or `opencode.jsonc`                              | `opencode.json[c]` in the project root or `.opencode/` | `lsp` (the boolean form lists nothing)                           |
-| Crush              | `$XDG_CONFIG_HOME/crush/crush.json` (absolute only) or `~/.config/crush/crush.json` | `.crush.json`, `crush.json`                            | `lsp`                                                            |
-| GitHub Copilot CLI | `$COPILOT_HOME/lsp-config.json` or `~/.copilot/lsp-config.json`                     | `.github/lsp.json`                                     | `lspServers`                                                     |
-| Kiro CLI           | —                                                                                   | `.kiro/settings/lsp.json`                              | `languages` (keyed by language ID)                               |
-| Claude Code        | enabled plugins (see below)                                                         | enabled plugins (see below)                            | plugin `.lsp.json`; `lspServers` in `.claude-plugin/plugin.json` |
+| Agent              | User configuration                                                                  | Project configuration       | Key                                                              |
+| ------------------ | ----------------------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------- |
+| OpenCode           | the [files read for MCP servers](mcp.md)                                            | the same                    | `lsp` (the boolean form lists nothing)                           |
+| Crush              | `$XDG_CONFIG_HOME/crush/crush.json` (absolute only) or `~/.config/crush/crush.json` | `.crush.json`, `crush.json` | `lsp`                                                            |
+| GitHub Copilot CLI | `$COPILOT_HOME/lsp-config.json` or `~/.copilot/lsp-config.json`                     | `.github/lsp.json`          | `lspServers`                                                     |
+| Kiro CLI           | —                                                                                   | `.kiro/settings/lsp.json`   | `languages` (keyed by language ID)                               |
+| Claude Code        | enabled plugins (see below)                                                         | enabled plugins (see below) | plugin `.lsp.json`; `lspServers` in `.claude-plugin/plugin.json` |
 
 ### Claude Code plugins
 

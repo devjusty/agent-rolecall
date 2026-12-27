@@ -83,6 +83,15 @@
   - **Desktop app:** recognize the Homebrew cask `codex-app` (deprecated) and research the app's other install methods.
   - **Plugin contents:** list the skills, MCP servers and hooks inside each plugin under `~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/`, and installed plugins that `config.toml` does not name (find out how Codex records those first).
   - **`requirements.toml`:** its `mcp_servers` table is an administrator's list of allowed servers, but it is listed as configured servers.
+- [ ] OpenCode follow-ups (from a review of its docs and its source at e80e6c1 on 2026-12-27):
+  - **Agents and commands:** list the Markdown files in `agent(s)/`, `mode(s)/` and `command(s)/`, and the matching `opencode.json` keys. Needs the new component kind in the subagent item above.
+  - **Extra skill sources:** the `skills` setting in `opencode.json` lists more folders and URLs. Read the folders; never show the URLs.
+  - **`cli.json`:** it can add plugins for the terminal interface only.
+  - **Per-project overrides:** `project/<project id>/` in the user folder. Find out how OpenCode computes the ID first.
+  - **Managed settings:** the macOS `ai.opencode.managed` managed-preferences plist and the Windows registry key `HKLM\SOFTWARE\Policies\opencode`. The plist needs the same parser as the Codex item below.
+  - **Instructions:** files named by the `instructions` setting, and `CLAUDE.md` where `AGENTS.md` is missing.
+  - **Removed plugins:** `-name` can remove a plugin that another file adds, but that plugin is still listed as if it were on.
+  - **Linux desktop packages:** the .deb and .rpm are named `opencode` and install `/usr/bin/opencode`, so the CLI is listed as installed even when only the desktop app is.
 - [ ] Codex MDM-managed settings (low priority, managed machines only): macOS delivers them as base64 TOML inside the `com.openai.codex` managed-preferences plist in `/Library/Managed Preferences`, so reading them needs a read-only binary plist parser; confirm key names against the Codex source first.
 - [ ] Add more developer-tool detections (research package names, executables and footprints first; all details below are unverified):
   - **RTK**: CLI output compressor bundled by Headroom Desktop; also may be installed standalone.
@@ -139,7 +148,7 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 - **Claude Code synced plugins:** `~/.claude/plugins/synced/` is undocumented; its layout was checked against one real install (2.1.357, 2026-12-23). Whether a plugin is turned on is not known, a plugin without `.claude-plugin/plugin.json` is not listed, and the skills, hooks, MCP and LSP files inside it are not read (only what its manifest declares inline).
 - **Codex hooks:** event names only; trust and disabled state (`hooks.state`), hooks from plugins and linked-worktree hook folders are not reported.
 - **Codex settings:** `project_root_markers`, `project_doc_fallback_filenames`, `[skills.bundled]` and feature switches such as `features.plugins` are not followed; skill rules match folder names, not the name in `SKILL.md`; whether a project is trusted is not reported.
-- **Turned-off items:** only Codex's own settings mark a component `(off)`; other agents' off settings for MCP servers are not read.
+- **Turned-off items:** only Codex's settings and OpenCode's MCP server settings mark a component `(off)`; other agents' off settings for MCP servers are not read.
 - **Codex managed settings (won't do):** cloud-managed config and requirements are fetched over the network, and agent-rolecall stays offline; the Windows `HKLM\SOFTWARE\Policies\OpenAI\Codex` `RequirementsPath` override would need `reg query`, which breaks the no-exec-outside-trusted-probes rule. MDM on macOS is a Planned item.
 - **Grok Build CLI and `CLAUDE_CONFIG_DIR`:** its Claude-compatible `~/.claude.json` is always read from the home folder, because whether Grok follows `CLAUDE_CONFIG_DIR` is undocumented.
 - **Devin rename (Windsurf):** workflows and subagents are presence only (no component kinds); rules in subdirectories below the current directory (loaded lazily by the agent) are not read; dpkg/rpm names after the rename and the real on-disk layout are unverified against an install.
@@ -171,7 +180,7 @@ Known coverage gaps remain for these additions; most detections have fixture cov
   - nvm-windows: a v1 root moved in `settings.txt` (which also holds proxy settings) and a custom v2 root (registry) are not followed.
   - Scoop (`~/scoop/apps/<app>/current`), winget and Chocolatey installs are not read.
   - Goose: `%APPDATA%\Block\goose\config\config.yaml` is checked, but that path is not verified against source, and recipes there are not read.
-  - Suspected, not checked against source: Crush (`%LOCALAPPDATA%\crush`?), Amp and OpenCode use `~/.config/<tool>` in their adapters, which may not be their Windows config folder.
+  - Suspected, not checked against source: Crush (`%LOCALAPPDATA%\crush`?), and Amp uses `~/.config/amp` in its adapter, which may not be its Windows config folder.
   - Desktop apps installed under `%LOCALAPPDATA%\Programs\...` with no launcher on `PATH` are missed (VS Code excepted: its `%APPDATA%` profiles are read).
   - Only the installer's npm prefix `%APPDATA%\npm` is read; a prefix set in a user's `.npmrc` is not followed (`.npmrc` can hold tokens).
   - Covered: dot-folders in the home folder (`~/.claude`, `~/.codex`, ...), `PATHEXT` executables, `%APPDATA%\npm`, pnpm (`%LOCALAPPDATA%\pnpm`) fnm (`%APPDATA%\fnm`) and nvm-windows globals, Volta, mise, VS Code, the Codex admin folder, Ollama, LM Studio, Herdr, 9Router, Headroom Desktop, CodeRabbit and Beads Windows folders.
@@ -243,4 +252,5 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 - [x] Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf) are also developer tools (`alsoCategory`); their command-line agents stay agents only.
 - [x] React Doctor as a developer tool (`src/adapters/react-doctor.ts`, `src/catalog.ts`); the skill-folder search it shares with Impeccable moved to `src/adapters/skill-folders.ts`.
 - [x] Project config found from a subfolder for CodeRabbit, Fallow, Impeccable and React Doctor (`nearestConfig()` in `src/adapters/shared.ts`), following each tool's own lookup, confirmed on 2026-12-27: Fallow by its docs and a run, CodeRabbit by its docs, Impeccable and React Doctor by their source. Outside a Git repository Fallow and React Doctor also look in parent folders; agent-rolecall does not.
+- [x] OpenCode Desktop as its own entry (`src/adapters/opencode-desktop.ts`), and OpenCode V2: package names, V1 and V2 MCP servers with `(off)` marks, config folder overrides, admin folder, instructions, and project files at each level up to the repository root (`src/adapters/opencode.ts`).
 - [x] Codex plugins, `(off)` marks for plugins, MCP servers and skills (`disabled` in JSON), instructions, rules files, and project files at each level up to the repository root (`src/adapters/codex.ts`, `config-parsers.ts`); shared `.agents/skills` folders are read at the same levels (`src/adapters/generic.ts`).
