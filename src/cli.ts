@@ -7,6 +7,7 @@ import { antigravityIdeAdapter as antigravityIde } from './adapters/antigravity-
 import { archonAdapter as archon } from './adapters/archon.js';
 import { beadsAdapter as beads } from './adapters/beads.js';
 import { claudeAdapter as claude } from './adapters/claude.js';
+import { claudeDesktopAdapter as claudeDesktop } from './adapters/claude-desktop.js';
 import { clineAdapter as cline } from './adapters/cline.js';
 import { coderabbitAdapter as coderabbit } from './adapters/coderabbit.js';
 import { codexAdapter as codex } from './adapters/codex.js';
@@ -26,15 +27,19 @@ import { gsdAdapter as gsd } from './adapters/gsd.js';
 import { headroomAdapter as headroom } from './adapters/headroom.js';
 import { headroomDesktopAdapter as headroomDesktop } from './adapters/headroom-desktop.js';
 import { herdrAdapter as herdr } from './adapters/herdr.js';
+import { impeccableAdapter as impeccable } from './adapters/impeccable.js';
 import { kiroAdapter as kiro } from './adapters/kiro.js';
 import { lmstudioAdapter as lmstudio } from './adapters/lmstudio.js';
 import { lspAdapter as lsp } from './adapters/lsp.js';
 import { ollamaAdapter as ollama } from './adapters/ollama.js';
 import { omoAdapter as omo } from './adapters/omo.js';
 import { opencodeAdapter as opencode } from './adapters/opencode.js';
+import { opencodeDesktopAdapter as opencodeDesktop } from './adapters/opencode-desktop.js';
+import { reactDoctorAdapter as reactDoctor } from './adapters/react-doctor.js';
 import { router9Adapter as router9 } from './adapters/router9.js';
 import { vscodeAdapter as vscode } from './adapters/vscode.js';
 import { vscodeCopilotAdapter as vscodeCopilot } from './adapters/vscode-copilot.js';
+import { warpAdapter as warp } from './adapters/warp.js';
 import { windsurfAdapter as windsurf } from './adapters/windsurf.js';
 import { createReadonlyFs } from './fs.js';
 import type { Report, ScanContext } from './model.js';
@@ -156,7 +161,9 @@ const adapters = [
   rpm,
   managed,
   claude,
+  claudeDesktop,
   opencode,
+  opencodeDesktop,
   codex,
   cursor,
   cursorAgent,
@@ -176,6 +183,7 @@ const adapters = [
   goose,
   amp,
   kiro,
+  warp,
   coderabbit,
   fallow,
   ecc,
@@ -188,6 +196,8 @@ const adapters = [
   archon,
   beads,
   gsd,
+  impeccable,
+  reactDoctor,
   ollama,
   lmstudio,
   generic,

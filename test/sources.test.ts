@@ -52,7 +52,17 @@ const context = (probeResult = output): ScanContext => ({
 test('classifies only curated package IDs without cross-product aliasing', () => {
   assert.equal(classify('homebrew-formula', 'herdr')?.id, 'herdr');
   assert.equal(classify('npm', 'agent-browser')?.id, 'agent-browser');
+  assert.equal(classify('npm', 'impeccable')?.id, 'impeccable');
+  assert.equal(classify('pnpm', 'impeccable')?.id, 'impeccable');
+  assert.equal(classify('npm', 'react-doctor')?.id, 'react-doctor');
+  assert.equal(classify('pnpm', 'react-doctor')?.id, 'react-doctor');
+  assert.equal(classify('npm', 'oxlint-plugin-react-doctor'), undefined);
   assert.equal(classify('homebrew-cask', 'cursor')?.id, 'cursor');
+  assert.equal(classify('homebrew-cask', 'grok-build-app')?.id, 'cursor');
+  assert.equal(classify('homebrew-cask', 'cursor-cli')?.id, 'cursor-agent');
+  assert.equal(classify('homebrew-cask', 'grok-build')?.id, 'grok');
+  assert.equal(classify('npm', '@xai-official/grok')?.id, 'grok');
+  assert.equal(classify('pnpm', '@xai-official/grok')?.id, 'grok');
   assert.equal(classify('npm', 'unrelated'), undefined);
   assert.equal(classify('npm', 'grok'), undefined);
   assert.equal(classify('npm', 'herdr'), undefined);
@@ -468,4 +478,46 @@ test('probed npm packages name the system Node.js install', async () => {
   const result = await npm.scan(context());
   assert.ok(result.tools.length);
   for (const tool of result.tools) assert.deepEqual(tool.evidence[0].node, { manager: 'system' });
+});
+
+test('Warp packages map to one agent that is also a developer tool', async () => {
+  for (const cask of ['warp', 'warp@preview', 'warp-agent-cli', 'oz', 'oz@preview']) {
+    assert.equal(classify('homebrew-cask', cask)?.id, 'warp');
+  }
+  for (const name of ['warp-terminal', 'oz-stable', 'oz-preview']) {
+    assert.equal(classify('dpkg', name)?.id, 'warp');
+    assert.equal(classify('rpm', name)?.id, 'warp');
+  }
+  assert.equal(classify('npm', 'warp'), undefined);
+  assert.equal(classify('homebrew-cask', 'cloudflare-warp'), undefined);
+  const ctx = context({
+    homebrew: JSON.stringify({
+      formulae: [{ name: 'crush', installed: [{ version: '1.0' }] }],
+      casks: [{ token: 'warp', installed: '0.2026.12.16' }],
+    }),
+  });
+  const { tools } = await scan(ctx, [homebrew]);
+  const [crush, warp] = tools;
+  assert.deepEqual([warp.id, warp.category, warp.alsoCategory, warp.installed], ['warp', 'agent', 'developer-tool', true]);
+  assert.equal(crush.id, 'crush');
+  assert.equal('alsoCategory' in crush, false);
+});
+
+test('editors with a built-in agent are also developer tools; their command-line agents are not', async () => {
+  const ctx = context({
+    homebrew: JSON.stringify({
+      formulae: [],
+      casks: ['cursor', 'devin-desktop', 'devin-cli'].map(token => ({ token, installed: '1.0' })),
+    }),
+  });
+  const { tools } = await scan(ctx, [homebrew]);
+  assert.deepEqual(
+    tools.map(tool => [tool.id, tool.category, tool.alsoCategory]),
+    [
+      ['cursor', 'agent', 'developer-tool'],
+      ['devin', 'agent', undefined],
+      ['windsurf', 'agent', 'developer-tool'],
+    ],
+  );
+  assert.equal(catalog.find(entry => entry.id === 'cursor-agent')?.alsoCategory, undefined);
 });

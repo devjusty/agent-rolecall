@@ -1,6 +1,6 @@
 import { nodeLabel } from '../audit.js';
 import type { Component, NodeOrigin, Report, Tool } from '../model.js';
-import { summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
+import { alsoNote, offLabel, shownCategory, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 
 // `<indent><label>: a, b, c`, wrapped on item boundaries with a hanging indent when `width` is set.
 function list(indent: string, label: string, items: string[], width?: number): string[] {
@@ -114,7 +114,7 @@ function scopedRows(tool: Tool, kind: Component['kind']): DetailRow[] {
     if (component.kind !== kind) continue;
     const key = `${component.source.scope}\0${component.profile ?? ''}`;
     const group = groups.get(key) ?? { scope: component.source.scope, profile: component.profile, names: new Set<string>() };
-    group.names.add(component.name);
+    group.names.add(offLabel(component));
     groups.set(key, group);
   }
   return [...groups.values()]
@@ -128,7 +128,9 @@ function scopedRows(tool: Tool, kind: Component['kind']): DetailRow[] {
 
 // Plugin names; outside --audit the `@marketplace` or `@version` suffix is dropped (`fallow@fallow-skills` -> `fallow`).
 function pluginNames(tool: Tool, expanded: boolean): string[] {
-  const names = tool.components.filter(c => c.kind === 'plugin').map(c => (expanded ? c.name : c.name.replace(/(?<=.)@[^@/]+$/, '')));
+  const names = tool.components
+    .filter(c => c.kind === 'plugin')
+    .map(c => offLabel(c, expanded ? c.name : c.name.replace(/(?<=.)@[^@/]+$/, '')));
   return [...new Set(names)].sort();
 }
 
@@ -170,7 +172,7 @@ function toolSection(title: string, tools: Tool[], options: EntryOptions, counte
   return [
     counted ? `${p.bold(title)}: ${counts}` : p.bold(title),
     ...[...tools].sort(byStatusThenName).flatMap(tool => {
-      const from = source(tool, options.home, options.expanded);
+      const from = source(tool, options.home, options.expanded) + options.note(tool);
       const shown = tool.installed ? from : p.dim(from);
       // A name longer than the column puts its source on the next line, still in the column.
       const head =
@@ -183,7 +185,7 @@ function toolSection(title: string, tools: Tool[], options: EntryOptions, counte
   ];
 }
 
-type EntryOptions = { expanded: boolean; home: string; width?: number; p: Paint };
+type EntryOptions = { expanded: boolean; home: string; width?: number; p: Paint; note: (tool: Tool) => string };
 
 // Marker for symlinked skills; plain skills get none.
 function skillLabel(c: Tool['components'][number]): string {
@@ -197,7 +199,7 @@ type ToolSkills = { groups: Map<string, Set<string>>; linked: number; refs: stri
 function addSkill(result: ToolSkills, c: Component): void {
   const names = result.groups.get(c.source.scope) ?? new Set<string>();
   result.groups.set(c.source.scope, names);
-  const label = skillLabel(c);
+  const label = offLabel(c, skillLabel(c));
   if (!names.has(label)) {
     result.refs.push(c.referencedPath || `${c.source.path}/${c.name}`);
     if (c.linkTarget) result.linked++;
@@ -299,11 +301,11 @@ function findingLines(report: Report, p: Paint): string[] {
 export function renderTerminal(report: Report, expanded = false, width?: number, color = false): string {
   const home = report.scope.home;
   const p = paint(color);
-  const options: EntryOptions = { expanded, home, width, p };
+  const options: EntryOptions = { expanded, home, width, p, note: tool => alsoNote(tool, report) };
   const visible = visibleSections(report);
   const unattributed = report.tools.filter(tool => tool.id === 'generic');
-  const agents = report.tools.filter(tool => tool.category === 'agent' && tool.id !== 'generic');
-  const developers = report.tools.filter(tool => tool.category === 'developer-tool');
+  const agents = report.tools.filter(tool => shownCategory(tool, report) === 'agent' && tool.id !== 'generic');
+  const developers = report.tools.filter(tool => shownCategory(tool, report) === 'developer-tool');
   const view = viewLine(report);
   const cwd = tilde(report.scope.cwd, home);
   const lines = [

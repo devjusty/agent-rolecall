@@ -26,6 +26,8 @@ export type Component = {
   referencedPath?: string;
   status?: 'present' | 'missing' | 'unverified';
   linkTarget?: string;
+  // Turned off in the tool's own configuration; absent when it is on or the state is not known.
+  disabled?: true;
 };
 
 export type Tool = {
@@ -40,6 +42,8 @@ export type Tool = {
   version?: string;
   installSources: string[];
   basis?: Basis[];
+  // Second category of a tool that is both (e.g. Warp: agent and terminal; Grok Build: agent and editor), from the catalog; absent otherwise.
+  alsoCategory?: Tool['category'];
 };
 
 // A finding as an adapter raises it: about one tool (`toolId`), or scan-wide when absent.

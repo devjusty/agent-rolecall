@@ -1,5 +1,16 @@
 import type { Report, Tool } from '../model.js';
-import { friendlyTime, statusLabel, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
+import {
+  alsoNote,
+  friendlyTime,
+  offLabel,
+  shownCategory,
+  statusLabel,
+  summaryLine,
+  tilde,
+  toolNamer,
+  viewLine,
+  visibleSections,
+} from './shared.js';
 
 function cell(value: string): string {
   return value
@@ -10,17 +21,20 @@ function cell(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/[\r\n]+/g, ' ');
 }
-function rows(tools: Tool[]): string[] {
+function rows(tools: Tool[], report: Report): string[] {
   return tools.length
-    ? tools.map(tool => `| ${cell(tool.name)} | ${cell(statusLabel(tool))} | ${cell(tool.installSources.join(', ') || '—')} |`)
+    ? tools.map(
+        tool =>
+          `| ${cell(tool.name)} | ${cell(statusLabel(tool) + alsoNote(tool, report))} | ${cell(tool.installSources.join(', ') || '—')} |`,
+      )
     : ['| None detected | — | — |'];
 }
 
 export function renderMarkdown(report: Report): string {
   const nameOf = toolNamer(report);
   const home = (path: string): string => cell(tilde(path, report.scope.home));
-  const agents = report.tools.filter(tool => tool.category === 'agent');
-  const developers = report.tools.filter(tool => tool.category === 'developer-tool');
+  const agents = report.tools.filter(tool => shownCategory(tool, report) === 'agent');
+  const developers = report.tools.filter(tool => shownCategory(tool, report) === 'developer-tool');
   const components = report.tools.flatMap(tool => tool.components.map(c => [tool, c] as const));
   const visible = visibleSections(report);
   const view = viewLine(report);
@@ -28,7 +42,7 @@ export function renderMarkdown(report: Report): string {
     `## ${title} (${tools.length})`,
     '| Tool | Status | Install sources |',
     '| --- | --- | --- |',
-    ...rows(tools),
+    ...rows(tools, report),
     '',
   ];
   // Component views show only the Components and Findings tables.
@@ -60,7 +74,7 @@ export function renderMarkdown(report: Report): string {
     '| --- | --- | --- | --- | --- |',
     ...components.map(
       ([tool, c]) =>
-        `| ${cell(tool.name)} | ${c.source.scope} | ${c.kind} | ${cell(c.name)} | ${home(c.referencedPath || c.source.path)} |`,
+        `| ${cell(tool.name)} | ${c.source.scope} | ${c.kind} | ${cell(offLabel(c))} | ${home(c.referencedPath || c.source.path)} |`,
     ),
     '',
     ...comparison,

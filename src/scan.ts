@@ -1,4 +1,5 @@
 import { audit, compare, mergeFindings } from './audit.js';
+import { catalog } from './catalog.js';
 import { evidenceBasis } from './fs.js';
 import type { Adapter, AdapterFinding, Report, ScanContext, Tool } from './model.js';
 import { sanitizeReport } from './redact.js';
@@ -64,7 +65,11 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
       message: 'All detectors failed; inventory is incomplete',
     });
   const ordered = [...tools.values()].sort((a, b) => a.id.localeCompare(b.id));
-  for (const tool of ordered) tool.basis = evidenceBasis(tool.evidence);
+  for (const tool of ordered) {
+    tool.basis = evidenceBasis(tool.evidence);
+    const alsoCategory = catalog.find(entry => entry.id === tool.id)?.alsoCategory;
+    if (alsoCategory) tool.alsoCategory = alsoCategory;
+  }
   const audited = mergeFindings(audit(ordered, findings, covered));
   return sanitizeReport({
     schemaVersion: 1,

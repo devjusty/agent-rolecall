@@ -7,18 +7,21 @@ There are two ways to get this data:
 - **Probed managers** (Homebrew, npm, pnpm, dpkg, rpm): agent-rolecall runs one fixed, read-only listing command per manager. These are the only programs a scan ever runs.
 - **Managers read from disk** (nvm, fnm, pnpm global homes, Volta, mise): agent-rolecall reads `package.json` files in their documented install folders and runs nothing.
 
-| Source               | How                                       | Platforms             | Report source (`via`) |
-| -------------------- | ----------------------------------------- | --------------------- | --------------------- |
-| Homebrew formulae    | `brew info --json=v2 --installed`         | macOS, Linux          | `homebrew`            |
-| Homebrew casks       | same command                              | macOS, Linux          | `homebrew`            |
-| npm global packages  | `npm ls --global --depth=0 --json`        | macOS, Linux          | `npm`                 |
-| pnpm global packages | `pnpm list --global --depth=0 --json`     | macOS, Linux          | `pnpm`                |
-| Debian packages      | `dpkg-query -W` (installed `ii` only)     | Linux                 | `dpkg`                |
-| RPM packages         | `rpm -qa`                                 | Linux                 | `rpm`                 |
-| nvm, fnm             | read `lib/node_modules/<package>` on disk | macOS, Linux          | `npm`                 |
-| pnpm global homes    | read the global `package.json` on disk    | macOS, Linux          | `pnpm`                |
-| Volta                | read package images on disk               | macOS, Linux, Windows | `volta`               |
-| mise (npm backend)   | read install folders on disk              | macOS, Linux, Windows | `mise`                |
+| Source                                                                            | How                                       | Platforms             | Report source (`via`) |
+| --------------------------------------------------------------------------------- | ----------------------------------------- | --------------------- | --------------------- |
+| Homebrew formulae                                                                 | `brew info --json=v2 --installed`         | macOS, Linux          | `homebrew`            |
+| Homebrew casks                                                                    | same command                              | macOS, Linux          | `homebrew`            |
+| npm global packages                                                               | `npm ls --global --depth=0 --json`        | macOS, Linux          | `npm`                 |
+| pnpm global packages                                                              | `pnpm list --global --depth=0 --json`     | macOS, Linux          | `pnpm`                |
+| Debian packages                                                                   | `dpkg-query -W` (installed `ii` only)     | Linux                 | `dpkg`                |
+| RPM packages                                                                      | `rpm -qa`                                 | Linux                 | `rpm`                 |
+| nvm, fnm                                                                          | read `lib/node_modules/<package>` on disk | macOS, Linux          | `npm`                 |
+| pnpm global homes                                                                 | read the global `package.json` on disk    | macOS, Linux          | `pnpm`                |
+| Volta                                                                             | read package images on disk               | macOS, Linux, Windows | `volta`               |
+| mise (npm backend)                                                                | read install folders on disk              | macOS, Linux, Windows | `mise`                |
+| Native installers of Claude Code, the Grok Build Agent CLI and the Grok Build CLI | read where the launcher link points       | macOS, Linux          | `native-installer`    |
+
+Claude Code's native installer makes `~/.local/bin/claude` a link to `~/.local/share/claude/versions/<version>`. The Grok Build Agent CLI's `~/.local/bin/cursor-agent` links to `~/.local/share/cursor-agent/versions/<version>/cursor-agent`, and the Grok Build CLI's `~/.grok/bin/grok` leads, in one or two links, to `~/.grok/downloads/<program>-<version>-<platform>`. The version comes from the link's text; the target is never opened.
 
 Package evidence adds to whatever else is found for a tool (executable on `PATH`, configuration), and several sources can report the same tool.
 

@@ -492,3 +492,63 @@ test('the summary does not count unattributed shared resources as an agent', () 
     assert.match(render(withShared), /1 agent, 1 developer tool, 1 finding/);
   }
 });
+
+test('a tool with a second category is listed and counted once', () => {
+  const warp: Tool = {
+    id: 'warp',
+    name: 'Warp',
+    category: 'agent',
+    alsoCategory: 'developer-tool',
+    installed: false,
+    footprint: true,
+    evidence: [source],
+    components: [],
+    capabilities: [],
+    installSources: [],
+  };
+  const only = (view?: string[]): Report => ({ ...report, tools: [warp], findings: [], comparison: { tools: [] }, ...(view && { view }) });
+  for (const view of [undefined, ['agents', 'developer-tools']]) {
+    const text = renderTerminal(only(view));
+    assert.match(text, /Warp\s+config only \(also a developer tool\)/);
+    assert.match(text, /Developer tools: none detected/);
+    assert.match(text, /Summary: 1 agent, 0 developer tools/);
+  }
+  const developer = renderTerminal(only(['developer-tools']));
+  assert.match(developer, /Developer tools: 1 config only/);
+  assert.match(developer, /Warp\s+config only \(also an agent\)/);
+  assert.match(developer, /Summary: 0 agents, 1 developer tool,/);
+  assert.match(renderTerminal(only(['developer-tools', 'mcp'])), /Summary: 0 agents, 1 developer tool,/);
+  const markdown = renderMarkdown(only());
+  assert.match(markdown, /## Agents \(1\)/);
+  assert.match(markdown, /## Developer tools \(0\)/);
+  assert.match(markdown, /also a developer tool/);
+  assert.match(renderMarkdown(only(['developer-tools'])), /## Developer tools \(1\)[\s\S]*also an agent/);
+  const html = renderHtml(only());
+  assert.match(html, /Agents \(1\)/);
+  assert.match(html, /Developer tools \(0\)/);
+  assert.match(html, /also a developer tool/);
+  assert.match(renderHtml(only(['developer-tools'])), /Developer tools \(1\)[\s\S]*also an agent/);
+  assert.equal(JSON.parse(renderJson(only())).tools[0].alsoCategory, 'developer-tool');
+});
+
+test('every format marks a component that is turned off', () => {
+  const component = (kind: 'plugin' | 'mcp' | 'skill', name: string, extra = {}) => ({ kind, name, source, ...extra });
+  const tool: Tool = {
+    ...report.tools[0],
+    components: [
+      component('plugin', 'plug-off@mk', { disabled: true }),
+      component('plugin', 'plug-on@mk'),
+      component('mcp', 'server-off', { disabled: true }),
+      component('skill', 'skill-off', { disabled: true, status: 'present', linkTarget: '/x' }),
+    ],
+  };
+  const full = { ...report, tools: [tool] };
+  const terminal = renderTerminal(full);
+  assert.match(terminal, /plug-off \(off\), plug-on\n/);
+  assert.match(terminal, /server-off \(off\)/);
+  assert.match(renderTerminal({ ...full, view: ['skills'] }), /skill-off \(linked\) \(off\)/);
+  assert.match(renderTerminal({ ...full, view: ['plugins'] }), /plug-off@mk \(off\), plug-on@mk\n/);
+  assert.match(renderMarkdown(full), /server-off \\\(off\\\)/);
+  assert.match(renderHtml(full), /<td>server-off \(off\)<\/td>/);
+  assert.equal(JSON.parse(renderJson(full)).tools[0].components[0].disabled, true);
+});

@@ -6,11 +6,46 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ### Added
 
+- **Warp:** the Warp app, Warp Agent CLI and Oz CLI are now detected as one entry, with Warp's MCP servers, skills and `WARP.md` rules, including the Agent CLI's own settings and MCP servers. Warp is both an agent and a developer tool, so `--agents` and `--developer-tools` both include it; a full report lists it once, under agents.
+- **`alsoCategory` in JSON:** a tool that belongs to both categories carries this optional field: Warp, Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf). `schemaVersion` does not change.
 - **Codex hooks:** hook events are now listed from `hooks.json` and the `[hooks]` table of `config.toml` in `~/.codex` (or `CODEX_HOME`), project `.codex/` and the admin folder. Only events Codex supports are listed; commands are never shown.
+- **Codex plugins:** plugins set in Codex's `config.toml` are now listed by name.
+- **Turned-off items in Codex:** plugins, MCP servers and skills that Codex's `config.toml` turns off are marked `(off)`. In JSON their component has `disabled: true`; `schemaVersion` does not change.
+- **Codex instructions and rules:** `AGENTS.md`, `AGENTS.override.md` and `rules/*.rules` files are now listed by name; their contents are never read.
+- **Claude Desktop** is now detected as its own entry, with the MCP servers in its `claude_desktop_config.json`.
+- **Claude Code installs:** the native installer's version is now shown (`via native-installer`), and the Homebrew casks `claude-code` and `claude-code@latest` and the dpkg/rpm package `claude-code` are recognized.
+- **Turned-off items in Claude Code:** plugins, skills, MCP servers and hooks that its settings turn off are marked `(off)`, with `disabled: true` in JSON. Turned-off plugins were left out before.
+- **Claude Code instructions, rules and admin folder:** `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` (when Claude Code reads it) and `.claude/rules/*.md` are now listed by name, and the settings, MCP servers, skills and instructions an administrator installs are read.
+- **OpenCode Desktop** is now detected as its own entry: its app on macOS, Windows and Linux, its Homebrew cask, and its data folder.
+- **OpenCode V2:** the npm/pnpm package `@opencode/cli`, the Homebrew formula `opencode-v2`, the `opencode2` command and the install script's `~/.opencode/bin` folder are now recognized.
+- **OpenCode configuration:** `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG` and `XDG_CONFIG_HOME` are now followed, the admin folder and the `skill/` folder are read, and `AGENTS.md` is listed by name.
+- **Turned-off MCP servers in OpenCode** are marked `(off)`, with `disabled: true` in JSON.
+- **Grok Build installs:** the Homebrew casks `grok-build` and `cursor-cli` and the npm/pnpm package `@xai-official/grok` are now recognized, and the versions of xAI's and Cursor's own installers are shown (`via native-installer`).
+- **Turned-off items in Grok Build:** MCP servers, skills and plugins the Grok Build CLI's configuration turns off, and MCP servers turned off with `cursor-agent mcp disable`, are marked `(off)`, with `disabled: true` in JSON.
+- **Grok Build rules, instructions and admin files:** `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `~/.cursor/rules` and `.grok/rules` are now listed by name, and the administrator's hooks and Grok configuration are read.
 - **Claude Code synced plugins:** plugins synced from a claude.ai account (`~/.claude/plugins/synced/`, or under `CLAUDE_CONFIG_DIR`) are now listed by the name in their manifest.
+- **Impeccable** ([pbakaus/impeccable](https://github.com/pbakaus/impeccable)) is now a recognized developer tool: its `impeccable` command, npm/pnpm package, `~/.impeccable` folder (or `IMPECCABLE_HOME`), project `.impeccable/config.json`, and its skill in the user and project skills folders its installer writes to, or Codex's and GitHub Copilot's own.
+- **React Doctor** ([millionco/react-doctor](https://github.com/millionco/react-doctor)) is now a recognized developer tool: its `react-doctor` command, npm/pnpm package, project `doctor.config.*` (or `react-doctor.config.json`), and its skill in the user and project skills folders.
+
+### Changed
+
+- **Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf)** are editors with a built-in agent, so `--developer-tools` now includes them too. A full report still lists and counts them once, under agents.
 
 ### Fixed
 
+- Codex project files (`.codex/`) and shared `.agents/skills` folders are now found at each level up to the repository root when the command runs from a subfolder.
+- Grok Build project files (`.cursor/`, `.grok/`) are now found when the command runs from a subfolder. The Grok Build Agent CLI's project MCP servers come only from the repository root, as in the tool itself.
+- Grok Build CLI hooks are now listed by event instead of by file name, also from its `config.toml`.
+- Files in `.cursor/rules` that the Grok Build app ignores (anything but `.mdc`) are no longer listed.
+- The `cursor-agent` link that the unified Grok Build installer adds is no longer reported as the Grok Build Agent CLI.
+- The Grok Build Agent CLI's configuration is now found in `$XDG_CONFIG_HOME/cursor`.
+- With `--lsp`, an OpenCode server that a closer configuration file turns off is no longer listed.
+- Claude Code project files are now found when the command runs from a subfolder, by Claude Code's own rule for each file, also with `--lsp`.
+- OpenCode MCP servers written in the V1 form (directly under `mcp`) are now listed.
+- An OpenCode plugin entry that removes a plugin (`-name`) is no longer listed as a plugin.
+- OpenCode project files are now found at each level up to the repository root when the command runs from a subfolder, also with `--lsp`.
+- Project config for CodeRabbit, Fallow, Impeccable and React Doctor is now found when the command runs from a subfolder of the repository, by each tool's own lookup rules. Impeccable's `.impeccable/config.local.json` now counts too.
+- In a repository subfolder, a skill linked into the `.agents/skills` folder at a higher level of the same repository is now checked instead of being marked as an unverified link.
 - The summary line no longer counts `Unattributed agent resources` (shared skill folders) as an agent. The JSON report is unchanged.
 - `pnpm not probed` is no longer reported when pnpm's global folder was read from disk but holds no known tool. When that folder is missing, unreadable or in an unknown layout, the finding stays and now says its global packages could not be read from disk.
 - Findings about unreadable or invalid npm and pnpm global packages read from disk now show their message instead of `[REDACTED]`.

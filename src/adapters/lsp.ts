@@ -3,6 +3,7 @@ import type { Adapter, Evidence, ScanContext, Tool } from '../model.js';
 import { copilotHome } from './copilot.js';
 import { crushUserDir } from './crush.js';
 import { claudeLspFiles } from './lsp-claude.js';
+import { opencodeConfigFiles } from './opencode.js';
 import { parseConfigObject } from './shared.js';
 import type { Sink } from './sink.js';
 
@@ -18,16 +19,29 @@ export type LspFile = {
   // Evidence only when the file declares at least one server (Claude plugin manifests, which every plugin has).
   evidenceOnlyWithServers?: boolean;
   servers: (object: Record<string, unknown>) => unknown;
+  // For files the tool merges, given from lowest to highest precedence: the names turned off so far, shared by them.
+  turnedOff?: Set<string>;
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
+// Applies a merged file's `disabled` to the names so far; a server turned off is dropped if an earlier file added it.
+function mergeDisabled(sink: Sink, name: string, disabled: unknown, turnedOff?: Set<string>): boolean {
+  if (!turnedOff) return disabled === true;
+  if (disabled === false) turnedOff.delete(name);
+  if (disabled === true) {
+    turnedOff.add(name);
+    sink.components = sink.components.filter(c => c.kind !== 'lsp' || c.name !== name);
+  }
+  return turnedOff.has(name);
+}
+
 // Adds each enabled server once per tool and scope; returns how many enabled servers the file declares.
-function addLspServers(sink: Sink, source: Evidence, servers: unknown): number {
+function addLspServers(sink: Sink, source: Evidence, servers: unknown, turnedOff?: Set<string>): number {
   if (!isObject(servers)) return 0;
   let declared = 0;
   for (const [name, entry] of Object.entries(servers)) {
-    if (!isObject(entry) || entry.disabled === true) continue;
+    if (!isObject(entry) || mergeDisabled(sink, name, entry.disabled, turnedOff)) continue;
     declared++;
     const duplicate = sink.components.some(c => c.kind === 'lsp' && c.name === name && c.source.scope === source.scope);
     if (!duplicate) sink.components.push({ kind: 'lsp', name, source });
@@ -61,11 +75,11 @@ async function readLspFile(context: ScanContext, file: LspFile, sink: Sink): Pro
   } catch {
     return void finding('malformed-config', 'warning', 'Configuration is malformed');
   }
-  const declared = addLspServers(sink, source, file.servers(object));
+  const declared = addLspServers(sink, source, file.servers(object), file.turnedOff);
   if (file.evidenceOnlyWithServers && declared) record();
 }
 
-function lspFiles(context: ScanContext): LspFile[] {
+async function lspFiles(context: ScanContext): Promise<LspFile[]> {
   const files: LspFile[] = [];
   const add = (
     toolId: string,
@@ -77,10 +91,10 @@ function lspFiles(context: ScanContext): LspFile[] {
   ) => {
     for (const path of paths) files.push({ toolId, toolName, path, scope, shared, servers });
   };
-  const jsonAndC = (root: string) => [join(root, 'opencode.json'), join(root, 'opencode.jsonc')];
   const openCode = (o: Record<string, unknown>) => o.lsp;
-  add('opencode', 'OpenCode', openCode, true, 'user', jsonAndC(join(context.home, '.config', 'opencode')));
-  add('opencode', 'OpenCode', openCode, true, 'project', [...jsonAndC(context.cwd), ...jsonAndC(join(context.cwd, '.opencode'))]);
+  const turnedOff = new Set<string>();
+  for (const { path, scope } of await opencodeConfigFiles(context))
+    files.push({ toolId: 'opencode', toolName: 'OpenCode', path, scope, shared: true, servers: openCode, turnedOff });
   const crush = (o: Record<string, unknown>) => o.lsp;
   add('crush', 'Crush', crush, true, 'user', [join(crushUserDir(context), 'crush.json')]);
   add('crush', 'Crush', crush, true, 'project', [join(context.cwd, '.crush.json'), join(context.cwd, 'crush.json')]);
@@ -115,7 +129,7 @@ export const lspAdapter: Adapter = {
       sinks.set(id, entry);
       return entry.sink;
     };
-    const files = [...lspFiles(context), ...(await claudeLspFiles(context, sinkFor('claude-code', 'Claude Code')))];
+    const files = [...(await lspFiles(context)), ...(await claudeLspFiles(context, sinkFor('claude-code', 'Claude Code')))];
     for (const file of files) await readLspFile(context, file, sinkFor(file.toolId, file.toolName));
     const tools = [...sinks.entries()]
       .filter(([, { sink }]) => sink.evidence.length || sink.components.length)

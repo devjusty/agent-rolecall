@@ -5,6 +5,7 @@ import { parse as parseYaml } from 'yaml';
 import { evidencePresence } from '../fs.js';
 import type { Adapter, AdapterFinding, Basis, Component, Evidence, ScanContext, Tool } from '../model.js';
 import { parseConfig } from './config-parsers.js';
+import { applyOffSettings } from './off-settings.js';
 import type { Located, Sink } from './sink.js';
 import { addLinkedSkills, addSkillEntry } from './skills.js';
 
@@ -26,6 +27,9 @@ type Locations = {
   // folder two products share). They are scanned only when the tool's own files or executable already show it, so
   // they never create a footprint.
   shared?: { config?: Located[]; plain?: Located[]; skills?: Located[]; rules?: Located[]; plugins?: Located[] };
+  projectRoot?: string;
+  // MCP servers turned off by name in a file that is not one of these locations.
+  offServers?: string[];
   // Problems met while working out these locations, e.g. a parent folder that cannot be listed.
   findings?: AdapterFinding[];
 };
@@ -65,16 +69,24 @@ async function scanConfig(id: string, context: ScanContext, sink: Sink, location
   sink.components.push({ kind: 'config', name: basename(location.path), source });
   if (!text.value.trim()) return void finding('empty-config', 'info', 'Configuration is empty');
   try {
-    parseConfig(id, location.path, parseConfigObject(location.path, text.value), source, sink, context.cwd);
+    parseConfig(id, location.path, parseConfigObject(location.path, text.value), source, sink, context);
   } catch {
     finding('malformed-config', 'warning', 'Configuration is malformed');
   }
 }
 
-// Plugins/rules/hooks accept any entry except where a tool only accepts a type (Gemini extensions are dirs, rules are files).
-function acceptsEntry(id: string, kind: DirectoryKind, type: string | undefined): boolean {
-  if (kind === 'config') return type === 'file';
-  return !(kind === 'plugin' && id === 'gemini-cli') || type === 'directory';
+// Tools that read only one type of file from their rules folders.
+const ruleExtension: Record<string, string> = { codex: '.rules', 'claude-code': '.md', cursor: '.mdc', grok: '.md' };
+
+// Tools whose plugins are always folders (Gemini calls them extensions).
+const folderPlugins = new Set(['gemini-cli', 'grok']);
+
+// Plugins/rules/hooks accept any entry except where a tool only accepts a type.
+function acceptsEntry(id: string, kind: DirectoryKind, entry: string, type: string | undefined): boolean {
+  if (kind === 'config') return type === 'file' && entry.endsWith(ruleExtension[id] ?? '');
+  if (kind !== 'plugin' || !folderPlugins.has(id)) return true;
+  // Grok Build keeps its marketplaces' own files beside the plugins.
+  return type === 'directory' && !(id === 'grok' && entry === 'marketplaces');
 }
 
 async function addEntry(
@@ -91,7 +103,7 @@ async function addEntry(
     if (type === 'directory') await addSkillEntry(context, sink, path, entry, source);
     return;
   }
-  if (!acceptsEntry(id, kind, type)) return;
+  if (!acceptsEntry(id, kind, entry, type)) return;
   sink.components.push({ kind, name: entry, source, referencedPath: path, status: 'present' });
   if (kind !== 'config') sink.capabilities.add(`${kind}s`);
 }
@@ -165,7 +177,14 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
     id,
     async scan(context) {
       const found = await locations(context);
-      const sink: Sink = { evidence: [], components: [], capabilities: new Set(), findings: [...(found.findings ?? [])] };
+      const sink: Sink = {
+        evidence: [],
+        components: [],
+        capabilities: new Set(),
+        findings: [...(found.findings ?? [])],
+        projectRoot: found.projectRoot,
+        offServers: found.offServers?.map(name => ({ name })),
+      };
       await scanExecutables(id, context, sink, found);
       await scanData(id, context, sink, found.data ?? []);
       await scanFiles(id, context, sink, found);
@@ -174,6 +193,7 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
         await scanFiles(id, context, sink, found.shared);
         await scanDirectories(id, context, sink, found.shared, found);
       }
+      applyOffSettings(sink);
       const tools: Tool[] = sink.evidence.length
         ? [
             {
@@ -193,19 +213,23 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
   };
 }
 
-function skillRoots(context: ScanContext, found: Locations): string[] {
+// Folders a linked skill may point into. The project's shared root is trusted at each level up to the repository root, so a
+// link reads the same from any folder of the repository.
+async function skillRoots(context: ScanContext, found: Locations): Promise<string[]> {
+  const levels = await workspaceDirs(context);
   return [
     join(context.home, '.agents', 'skills'),
     join(context.home, '.config', 'agents', 'skills'),
-    join(context.cwd, '.agents', 'skills'),
+    ...levels.map(dir => join(dir, '.agents', 'skills')),
     ...[...(found.skills || []), ...(found.shared?.skills || [])].map(item => item.path),
   ];
 }
 
 // Scans the skill/plugin/hook/rule folders of `group` (the tool's own locations, or its shared ones).
 async function scanDirectories(id: string, context: ScanContext, sink: Sink, group: DirectoryLocations, found: Locations): Promise<void> {
+  const roots = await skillRoots(context, found);
   for (const [kind, directories] of directoryGroups(group)) {
-    for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, skillRoots(context, found));
+    for (const directory of directories) await scanDirectory(id, context, sink, kind, directory, roots);
   }
 }
 
@@ -228,18 +252,40 @@ async function scanPlain(id: string, context: ScanContext, sink: Sink, location:
   sink.components.push({ kind: 'config', name: basename(location.path), source });
 }
 
-const probeEvidence = { file: { kind: 'config', role: 'config' }, directory: { kind: 'directory', role: 'data' } } as const;
+const probeEvidence = {
+  file: { kind: 'config', role: 'config' },
+  directory: { kind: 'directory', role: 'data' },
+  skill: { kind: 'directory', role: 'skills' },
+} as const;
 
-export type Probe = [path: string, scope: Evidence['scope'], type: 'file' | 'directory'];
+// A `skill` probe names the skill's folder and matches only when it holds a SKILL.md.
+export type Probe = [path: string, scope: Evidence['scope'], type: keyof typeof probeEvidence];
+
+async function probeMatches(context: ScanContext, [path, , type]: Probe): Promise<boolean> {
+  if (type === 'skill') return (await context.fs.stat(join(path, 'SKILL.md'))).value === 'file';
+  return (await context.fs.stat(path)).value === type;
+}
+
+// Project probes for the config files `names` in the first of `dirs` that holds any of them, for tools that use the
+// nearest config. Pass `workspaceDirs()` for a tool that looks in each folder up to the repository root.
+export async function nearestConfig(context: ScanContext, dirs: string[], names: string[]): Promise<Probe[]> {
+  for (const dir of dirs) {
+    const probes = names.map((name): Probe => [join(dir, name), 'project', 'file']);
+    const matches = await Promise.all(probes.map(probe => probeMatches(context, probe)));
+    if (matches.includes(true)) return probes.filter((_, index) => matches[index]);
+  }
+  return [];
+}
 
 // Developer-tool add-on detected only by on-disk footprint; executables/packages come from the catalog.
-export function footprintAdapter(id: string, name: string, probes: (context: ScanContext) => Probe[]): Adapter {
+export function footprintAdapter(id: string, name: string, probes: (context: ScanContext) => Probe[] | Promise<Probe[]>): Adapter {
   return {
     id,
     async scan(context) {
       const evidence: Evidence[] = [];
-      for (const [path, scope, type] of probes(context)) {
-        if ((await context.fs.stat(path)).value !== type) continue;
+      for (const probe of await probes(context)) {
+        if (!(await probeMatches(context, probe))) continue;
+        const [path, scope, type] = probe;
         evidence.push({ path, scope, ...probeEvidence[type], detector: id, confidence: 'confirmed' });
       }
       if (!evidence.length) return { tools: [], findings: [] };

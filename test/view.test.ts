@@ -115,22 +115,39 @@ test('focusReport does not mutate its input', () => {
 test('findings for tools missing from the report survive component views', () => {
   const report = sample();
   report.findings.push(
-    { code: 'unreadable-config', severity: 'warning', message: 'u', toolIds: ['cursor'], kinds: ['mcp', 'lsp', 'plugin', 'hook'] },
+    { code: 'unreadable-config', severity: 'warning', message: 'u', toolIds: ['codex'], kinds: ['mcp', 'lsp', 'plugin', 'hook'] },
     { code: 'unreadable-config', severity: 'warning', message: 'v', toolIds: ['vscode'], kinds: ['mcp'] },
   );
   const mcp = focusReport(report, view('mcp'));
   assert.deepEqual(
     mcp.findings.filter(f => f.code === 'unreadable-config').map(f => f.toolIds?.[0]),
-    ['cursor', 'vscode'],
+    ['codex', 'vscode'],
   );
-  // cursor is a catalog agent; vscode is not in the catalog, so its category is unknown and it is kept.
+  // codex is a catalog agent only; vscode is not in the catalog, so its category is unknown and it is kept.
   const devTools = focusReport(report, view('developer-tools', 'mcp'));
   assert.deepEqual(
     devTools.findings.filter(f => f.code === 'unreadable-config').map(f => f.toolIds?.[0]),
     ['vscode'],
   );
   assert.equal(
-    focusReport(report, view('skills')).findings.some(f => f.toolIds?.includes('cursor')),
+    focusReport(report, view('skills')).findings.some(f => f.toolIds?.includes('codex')),
     false,
   );
+});
+
+test('a tool with a second category passes both tool flags', () => {
+  const base = sample();
+  const tools: Tool[] = [...base.tools, { ...tool('warp', 'agent', [component('mcp', 'w')]), alsoCategory: 'developer-tool' }];
+  const report = { ...base, tools, comparison: compare(tools, base.findings) };
+  assert.deepEqual(ids(focusReport(report, view('agents'))), ['claude-code', 'crush', 'warp']);
+  assert.deepEqual(ids(focusReport(report, view('developer-tools'))), ['herdr', 'warp']);
+  assert.deepEqual(ids(focusReport(report, view('agents', 'developer-tools'))), ['claude-code', 'crush', 'herdr', 'warp']);
+  assert.deepEqual(ids(focusReport(report, view('developer-tools', 'mcp'))), ['warp']);
+});
+
+test('a finding for an unlisted tool follows its second category', () => {
+  const report = sample();
+  report.findings = [{ code: 'malformed-config', severity: 'warning', message: 'm', toolIds: ['warp'], kinds: ['mcp'] }];
+  assert.deepEqual(codes(focusReport(report, view('agents'))), ['malformed-config']);
+  assert.deepEqual(codes(focusReport(report, view('developer-tools'))), ['malformed-config']);
 });

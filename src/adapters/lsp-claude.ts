@@ -1,6 +1,6 @@
 import { isAbsolute, join, normalize, relative, sep } from 'node:path';
 import type { Evidence, ScanContext } from '../model.js';
-import { claudeConfigDir } from './claude.js';
+import { claudeConfigDir, claudeProjectSettings } from './claude.js';
 import type { LspFile } from './lsp.js';
 import { parseConfigObject } from './shared.js';
 import type { Sink } from './sink.js';
@@ -77,8 +77,7 @@ function manifestServers(object: Json): Json | undefined {
 export async function claudeLspFiles(context: ScanContext, sink: Sink): Promise<LspFile[]> {
   const settings = await Promise.all([
     readSettings(context, join(claudeConfigDir(context), 'settings.json'), 'user'),
-    readSettings(context, join(context.cwd, '.claude', 'settings.json'), 'project'),
-    readSettings(context, join(context.cwd, '.claude', 'settings.local.json'), 'project'),
+    ...(await claudeProjectSettings(context)).map(path => readSettings(context, path, 'project')),
   ]);
   const enabled = enabledClaudePlugins(settings.filter((s): s is Settings => !!s));
   if (!enabled.size) return [];

@@ -1,6 +1,6 @@
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { Component, Evidence, ScanContext } from '../model.js';
-import type { Located, Sink } from './sink.js';
+import type { Located, Sink, SkillRule } from './sink.js';
 
 type Status = NonNullable<Component['status']>;
 type SkillCheck = { manifest: string; status: Status };
@@ -71,6 +71,18 @@ function outsideRootsMessage(target: string): string {
   return owner
     ? `Skill link points into the ${owner} package, outside known skill directories`
     : 'Skill link points outside known skill directories';
+}
+
+// Names are compared with the skill's folder name, because SKILL.md is never read.
+const matchesRule = (skill: Component, rule: SkillRule): boolean =>
+  'name' in rule ? skill.name === rule.name : skill.referencedPath === rule.path;
+
+// Marks the skills turned off by the sink's rules; a later rule overrides an earlier one.
+export function applySkillRules(sink: Sink): void {
+  for (const skill of sink.components.filter(component => component.kind === 'skill')) {
+    const last = sink.skillRules?.filter(rule => matchesRule(skill, rule)).at(-1);
+    if (last?.enabled === false) skill.disabled = true;
+  }
 }
 
 // Symlinked skills (e.g. ~/.claude/skills/x -> ../../.agents/skills/x). Links are never followed or read:

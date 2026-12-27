@@ -78,7 +78,7 @@ agent-rolecall --version
 
 ### Focus flags
 
-Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear; component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
+Focus flags narrow the report to part of the inventory, in every format, so a focused view can be saved with `--output`. Tool flags (`--agents`, `--developer-tools`) choose which tools appear (Warp, Grok Build and Devin Desktop are both, so either one includes them); component flags (`--skills`, `--plugins`, `--hooks`, `--mcp`, `--lsp`) choose which components appear and keep only tools that have them. The two kinds narrow each other, and flags of the same kind add up:
 
 ```sh
 agent-rolecall --agents --skills                    # agents' skills only
@@ -92,19 +92,19 @@ The HTML report is self-contained and can be opened locally. Markdown and HTML i
 
 ## What it recognizes
 
-Coding agents: Claude Code, OpenCode, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, GitHub Copilot in VS Code, Goose, Amp, and Kiro. See [Coding agents](docs/agents.md) for detection sources and caveats, and [MCP servers](docs/mcp.md) for which MCP configuration files are read.
+Coding agents: Claude Code, Claude Desktop, OpenCode, OpenCode Desktop, Codex, Grok Build (formerly Cursor), Grok Build Agent CLI (formerly Cursor CLI), Devin Desktop (formerly Windsurf), Devin CLI, Grok Build CLI, Cline, fx, Crush, Gemini CLI, Antigravity app (2.0, or IDE before 2.0), Antigravity IDE, Antigravity CLI, GitHub Copilot CLI, GitHub Copilot in VS Code, Goose, Amp, Kiro, and Warp. Warp, Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf) are also developer tools. See [Coding agents](docs/agents.md) for detection sources and caveats, and [MCP servers](docs/mcp.md) for which MCP configuration files are read.
 
-Developer tools: 9Router, Agent Browser, Archon, Beads, CodeRabbit CLI, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, LM Studio, Oh My OpenAgent (OmO), Ollama, and Visual Studio Code (and Insiders). See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
+Developer tools: 9Router, Agent Browser, Archon, Beads, CodeRabbit CLI, ECC, Fallow, GSD Core, Headroom, Headroom Desktop, Herdr, Impeccable, LM Studio, Oh My OpenAgent (OmO), Ollama, React Doctor, and Visual Studio Code (and Insiders). See [Developer tools](docs/developer-tools.md) for detection sources, package mappings, footprint paths, and limitations.
 
 The scan checks supported files and directories for configuration, skills, hooks, plugins, MCP declarations, and rules. It reads bounded configuration data to identify _presence and capability_, not to reproduce settings or command bodies. Skill folders, containers of skills, and symlinked skills are covered in [Skills](docs/skills.md). Product-specific coverage varies; this is not an exhaustive application, extension, package, or security inventory.
 
 ## Reading a report
 
 - **Evidence** (shown in JSON output only, except that terminal output shows a tool's executable path when `installSources` is empty, and `--audit` lists the kinds of evidence; Markdown and HTML omit it) records where a signal came from, its detector, scope (`user`, `project`, or `system`), kind, and confidence (`confirmed` or `inferred`). Package evidence and executable evidence can combine with an agent's configuration footprint.
-- **Components** are named skills, hooks, plugins, configured MCP servers, or configuration artifacts. An MCP component is only a declaration name; a component marked `unverified` is not proof it will run.
+- **Components** are named skills, hooks, plugins, configured MCP servers, or configuration artifacts. An MCP component is only a declaration name; a component marked `unverified` is not proof it will run. One marked `(off)` (JSON: `disabled: true`) is turned off in the tool's own configuration; this is read only for Claude Code, Codex, the Grok Build CLI, and MCP servers in OpenCode and the Grok Build Agent CLI, so a missing mark does not prove a component is on.
 - **Findings** carry `info`, `warning`, or `error` severity. Examples include malformed or unreadable configuration, missing skill references, unavailable package sources, and detector failures. Inspect the message and path rather than treating a count alone as a verdict. A problem in a file that several tools read (such as a malformed project `.mcp.json`) is reported once, naming each tool (JSON: `toolIds`, a sorted list; absent for scan-wide findings).
 - **Comparison** summarizes each detected tool's presence, capabilities, and counts of its findings by severity; it does not compare raw configuration values.
-- **JSON** has `schemaVersion: 1` and top-level `generatedAt`, `scope`, `tools`, `findings`, and `comparison` fields. Use the schema version when consuming it programmatically.
+- **JSON** has `schemaVersion: 1` and top-level `generatedAt`, `scope`, `tools`, `findings`, and `comparison` fields. Use the schema version when consuming it programmatically. A tool's `category` is `agent` or `developer-tool`; a tool that is both also has `alsoCategory`.
 
 ## Ask your coding agent
 

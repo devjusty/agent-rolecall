@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 import { agentBrowserAdapter as agentBrowser } from '../src/adapters/agent-browser.js';
 import { ampAdapter as amp } from '../src/adapters/amp.js';
@@ -9,6 +9,7 @@ import { antigravityIdeAdapter as antigravityIde } from '../src/adapters/antigra
 import { archonAdapter as archon } from '../src/adapters/archon.js';
 import { beadsAdapter as beads } from '../src/adapters/beads.js';
 import { claudeAdapter as claude } from '../src/adapters/claude.js';
+import { claudeDesktopAdapter as claudeDesktop } from '../src/adapters/claude-desktop.js';
 import { clineAdapter as cline } from '../src/adapters/cline.js';
 import { coderabbitAdapter as coderabbit } from '../src/adapters/coderabbit.js';
 import { codexAdapter as codex } from '../src/adapters/codex.js';
@@ -27,18 +28,23 @@ import { gsdAdapter as gsd } from '../src/adapters/gsd.js';
 import { headroomAdapter as headroom } from '../src/adapters/headroom.js';
 import { headroomDesktopAdapter as headroomDesktop } from '../src/adapters/headroom-desktop.js';
 import { herdrAdapter as herdr } from '../src/adapters/herdr.js';
+import { impeccableAdapter as impeccable } from '../src/adapters/impeccable.js';
 import { kiroAdapter as kiro } from '../src/adapters/kiro.js';
 import { lmstudioAdapter as lmstudio } from '../src/adapters/lmstudio.js';
 import { ollamaAdapter as ollama } from '../src/adapters/ollama.js';
 import { omoAdapter as omo } from '../src/adapters/omo.js';
 import { opencodeAdapter as opencode } from '../src/adapters/opencode.js';
+import { opencodeDesktopAdapter as opencodeDesktop } from '../src/adapters/opencode-desktop.js';
+import { reactDoctorAdapter as reactDoctor } from '../src/adapters/react-doctor.js';
 import { router9Adapter as router9 } from '../src/adapters/router9.js';
 import { vscodeAdapter } from '../src/adapters/vscode.js';
 import { vscodeCopilotAdapter as vscodeCopilot } from '../src/adapters/vscode-copilot.js';
+import { warpAdapter as warp } from '../src/adapters/warp.js';
 import { windsurfAdapter as windsurf } from '../src/adapters/windsurf.js';
+import { classify } from '../src/catalog.js';
 import { run } from '../src/cli.js';
 import { createReadonlyFs } from '../src/fs.js';
-import type { Report, ScanContext, Tool } from '../src/model.js';
+import type { Adapter, Report, ScanContext, Tool } from '../src/model.js';
 import { renderTerminal } from '../src/render/terminal.js';
 import { scan } from '../src/scan.js';
 import { makeTempDir } from './helpers.js';
@@ -484,17 +490,170 @@ test('Claude Code honors an absolute CLAUDE_CONFIG_DIR for its user files and .c
     );
   }));
 
-test('disabled Claude plugins are not reported as configured capabilities', async () =>
+test('Claude Code plugins, skills and MCP servers turned off in its settings are marked', async () =>
   fixture(async ctx => {
-    await mkdir(join(ctx.home, '.claude'));
-    await writeFile(join(ctx.home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'off@market': false } }));
-    const tool = (await scan(ctx, [claude])).tools[0];
-    assert.equal(
-      tool.components.some(component => component.name === 'off@market'),
-      false,
-    );
-    assert.equal(tool.capabilities.includes('plugins'), false);
+    const user = join(ctx.home, '.claude');
+    await putFile(join(user, 'settings.json'), {
+      enabledPlugins: { 'on@market': true, 'off@market': false },
+      skillOverrides: { hidden: 'off', quiet: 'name-only', back: 'off' },
+      disabledMcpjsonServers: ['shared-off', 'user-on'],
+    });
+    await putFile(join(ctx.cwd, '.claude', 'settings.local.json'), { skillOverrides: { back: 'on' } });
+    for (const skill of ['hidden', 'quiet', 'back']) await putFile(join(user, 'skills', skill, 'SKILL.md'));
+    await putFile(join(ctx.home, '.claude.json'), {
+      mcpServers: { 'user-on': {}, 'user-off': {} },
+      projects: { [ctx.cwd]: { mcpServers: { 'local-off': {} }, disabledMcpServers: ['user-off', 'local-off'] } },
+    });
+    await putFile(join(ctx.cwd, '.mcp.json'), { mcpServers: { 'shared-on': {}, 'shared-off': {} } });
+    const tool = toolOf(await scan(ctx, [claude]), 'claude-code');
+    assert.deepEqual(states(tool, 'plugin'), ['off@market (off)', 'on@market']);
+    assert.deepEqual(states(tool, 'skill'), ['back', 'hidden (off)', 'quiet']);
+    // `disabledMcpjsonServers` applies only to `.mcp.json` servers, so `user-on` stays on.
+    assert.deepEqual(states(tool, 'mcp'), ['local-off (off)', 'shared-off (off)', 'shared-on', 'user-off (off)', 'user-on']);
   }));
+
+test('Claude Code synced plugins are listed once, with the state its settings give them', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.claude');
+    await writeSyncedPlugin(user, 'account', 'one', 'kept');
+    await writeSyncedPlugin(user, 'account', 'two', 'dropped');
+    await writeSyncedPlugin(user, 'account', 'three', 'untouched');
+    await putFile(join(user, 'settings.json'), { enabledPlugins: { 'kept@synced': true, 'dropped@synced': false } });
+    assert.deepEqual(states(toolOf(await scan(ctx, [claude]), 'claude-code'), 'plugin'), ['dropped (off)', 'kept', 'untouched']);
+  }));
+
+test('Claude Code hooks are marked off by disableAllHooks, by the setting that wins', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.claude', 'settings.json');
+    const project = join(ctx.cwd, '.claude', 'settings.json');
+    const hooks = async () => states(toolOf(await scan(ctx, [claude]), 'claude-code'), 'hook');
+    await putFile(user, { disableAllHooks: true, hooks: { Stop: [] } });
+    assert.deepEqual(await hooks(), ['Stop (off)']);
+    await putFile(project, { disableAllHooks: false });
+    assert.deepEqual(await hooks(), ['Stop']);
+  }));
+
+test('Claude Code finds project files from a subfolder, by the rule for each file', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('CLAUDE.md');
+    await put('.mcp.json');
+    assert.deepEqual(await found(claude), []);
+    await put('.claude/settings.json');
+    await put('.claude/settings.local.json');
+    await put('.claude/skills/one/SKILL.md');
+    await put('packages/.claude/rules/two.md');
+    await put('packages/web/CLAUDE.local.md');
+    await put('packages/web/src/.claude/CLAUDE.md');
+    await put('packages/web/src/.mcp.json');
+    await put('AGENTS.md');
+    // The shared settings.json is read only in the current folder; AGENTS.md only when there is no CLAUDE.md.
+    assert.deepEqual((await found(claude)).sort(), [
+      '.claude/settings.local.json',
+      '.claude/skills',
+      '.mcp.json',
+      'CLAUDE.md',
+      'packages/.claude/rules',
+      'packages/web/CLAUDE.local.md',
+      'packages/web/src/.claude/CLAUDE.md',
+      'packages/web/src/.mcp.json',
+    ]);
+  }));
+
+test('Claude Code keys its per-project servers by the repository root', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.git'));
+    const cwd = join(ctx.cwd, 'pkg');
+    await mkdir(cwd);
+    await putFile(join(ctx.home, '.claude.json'), {
+      projects: { [ctx.cwd]: { mcpServers: { root: {} } }, [cwd]: { mcpServers: { stale: {} } } },
+    });
+    assert.deepEqual(states(toolOf(await scan({ ...ctx, cwd }, [claude]), 'claude-code'), 'mcp'), ['root']);
+  }));
+
+test('Claude Code lists instructions and rules by name, and AGENTS.md when there is no CLAUDE.md', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.claude', 'CLAUDE.md'), 'private-text');
+    await putFile(join(ctx.home, '.claude', 'rules', 'style.md'), 'private-text');
+    await putFile(join(ctx.home, '.claude', 'rules', 'notes.txt'), 'private-text');
+    await putFile(join(ctx.cwd, 'AGENTS.md'), 'private-text');
+    const report = await scan(ctx, [claude]);
+    assert.deepEqual(states(toolOf(report, 'claude-code'), 'config'), ['AGENTS.md', 'CLAUDE.md', 'style.md']);
+    assert.ok(!JSON.stringify(report).includes('private-text'));
+  }));
+
+test('Claude Code reads its admin folder', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.ProgramFiles = join(ctx.home, 'Program Files');
+    const system = join(ctx.env.ProgramFiles, 'ClaudeCode');
+    await putFile(join(ctx.home, '.claude', 'settings.json'), { hooks: { Stop: [] }, enabledPlugins: { 'mine@market': true } });
+    await putFile(join(system, 'managed-settings.json'), {
+      disableAllHooks: false,
+      hooks: { SessionStart: [] },
+      managedMcpServers: { offered: {} },
+    });
+    await putFile(join(system, 'managed-settings.d', '10-hooks.json'), { disableAllHooks: true });
+    await putFile(join(system, 'managed-settings.d', 'ignored.txt'), 'x');
+    await putFile(join(system, 'managed-mcp.json'), { mcpServers: { admin: {} } });
+    await putFile(join(system, '.claude', 'skills', 'company', 'SKILL.md'));
+    await putFile(join(system, 'CLAUDE.md'));
+    const tool = toolOf(await scan(ctx, [claude]), 'claude-code');
+    assert.deepEqual(states(tool, 'hook'), ['SessionStart (off)', 'Stop (off)']);
+    assert.deepEqual([...scoped(tool, 'mcp'), ...scoped(tool, 'skill')], ['admin:system', 'offered:system', 'company:system']);
+    assert.ok(tool.evidence.some(e => e.path === join(system, 'CLAUDE.md')));
+    assert.ok(!JSON.stringify(tool).includes('ignored.txt'));
+  }));
+
+test('Claude Code native installs report their version from the launcher link', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, '.local', 'bin');
+    const version = join(ctx.home, '.local', 'share', 'claude', 'versions', '2.1.358');
+    await putFile(version);
+    await chmod(version, 0o755);
+    await mkdir(bin, { recursive: true });
+    await symlink(version, join(bin, 'claude'));
+    const tool = toolOf(await scan(ctx, [claude]), 'claude-code');
+    assert.deepEqual([tool.installed, tool.version, tool.installSources], [true, '2.1.358', ['native-installer']]);
+    await rm(join(bin, 'claude'));
+    await symlink(join(ctx.home, 'elsewhere'), join(bin, 'claude'));
+    await putFile(join(ctx.home, '.claude', 'settings.json'), {});
+    const other = toolOf(await scan(ctx, [claude]), 'claude-code');
+    assert.deepEqual([other.version, other.installSources], [undefined, []]);
+  }));
+
+test('Claude Desktop is its own entry with its own MCP servers', async () =>
+  fixture(async ctx => {
+    const entry = async (platform: NodeJS.Platform, env: NodeJS.ProcessEnv = {}) => {
+      const { tools } = await scan({ ...ctx, platform, env: { PATH: '', ...env } }, [claudeDesktop, claude]);
+      assert.ok(tools.every(tool => tool.id === 'claude-desktop'));
+      return tools.flatMap(tool => [
+        ...scoped(tool, 'mcp'),
+        // A real app in /Applications on the machine running the tests is not part of this check.
+        ...tool.evidence.filter(e => e.path.startsWith(ctx.home) && e.kind !== 'config').map(e => relative(ctx.home, e.path)),
+      ]);
+    };
+    const windows = { APPDATA: join(ctx.home, 'Roaming'), LOCALAPPDATA: join(ctx.home, 'Local') };
+    const config = 'claude_desktop_config.json';
+    await putFile(join(ctx.home, 'Library', 'Application Support', 'Claude', config), { mcpServers: { mac: {} } });
+    await putFile(join(ctx.home, 'Roaming', 'Claude', config), { mcpServers: { windows: {} } });
+    await putFile(join(ctx.home, '.config', 'Claude', config), { mcpServers: { linux: {} } });
+    const store = join('Local', 'Packages', 'Claude_pzs8sxrjxfjjc');
+    await mkdir(join(ctx.home, store), { recursive: true });
+    const app = join('Applications', 'Claude.app', 'Contents', 'MacOS', 'Claude');
+    await putFile(join(ctx.home, app));
+    await chmod(join(ctx.home, app), 0o755);
+    assert.deepEqual(await entry('darwin'), ['mac:user', app, join('Library', 'Application Support', 'Claude')]);
+    assert.deepEqual(await entry('win32', windows), ['windows:user', join('Roaming', 'Claude'), store]);
+    assert.deepEqual(await entry('linux'), ['linux:user', join('.config', 'Claude')]);
+  }));
+
+test('Claude packages are recognized', () => {
+  for (const name of ['claude-code', 'claude-code@latest']) assert.equal(classify('homebrew-cask', name)?.id, 'claude-code');
+  assert.equal(classify('dpkg', 'claude-code')?.id, 'claude-code');
+  assert.equal(classify('rpm', 'claude-code')?.id, 'claude-code');
+  assert.equal(classify('homebrew-cask', 'claude')?.id, 'claude-desktop');
+  assert.equal(classify('dpkg', 'claude-desktop')?.id, 'claude-desktop');
+});
 
 test('fx uses FX_HOME profile and discovers scoped configuration and skills without values', async () =>
   fixture(async ctx => {
@@ -1382,6 +1541,144 @@ test('OpenCode lists V1 tuple, V2 object plugins and both plugin directories', a
     assert.match(renderTerminal(report), /Plugins {3}@c\/plugin, a-plugin, b-plugin, new\.ts, old\.ts/);
   }));
 
+test('OpenCode lists V1 and V2 MCP servers and marks the ones turned off by each version', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), {
+      mcp: {
+        timeout: { startup: 5 },
+        servers: { 'v2-on': { command: ['x'] }, 'v2-off': { command: ['x'], disabled: true } },
+        'v1-on': { type: 'local', command: ['x'] },
+        'v1-off': { type: 'remote', url: 'https://example.com', enabled: false },
+        // Only switches a server another file defines.
+        elsewhere: { enabled: false },
+      },
+    });
+    // A V1 server may itself be called `servers`.
+    await putFile(join(ctx.cwd, 'opencode.json'), { mcp: { servers: { type: 'local', command: ['x'], environment: { A: 'b' } } } });
+    const tool = toolOf(await scan(ctx, [opencode]), 'opencode');
+    assert.deepEqual(states(tool, 'mcp'), ['servers', 'v1-off (off)', 'v1-on', 'v2-off (off)', 'v2-on']);
+  }));
+
+test('OpenCode does not list plugin removals as plugins', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.config', 'opencode', 'opencode.json'), { plugins: ['kept', '-removed', '-@acme/removed', '-*'] });
+    assert.deepEqual(states(toolOf(await scan(ctx, [opencode]), 'opencode'), 'plugin'), ['kept']);
+  }));
+
+test('OpenCode reads project files at each level up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('../opencode.json');
+    await put('AGENTS.md');
+    assert.deepEqual(await found(opencode), []);
+    await put('opencode.json');
+    await put('.opencode/skill/one/SKILL.md');
+    await put('packages/.opencode/opencode.jsonc');
+    await put('packages/.opencode/skills/two/SKILL.md');
+    await put('packages/web/.opencode/plugins/three.ts');
+    assert.deepEqual((await found(opencode)).sort(), [
+      '.opencode/skill',
+      'AGENTS.md',
+      'opencode.json',
+      'packages/.opencode/opencode.jsonc',
+      'packages/.opencode/skills',
+      'packages/web/.opencode/plugins',
+    ]);
+  }));
+
+test('OpenCode follows its config folder overrides and lists its instructions, never their contents', async () =>
+  fixture(async ctx => {
+    const paths = async (env: NodeJS.ProcessEnv) => {
+      const report = await scan({ ...ctx, env: { PATH: '', ...env } }, [opencode]);
+      assert.ok(!JSON.stringify(report).includes('private-text'));
+      return report.tools.flatMap(tool => tool.evidence.map(e => relative(ctx.home, e.path).replaceAll(sep, '/')));
+    };
+    for (const root of ['.config/opencode', 'xdg/opencode', 'custom']) await putFile(join(ctx.home, root, 'AGENTS.md'), 'private-text');
+    await putFile(join(ctx.home, 'extra.json'), '{}');
+    const xdg = { XDG_CONFIG_HOME: join(ctx.home, 'xdg') };
+    assert.deepEqual(await paths({}), ['.config/opencode/AGENTS.md']);
+    assert.deepEqual(await paths({ XDG_CONFIG_HOME: 'relative', OPENCODE_CONFIG_DIR: 'relative' }), ['.config/opencode/AGENTS.md']);
+    assert.deepEqual(await paths(xdg), ['xdg/opencode/AGENTS.md']);
+    assert.deepEqual(await paths({ ...xdg, OPENCODE_CONFIG_DIR: join(ctx.home, 'custom') }), [
+      'xdg/opencode/AGENTS.md',
+      'custom/AGENTS.md',
+    ]);
+    assert.deepEqual(await paths({ OPENCODE_CONFIG: join(ctx.home, 'extra.json') }), ['extra.json', '.config/opencode/AGENTS.md']);
+  }));
+
+test('OpenCode reads its admin folder and finds its launcher off PATH', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.ProgramData = join(ctx.home, 'ProgramData');
+    await putFile(join(ctx.env.ProgramData, 'opencode', 'opencode.json'), { mcp: { servers: { admin: { command: ['x'] } } } });
+    const managed = toolOf(await scan(ctx, [opencode]), 'opencode');
+    assert.deepEqual(scoped(managed, 'mcp'), ['admin:system']);
+    assert.equal(managed.installed, false);
+    ctx.platform = 'linux';
+    const launcher = join(ctx.home, '.opencode', 'bin', 'opencode');
+    await putFile(launcher);
+    await chmod(launcher, 0o755);
+    const tool = toolOf(await scan(ctx, [opencode]), 'opencode');
+    assert.equal(tool.installed, true);
+    assert.deepEqual(
+      tool.evidence.map(e => e.path),
+      [launcher],
+    );
+  }));
+
+test('OpenCode Desktop is its own entry, found by its app or data folder on each platform', async () =>
+  fixture(async ctx => {
+    const local = join(ctx.home, 'Local');
+    const roaming = join(ctx.home, 'Roaming');
+    const evidence = async (platform: NodeJS.Platform, env: NodeJS.ProcessEnv = {}) => {
+      const { tools } = await scan({ ...ctx, platform, env: { PATH: '', ...env } }, [opencodeDesktop, opencode]);
+      assert.ok(tools.every(tool => tool.id === 'opencode-desktop'));
+      // A real app in /Applications on the machine running the tests is not part of this check.
+      return tools
+        .flatMap(tool => tool.evidence)
+        .filter(e => e.path.startsWith(ctx.home))
+        .map(e => `${e.kind} ${relative(ctx.home, e.path).replaceAll(sep, '/')}`);
+    };
+    const windows = { LOCALAPPDATA: local, APPDATA: roaming, PATHEXT: '.EXE' };
+    assert.deepEqual(await evidence('win32', windows), []);
+    const mac = join(ctx.home, 'Applications', 'OpenCode.app', 'Contents', 'MacOS', 'OpenCode');
+    const exe = join(local, 'Programs', 'OpenCode Beta', 'OpenCode Beta.EXE');
+    for (const app of [mac, exe]) {
+      await putFile(app);
+      await chmod(app, 0o755);
+    }
+    for (const folder of [
+      'Library/Application Support/ai.opencode.desktop',
+      'Roaming/rune-opencode.stable',
+      '.config/ai.opencode.desktop.dev',
+      '.local/share/rune-opencode',
+    ])
+      await mkdir(join(ctx.home, folder), { recursive: true });
+    assert.deepEqual(await evidence('darwin'), [
+      'executable Applications/OpenCode.app/Contents/MacOS/OpenCode',
+      'directory Library/Application Support/ai.opencode.desktop',
+    ]);
+    assert.deepEqual(await evidence('win32', windows), [
+      'executable Local/Programs/OpenCode Beta/OpenCode Beta.EXE',
+      'directory Roaming/rune-opencode.stable',
+    ]);
+    assert.deepEqual(await evidence('linux'), ['directory .config/ai.opencode.desktop.dev', 'directory .local/share/rune-opencode']);
+  }));
+
+test('OpenCode Desktop is told apart from the CLI by the link its Linux packages add', async () =>
+  fixture(async ctx => {
+    const link = join('/opt', 'OpenCode', 'ai.opencode');
+    const fs: typeof ctx.fs = { ...ctx.fs, findOnPath: async (name, { env }) => (join(env.PATH ?? '', name) === link ? [link] : []) };
+    const { tools } = await scan({ ...ctx, fs }, [opencodeDesktop, opencode]);
+    assert.deepEqual(toolStates(tools), [['opencode-desktop', true, false]]);
+  }));
+
+test('OpenCode V2 and desktop packages are recognized', () => {
+  assert.equal(classify('homebrew-formula', 'opencode-v2')?.id, 'opencode');
+  assert.equal(classify('npm', '@opencode/cli')?.id, 'opencode');
+  assert.equal(classify('pnpm', '@opencode/cli')?.id, 'opencode');
+  assert.equal(classify('homebrew-cask', 'opencode-desktop')?.id, 'opencode-desktop');
+});
+
 test('OmO follows OMO_HOME, binary-install state and project .omo files up to home', async () =>
   fixture(async ctx => {
     // ctx.cwd is a sibling of home in the fixture; put the project under home to test the upward walk.
@@ -1964,6 +2261,341 @@ test('Fallow executable and project config evidence merge to installed and footp
     assert.ok(toolOf(report, 'fallow').evidence.some(e => e.path === join(ctx.cwd, '.fallowrc.json')));
   }));
 
+test('Impeccable is a footprint from its skill in any agent folder, resting on skills', async () =>
+  fixture(async ctx => {
+    const xdg = join(ctx.home, 'xdg');
+    const custom = join(ctx.home, 'claude-alt');
+    const codexHome = join(ctx.home, 'codex-alt');
+    const env = { ...ctx.env, XDG_CONFIG_HOME: xdg, CLAUDE_CONFIG_DIR: custom, CODEX_HOME: codexHome, HERMES_HOME: 'relative' };
+    const cases = [
+      [join(ctx.home, '.agents', 'skills'), 'user'],
+      [join(ctx.home, '.claude', 'skills'), 'user'],
+      [join(custom, 'skills'), 'user'],
+      [join(ctx.home, '.codex', 'skills'), 'user'],
+      [join(codexHome, 'skills'), 'user'],
+      [join(ctx.home, '.copilot', 'skills'), 'user'],
+      [join(ctx.home, '.gemini', 'config', 'skills'), 'user'],
+      [join(ctx.home, '.hermes', 'skills'), 'user'],
+      [join(ctx.home, '.pi', 'agent', 'skills'), 'user'],
+      [join(xdg, 'opencode', 'skills'), 'user'],
+      [join(xdg, 'devin', 'skills'), 'user'],
+      [join(ctx.home, 'workspace', 'custom-skills'), 'user'],
+      [join(ctx.cwd, '.claude', 'skills'), 'project'],
+      [join(ctx.cwd, '.codex', 'skills'), 'project'],
+      [join(ctx.cwd, '.github', 'skills'), 'project'],
+    ] as const;
+    for (const [root, scope] of cases) {
+      const skill = join(root, 'impeccable');
+      await mkdir(skill, { recursive: true });
+      // A folder without SKILL.md is not the skill.
+      assert.deepEqual((await scan({ ...ctx, env }, [impeccable])).tools, [], root);
+      await writeFile(join(skill, 'SKILL.md'), '');
+      const { tools } = await scan({ ...ctx, env }, [impeccable]);
+      assert.deepEqual(toolStates(tools), [['impeccable', false, true]], root);
+      assert.deepEqual(tools[0].basis, ['skills']);
+      assert.deepEqual(
+        tools[0].evidence.map(e => [e.path, e.scope]),
+        [[skill, scope]],
+      );
+      await rm(skill, { recursive: true });
+    }
+  }));
+
+test('Impeccable is a footprint from its home folder or project config, and installed by its executable', async () =>
+  fixture(async ctx => {
+    // A bare project .impeccable/ (screenshots, caches) is not evidence.
+    await mkdir(join(ctx.cwd, '.impeccable'));
+    assert.deepEqual((await scan(ctx, [impeccable])).tools, []);
+    await writeFile(join(ctx.cwd, '.impeccable', 'config.json'), '{}');
+    assert.deepEqual(toolStates((await scan(ctx, [impeccable])).tools), [['impeccable', false, true]]);
+
+    const custom = join(ctx.home, 'imp-alt');
+    await mkdir(custom);
+    await mkdir(join(ctx.home, '.impeccable'));
+    const userPaths = async (value?: string) =>
+      (await scan({ ...ctx, env: { ...ctx.env, ...(value && { IMPECCABLE_HOME: value }) } }, [impeccable])).tools[0].evidence
+        .filter(e => e.scope === 'user')
+        .map(e => e.path);
+    assert.deepEqual(await userPaths(), [join(ctx.home, '.impeccable')]);
+    assert.deepEqual(await userPaths('imp-alt'), [join(ctx.home, '.impeccable')]);
+    assert.deepEqual(await userPaths(custom), [custom]);
+
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'impeccable'), '');
+    await chmod(join(bin, 'impeccable'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [impeccable, generic]);
+    assert.deepEqual(toolStates(installed.tools), [['impeccable', true, true]]);
+
+    // Run from home, ~/.impeccable is the user folder only, never also a project.
+    await writeFile(join(ctx.home, '.impeccable', 'config.json'), '{}');
+    const atHome = await scan({ ...ctx, cwd: ctx.home }, [impeccable]);
+    assert.deepEqual(
+      atHome.tools[0].evidence.map(e => e.scope),
+      ['user'],
+    );
+  }));
+
+test('React Doctor is a footprint from its project config or its skill, and installed by its executable', async () =>
+  fixture(async ctx => {
+    const only = async (path: string, scope: string) => {
+      const { tools } = await scan(ctx, [reactDoctor]);
+      assert.deepEqual(toolStates(tools), [['react-doctor', false, true]], path);
+      assert.deepEqual(
+        tools[0].evidence.map(e => [e.path, e.scope]),
+        [[path, scope]],
+      );
+      await rm(path, { recursive: true });
+    };
+    const extensions = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs', 'json', 'jsonc'];
+    for (const name of [...extensions.map(extension => `doctor.config.${extension}`), 'react-doctor.config.json']) {
+      await putFile(join(ctx.cwd, name), '{}');
+      await only(join(ctx.cwd, name), 'project');
+    }
+    const skillRoots: [string, string][] = [
+      [join(ctx.home, '.agents', 'skills'), 'user'],
+      [join(ctx.home, '.claude', 'skills'), 'user'],
+      [join(ctx.cwd, '.agents', 'skills'), 'project'],
+      [join(ctx.cwd, '.windsurf', 'skills'), 'project'],
+    ];
+    for (const [root, scope] of skillRoots) {
+      await putFile(join(root, 'react-doctor', 'SKILL.md'));
+      await only(join(root, 'react-doctor'), scope);
+    }
+    // Neither another product's doctor file nor a scratch folder is evidence.
+    await putFile(join(ctx.cwd, 'doctor.config.yaml'));
+    await mkdir(join(ctx.cwd, '.react-doctor'));
+    assert.deepEqual((await scan(ctx, [reactDoctor])).tools, []);
+
+    const bin = join(ctx.home, 'bin');
+    await putFile(join(bin, 'react-doctor'));
+    await chmod(join(bin, 'react-doctor'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [reactDoctor, generic]);
+    // The emptied ~/.agents/skills folder is still reported separately, as shared skills.
+    assert.deepEqual(toolStates([toolOf(installed, 'react-doctor')]), [['react-doctor', true, false]]);
+  }));
+
+test('React Doctor in the home folder is the user skill only', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.agents', 'skills', 'react-doctor', 'SKILL.md'));
+    const { tools } = await scan({ ...ctx, cwd: ctx.home }, [reactDoctor]);
+    assert.deepEqual(
+      tools[0].evidence.map(e => e.scope),
+      ['user'],
+    );
+  }));
+
+// A repository in ctx.cwd, scanned from packages/web/src. `found` lists a tool's evidence paths relative to the repository.
+async function fromSubfolder(
+  run: (repo: { put: (path: string) => Promise<void>; found: (adapter: Adapter) => Promise<string[]> }) => Promise<void>,
+) {
+  await fixture(async ctx => {
+    const root = ctx.cwd;
+    const cwd = join(root, 'packages', 'web', 'src');
+    await mkdir(join(root, '.git'));
+    await mkdir(cwd, { recursive: true });
+    await run({
+      put: path => putFile(join(root, path), '{}'),
+      found: async adapter => {
+        const { tools } = await scan({ ...ctx, cwd }, [adapter]);
+        return tools.flatMap(tool => tool.evidence.map(e => relative(root, e.path).replaceAll(sep, '/')));
+      },
+    });
+  });
+}
+
+test('Fallow config is found in the nearest folder up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('../.fallowrc.json');
+    assert.deepEqual(await found(fallow), []);
+    await put('fallow.toml');
+    assert.deepEqual(await found(fallow), ['fallow.toml']);
+    await put('packages/.fallowrc.json');
+    assert.deepEqual(await found(fallow), ['packages/.fallowrc.json']);
+  }));
+
+test('React Doctor config is found up to the repository or monorepo root', async () => {
+  await fromSubfolder(async ({ put, found }) => {
+    await put('../doctor.config.ts');
+    assert.deepEqual(await found(reactDoctor), []);
+    await put('doctor.config.json');
+    await put('packages/web/package.json');
+    assert.deepEqual(await found(reactDoctor), ['doctor.config.json']);
+    await put('packages/web/doctor.config.ts');
+    assert.deepEqual(await found(reactDoctor), ['packages/web/doctor.config.ts']);
+  });
+  // A monorepo root inside the repository ends the search, after its own folder is checked.
+  for (const marker of ['pnpm-workspace.yaml', 'nx.json']) {
+    await fromSubfolder(async ({ put, found }) => {
+      await put('doctor.config.json');
+      await put(`packages/${marker}`);
+      assert.deepEqual(await found(reactDoctor), [], marker);
+      await put('packages/doctor.config.js');
+      assert.deepEqual(await found(reactDoctor), ['packages/doctor.config.js'], marker);
+    });
+  }
+  for (const workspaces of [['*'], { packages: ['*'] }]) {
+    await fixture(async ctx => {
+      await mkdir(join(ctx.cwd, '.git'));
+      await putFile(join(ctx.cwd, 'doctor.config.json'), '{}');
+      await putFile(join(ctx.cwd, 'mono', 'package.json'), { workspaces });
+      await mkdir(join(ctx.cwd, 'mono', 'web'));
+      assert.deepEqual((await scan({ ...ctx, cwd: join(ctx.cwd, 'mono', 'web') }, [reactDoctor])).tools, []);
+    });
+  }
+});
+
+test('Impeccable project config is found up to the repository root, but never in the home folder', async () => {
+  await fromSubfolder(async ({ put, found }) => {
+    await put('.impeccable/config.json');
+    assert.deepEqual(await found(impeccable), ['.impeccable/config.json']);
+    await put('packages/.impeccable/config.local.json');
+    assert.deepEqual(await found(impeccable), ['packages/.impeccable/config.local.json']);
+  });
+  await fixture(async ctx => {
+    await mkdir(join(ctx.home, '.git'));
+    await mkdir(join(ctx.home, 'sub'));
+    await putFile(join(ctx.home, '.impeccable', 'config.json'), '{}');
+    const { tools } = await scan({ ...ctx, cwd: join(ctx.home, 'sub') }, [impeccable]);
+    assert.deepEqual(
+      tools[0].evidence.map(e => e.scope),
+      ['user'],
+    );
+  });
+});
+
+test('CodeRabbit config is found in the current folder or the repository root, not between', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('packages/.coderabbit.yaml');
+    assert.deepEqual(await found(coderabbit), []);
+    await put('.coderabbit.yaml');
+    assert.deepEqual(await found(coderabbit), ['.coderabbit.yaml']);
+    await put('packages/web/src/.coderabbit.yaml');
+    assert.deepEqual(await found(coderabbit), ['packages/web/src/.coderabbit.yaml']);
+  }));
+
+// `name` or `name (off)` for each of a tool's components of one kind, sorted.
+const states = (tool: Tool, kind: string) =>
+  tool.components
+    .filter(c => c.kind === kind)
+    .map(c => c.name + (c.disabled ? ' (off)' : ''))
+    .sort();
+
+test('Codex lists the plugins in config.toml and marks the ones turned off', async () =>
+  fixture(async ctx => {
+    const config = join(ctx.home, '.codex', 'config.toml');
+    const plugins = '[plugins."on@mk"]\nenabled = true\n[plugins."off@mk"]\nenabled = false\n[plugins."unset@mk"]\n';
+    await putFile(config, plugins);
+    // Policy, not a list of plugins.
+    await putFile(join(ctx.cwd, '.codex', 'hooks.json'), { plugins: { 'other@mk': {} } });
+    const tool = toolOf(await scan(ctx, [codex]), 'codex');
+    assert.deepEqual(states(tool, 'plugin'), ['off@mk (off)', 'on@mk', 'unset@mk']);
+    assert.ok(tool.capabilities.includes('plugins'));
+    // `_default` is not a plugin; it decides for plugins without their own `enabled`.
+    await putFile(config, `${plugins}[plugins._default]\nenabled = false\n`);
+    assert.deepEqual(states(toolOf(await scan(ctx, [codex]), 'codex'), 'plugin'), ['off@mk (off)', 'on@mk', 'unset@mk (off)']);
+  }));
+
+test('Codex marks MCP servers turned off with enabled = false', async () =>
+  fixture(async ctx => {
+    await putFile(
+      join(ctx.home, '.codex', 'config.toml'),
+      '[mcp_servers.on]\ncommand = "x"\n[mcp_servers.off]\ncommand = "x"\nenabled = false\n',
+    );
+    const tool = toolOf(await scan(ctx, [codex]), 'codex');
+    assert.deepEqual(states(tool, 'mcp'), ['off (off)', 'on']);
+    assert.equal('disabled' in tool.components.filter(c => c.name === 'on')[0], false);
+  }));
+
+test('Codex marks skills turned off by name or path in the user config, the last match winning', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.codex');
+    for (const name of ['by-name', 'by-path', 'by-home-path', 'back-on', 'both-keys', 'kept'])
+      await putFile(join(user, 'skills', name, 'SKILL.md'));
+    await putFile(join(ctx.cwd, '.codex', 'skills', 'project-skill', 'SKILL.md'));
+    const rule = (selector: string, enabled = false) => `[[skills.config]]\n${selector}\nenabled = ${enabled}\n`;
+    const path = (name: string) => `path = ${JSON.stringify(join(user, 'skills', name, 'SKILL.md'))}`;
+    await putFile(
+      join(user, 'config.toml'),
+      [
+        rule('name = "by-name"'),
+        rule(path('by-path')),
+        rule('path = "~/.codex/skills/by-home-path/SKILL.md"'),
+        rule('name = "back-on"'),
+        rule(path('back-on'), true),
+        // Codex ignores an entry with both selectors.
+        rule(`name = "both-keys"\n${path('both-keys')}`),
+        rule('name = "project-skill"'),
+      ].join(''),
+    );
+    // Codex reads these rules only from the user config.
+    await putFile(join(ctx.cwd, '.codex', 'config.toml'), rule('name = "kept"'));
+    const tool = toolOf(await scan(ctx, [codex]), 'codex');
+    assert.deepEqual(states(tool, 'skill'), [
+      'back-on',
+      'both-keys',
+      'by-home-path (off)',
+      'by-name (off)',
+      'by-path (off)',
+      'kept',
+      'project-skill (off)',
+    ]);
+  }));
+
+test('Codex reads project .codex folders and AGENTS.md at each level up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('../.codex/config.toml');
+    await put('../AGENTS.md');
+    // AGENTS.md is shared with other agents, so alone it is not a Codex footprint.
+    await put('AGENTS.md');
+    assert.deepEqual(await found(codex), []);
+    await put('.codex/hooks.json');
+    await put('.codex/rules/team.rules');
+    await put('packages/.codex/skills/mid/SKILL.md');
+    await put('packages/AGENTS.override.md');
+    assert.deepEqual((await found(codex)).sort(), [
+      '.codex/hooks.json',
+      '.codex/rules',
+      'AGENTS.md',
+      'packages/.codex/skills',
+      'packages/AGENTS.override.md',
+    ]);
+  }));
+
+test('Codex does not read its own home folder as a project folder', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.git'));
+    await mkdir(join(ctx.home, 'sub'));
+    await putFile(join(ctx.home, '.codex', 'config.toml'), '[mcp_servers.one]\ncommand = "x"\n');
+    const tool = toolOf(await scan({ ...ctx, cwd: join(ctx.home, 'sub') }, [codex]), 'codex');
+    assert.deepEqual(
+      tool.evidence.map(e => e.scope),
+      ['user'],
+    );
+  }));
+
+test('Codex lists its user instructions and .rules files, never their contents', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.codex');
+    await putFile(join(user, 'AGENTS.md'), 'private-text');
+    await putFile(join(user, 'AGENTS.override.md'), 'private-text');
+    await putFile(join(user, 'rules', 'default.rules'), 'private-text');
+    await putFile(join(user, 'rules', 'notes.txt'), 'private-text');
+    const report = await scan(ctx, [codex]);
+    const tool = toolOf(report, 'codex');
+    assert.deepEqual(states(tool, 'config'), ['AGENTS.md', 'AGENTS.override.md', 'default.rules']);
+    assert.deepEqual(tool.basis, ['instructions', 'rules']);
+    assert.ok(!JSON.stringify(report).includes('private-text'));
+  }));
+
+test('Shared project skills are found at each level up to the repository root', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('../.agents/skills/outside/SKILL.md');
+    await put('.agents/skills/top/SKILL.md');
+    await put('packages/.agents/skills/mid/SKILL.md');
+    assert.deepEqual((await found(generic)).sort(), ['.agents/skills', 'packages/.agents/skills']);
+  }));
+
 test('Codex lists hook events from hooks.json and config.toml, ignoring trust state and unsupported events', async () =>
   fixture(async ctx => {
     const user = join(ctx.home, '.codex');
@@ -2052,5 +2684,445 @@ test('Claude Code reports unreadable synced plugin folders and still lists the r
     assert.deepEqual(
       root.findings.map(item => [item.code, item.path]),
       [['unreadable-directory', synced]],
+    );
+  }));
+
+// Writes a file (objects as JSON), creating its folder.
+async function putFile(path: string, content: string | object = '') {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, typeof content === 'string' ? content : JSON.stringify(content));
+}
+
+// A tool's components of one kind as sorted `name:scope`.
+const scoped = (tool: Tool, kind: string) =>
+  tool.components
+    .filter(c => c.kind === kind)
+    .map(c => `${c.name}:${c.source.scope}`)
+    .sort();
+
+test('Warp settings are found per platform and channel', async () => {
+  const cases: [NodeJS.Platform, string[], NodeJS.ProcessEnv?][] = [
+    ['darwin', ['.warp']],
+    ['darwin', ['.warp-preview']],
+    ['linux', ['.config', 'warp-terminal']],
+    ['linux', ['.config', 'warp-terminal-preview']],
+    ['linux', ['xdg', 'warp-terminal'], { XDG_CONFIG_HOME: 'xdg' }],
+    ['win32', ['Local', 'warp', 'Warp', 'config'], { LOCALAPPDATA: 'Local' }],
+    ['win32', ['Local', 'warp', 'WarpPreview', 'config'], { LOCALAPPDATA: 'Local' }],
+    ['darwin', ['.warp_cli']],
+    ['linux', ['.config', 'warp-terminal', 'cli']],
+    ['linux', ['xdg', 'warp-terminal', 'cli'], { XDG_CONFIG_HOME: 'xdg' }],
+    ['win32', ['Local', 'warp', 'Warp', 'config', 'cli'], { LOCALAPPDATA: 'Local' }],
+  ];
+  for (const [platform, folder, env = {}] of cases) {
+    await fixture(async ctx => {
+      ctx.platform = platform;
+      for (const [name, value] of Object.entries(env)) ctx.env[name] = join(ctx.home, value as string);
+      const settings = join(ctx.home, ...folder, 'settings.toml');
+      await putFile(settings, '[general]\n');
+      const tool = toolOf(await scan(ctx, [warp]), 'warp');
+      assert.deepEqual([tool.installed, tool.footprint], [false, true], settings);
+      assert.deepEqual(
+        tool.evidence.map(e => e.path),
+        [settings],
+      );
+    });
+  }
+});
+
+test('Warp launchers count only under distinctive names or in the install folder', async () => {
+  await fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    ctx.env.PATH = bin;
+    for (const name of ['oz', 'warp']) {
+      await putFile(join(bin, name), '#!/bin/sh\nexit 4\n');
+      await chmod(join(bin, name), 0o755);
+    }
+    assert.deepEqual((await scan(ctx, [warp])).tools, []);
+    await putFile(join(bin, 'warp-terminal'), '#!/bin/sh\nexit 4\n');
+    await chmod(join(bin, 'warp-terminal'), 0o755);
+    assert.equal(toolOf(await scan(ctx, [warp]), 'warp').installed, true);
+  });
+  await fixture(async ctx => {
+    const target = join(ctx.home, '.warp', 'tui', 'warp-tui');
+    await putFile(target, '#!/bin/sh\nexit 4\n');
+    await chmod(target, 0o755);
+    const launcher = join(ctx.home, '.local', 'bin', 'warp');
+    await mkdir(dirname(launcher), { recursive: true });
+    await symlink(target, launcher);
+    const tool = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.equal(tool.installed, true);
+    assert.ok(tool.evidence.some(e => e.kind === 'executable' && e.path === launcher));
+  });
+});
+
+test('Warp CLI install folder alone is a footprint', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.home, '.warp', 'tui'), { recursive: true });
+    const tool = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual([tool.installed, tool.footprint], [false, true]);
+  }));
+
+test('Warp MCP files accept every documented layout', async () =>
+  fixture(async ctx => {
+    const server = { command: 'secret-cmd' };
+    const layouts: [object, string[]][] = [
+      [{ mcpServers: { one: server } }, ['one:user']],
+      [{ mcp_servers: { one: server } }, ['one:user']],
+      [{ servers: { one: server } }, ['one:user']],
+      [{ mcp: { servers: { one: server } } }, ['one:user']],
+      [{ $schema: 'x', options: { debug: true }, one: server }, ['one:user']],
+      [{ one: { url: 'https://secret.invalid' } }, ['one:user']],
+      [{ mcpServers: {} }, []],
+    ];
+    for (const [layout, expected] of layouts) {
+      await putFile(join(ctx.home, '.warp', '.mcp.json'), layout);
+      const report = await scan(ctx, [warp]);
+      assert.deepEqual(scoped(toolOf(report, 'warp'), 'mcp'), expected, JSON.stringify(layout));
+      assert.equal(JSON.stringify(report).includes('secret'), false);
+    }
+  }));
+
+test('Warp settings never declare MCP servers', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'darwin';
+    await putFile(join(ctx.home, '.warp', 'settings.toml'), '[tools]\ncommand = "x"\n[mcpServers.fake]\ncommand = "x"\n');
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [warp]), 'warp'), 'mcp'), []);
+  }));
+
+test('Warp reads project files from the repository root down', async () =>
+  fixture(async ctx => {
+    const root = ctx.cwd;
+    ctx.cwd = join(root, 'ui');
+    await mkdir(join(root, '.git'));
+    await putFile(join(root, '.warp', '.mcp.json'), { mcpServers: { root: {} } });
+    await putFile(join(ctx.cwd, '.warp', '.mcp.json'), { mcpServers: { nested: {} } });
+    await putFile(join(root, '.warp', 'skills', 'a', 'SKILL.md'));
+    await putFile(join(ctx.cwd, '.warp', 'skills', 'b', 'SKILL.md'));
+    for (const name of ['WARP.md', 'AGENTS.md']) {
+      await putFile(join(root, name));
+      await putFile(join(ctx.cwd, name));
+    }
+    const tool = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual(scoped(tool, 'mcp'), ['root:project']);
+    assert.deepEqual(scoped(tool, 'skill'), ['a:project', 'b:project']);
+    assert.deepEqual(scoped(tool, 'config'), [
+      '.mcp.json:project',
+      'AGENTS.md:project',
+      'AGENTS.md:project',
+      'WARP.md:project',
+      'WARP.md:project',
+    ]);
+  }));
+
+test('Warp in the home folder is not also a project', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.warp', '.mcp.json'), { mcpServers: { one: {} } });
+    await putFile(join(ctx.home, '.warp', 'skills', 'a', 'SKILL.md'));
+    for (const name of ['WARP.md', 'AGENTS.md']) await putFile(join(ctx.home, name));
+    await putFile(join(ctx.home, '.mcp.json'), { mcpServers: { other: {} } });
+    ctx.cwd = ctx.home;
+    const atHome = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual([scoped(atHome, 'mcp'), scoped(atHome, 'skill')], [['one:user'], ['a:user']]);
+    assert.deepEqual(
+      atHome.evidence.filter(e => e.scope === 'project'),
+      [],
+    );
+    // A home folder that is itself a repository (dotfiles): its root is home, so a subfolder is not taken for the root.
+    await mkdir(join(ctx.home, '.git'));
+    ctx.cwd = join(ctx.home, 'sub');
+    await putFile(join(ctx.cwd, '.warp', '.mcp.json'), { mcpServers: { nested: {} } });
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [warp]), 'warp'), 'mcp'), ['one:user']);
+  }));
+
+test('Shared files alone never show Warp', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.cwd, 'AGENTS.md'));
+    await putFile(join(ctx.home, '.agents', 'AGENTS.md'));
+    await putFile(join(ctx.cwd, '.mcp.json'), { mcpServers: { shared: {} } });
+    await putFile(join(ctx.cwd, '.agents', '.mcp.json'), { mcpServers: { agents: {} } });
+    assert.deepEqual((await scan(ctx, [warp])).tools, []);
+    await putFile(join(ctx.home, '.warp', '.mcp.json'), { mcpServers: {} });
+    const tool = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual(scoped(tool, 'mcp'), ['agents:project', 'shared:project']);
+    assert.deepEqual(
+      scoped(tool, 'config').filter(name => name.startsWith('AGENTS.md')),
+      ['AGENTS.md:project', 'AGENTS.md:user'],
+    );
+  }));
+
+test("Other agents' MCP configuration is not credited to Warp", async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.warp', '.mcp.json'), { mcpServers: {} });
+    await putFile(join(ctx.home, '.claude.json'), { mcpServers: { claude: {} } });
+    await putFile(join(ctx.home, '.codex', 'config.toml'), '[mcp_servers.codex]\ncommand = "x"\n');
+    await putFile(join(ctx.home, '.agents', '.mcp.json'), { mcpServers: { agents: {} } });
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [warp]), 'warp'), 'mcp'), []);
+  }));
+
+test('Warp skills linked to the repository shared skills are present from a subfolder', async () =>
+  fixture(async ctx => {
+    const root = ctx.cwd;
+    ctx.cwd = join(root, 'ui');
+    await mkdir(join(root, '.git'));
+    await mkdir(ctx.cwd);
+    await putFile(join(root, '.agents', 'skills', 's', 'SKILL.md'));
+    await mkdir(join(root, '.warp', 'skills'), { recursive: true });
+    await symlink(join('..', '..', '.agents', 'skills', 's'), join(root, '.warp', 'skills', 's'));
+    const report = await scan(ctx, [warp]);
+    const skill = toolOf(report, 'warp').components.find(c => c.kind === 'skill');
+    assert.deepEqual([skill?.name, skill?.status], ['s', 'present']);
+    assert.deepEqual(report.findings, []);
+  }));
+
+test('Warp Windows CLI folders and the Oz Preview launcher are found', async () => {
+  await fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.LOCALAPPDATA = join(ctx.home, 'Local');
+    const tui = join(ctx.env.LOCALAPPDATA, 'Warp', 'tui');
+    await mkdir(tui, { recursive: true });
+    const footprint = toolOf(await scan(ctx, [warp]), 'warp');
+    assert.deepEqual([footprint.installed, footprint.evidence.map(e => e.path)], [false, [tui]]);
+    await putFile(join(ctx.env.LOCALAPPDATA, 'Warp', 'bin', 'warp.cmd'), '@exit /b 4');
+    assert.equal(toolOf(await scan(ctx, [warp]), 'warp').installed, true);
+  });
+  await fixture(async ctx => {
+    ctx.env.PATH = join(ctx.home, 'bin');
+    const oz = join(ctx.env.PATH, 'oz-preview');
+    await putFile(oz, '#!/bin/sh\nexit 4\n');
+    await chmod(oz, 0o755);
+    assert.equal(toolOf(await scan(ctx, [warp]), 'warp').installed, true);
+  });
+});
+
+test('A relative XDG_CONFIG_HOME is ignored for Warp settings', async () =>
+  fixture(async ctx => {
+    ctx.env.XDG_CONFIG_HOME = 'relative';
+    await putFile(join(ctx.home, '.config', 'warp-terminal', 'settings.toml'), '[general]\n');
+    assert.equal(toolOf(await scan(ctx, [warp]), 'warp').footprint, true);
+  }));
+
+test('Grok Build desktop reads project files up to the repository root, .mdc rules and instructions', async () =>
+  fixture(async ctx => {
+    const root = ctx.cwd;
+    ctx.cwd = join(root, 'pkg');
+    await mkdir(join(root, '.git'));
+    await mkdir(ctx.cwd);
+    await putFile(join(root, 'AGENTS.md'));
+    await putFile(join(root, 'CLAUDE.md'));
+    // Files other clients read do not show the app on their own.
+    assert.deepEqual((await scan(ctx, [cursor])).tools, []);
+    await putFile(join(root, '.cursorrules'));
+    await putFile(join(root, '.cursor', 'mcp.json'), { mcpServers: { rootServer: {} } });
+    await putFile(join(root, '.cursor', 'hooks.json'), { hooks: { stop: [] } });
+    await putFile(join(root, '.cursor', 'skills', 'deploy', 'SKILL.md'));
+    await putFile(join(root, '.cursor', 'rules', 'style.mdc'));
+    await putFile(join(root, '.cursor', 'rules', 'ignored.md'));
+    await putFile(join(ctx.cwd, '.cursor', 'rules', 'pkg.mdc'));
+    await putFile(join(ctx.home, '.cursor', 'rules', 'mine.mdc'));
+    const tool = toolOf(await scan(ctx, [cursor]), 'cursor');
+    assert.deepEqual(scoped(tool, 'mcp'), ['rootServer:project']);
+    assert.deepEqual(scoped(tool, 'hook'), ['stop:project']);
+    assert.deepEqual(scoped(tool, 'skill'), ['deploy:project']);
+    assert.deepEqual(scoped(tool, 'config'), [
+      '.cursorrules:project',
+      'AGENTS.md:project',
+      'CLAUDE.md:project',
+      'hooks.json:project',
+      'mcp.json:project',
+      'mine.mdc:user',
+      'pkg.mdc:project',
+      'style.mdc:project',
+    ]);
+  }));
+
+test('Grok Build desktop reads the hooks an administrator sets', async () =>
+  fixture(async ctx => {
+    // /etc/cursor and /Library elsewhere cannot be created in a test.
+    ctx.platform = 'win32';
+    ctx.env.ProgramData = join(ctx.home, 'ProgramData');
+    await putFile(join(ctx.env.ProgramData, 'Cursor', 'hooks.json'), { hooks: { sessionStart: [] } });
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [cursor]), 'cursor'), 'hook'), ['sessionStart:system']);
+  }));
+
+test('The Grok Build agent CLI reads the repository root MCP file and marks servers turned off for the project', async () =>
+  fixture(async ctx => {
+    const root = join(ctx.cwd, 'My repo__x.y');
+    ctx.cwd = join(root, 'pkg');
+    await mkdir(join(root, '.git'), { recursive: true });
+    await putFile(join(ctx.home, '.cursor', 'cli-config.json'), {});
+    await putFile(join(ctx.home, '.cursor', 'mcp.json'), { mcpServers: { userServer: {} } });
+    await putFile(join(root, '.cursor', 'mcp.json'), { mcpServers: { a: {}, b: {} } });
+    await putFile(join(ctx.cwd, '.cursor', 'mcp.json'), { mcpServers: { notRead: {} } });
+    const folder = root.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    assert.ok(folder.endsWith('-My-repo-x-y'));
+    const list = join(ctx.home, '.cursor', 'projects', folder, 'mcp-disabled.json');
+    await putFile(list, '["b","userServer",7]');
+    const tool = toolOf(await scan(ctx, [cursorAgent]), 'cursor-agent');
+    assert.deepEqual(states(tool, 'mcp'), ['a', 'b (off)', 'userServer (off)']);
+    await putFile(list, '{');
+    const broken = await scan(ctx, [cursorAgent]);
+    assert.deepEqual(states(toolOf(broken, 'cursor-agent'), 'mcp'), ['a', 'b', 'userServer']);
+    assert.ok(broken.findings.some(f => f.code === 'malformed-config' && f.toolIds?.includes('cursor-agent')));
+  }));
+
+test('The Grok Build agent CLI follows its config folder overrides', async () =>
+  fixture(async ctx => {
+    const found = async (env: NodeJS.ProcessEnv) =>
+      (await scan({ ...ctx, env: { PATH: '', ...env } }, [cursorAgent])).tools.flatMap(tool =>
+        tool.evidence.map(e => relative(ctx.home, e.path)),
+      );
+    const file = 'cli-config.json';
+    await putFile(join(ctx.home, 'xdg', 'cursor', file), {});
+    await putFile(join(ctx.home, 'moved', file), {});
+    const XDG_CONFIG_HOME = join(ctx.home, 'xdg');
+    assert.deepEqual(await found({ XDG_CONFIG_HOME: 'relative' }), []);
+    assert.deepEqual(await found({ XDG_CONFIG_HOME }), [join('xdg', 'cursor', file)]);
+    assert.deepEqual(await found({ XDG_CONFIG_HOME, CURSOR_CONFIG_DIR: join(ctx.home, 'moved') }), [join('moved', file)]);
+  }));
+
+// An executable file, and a link to it (or to any raw target).
+async function putProgram(path: string) {
+  await putFile(path, '#!/bin/sh\nexit 4\n');
+  await chmod(path, 0o755);
+}
+async function putLink(target: string, path: string) {
+  await mkdir(dirname(path), { recursive: true });
+  await symlink(target, path);
+}
+
+test('The Grok Build agent CLI reports its version from the launcher link', async () =>
+  fixture(async ctx => {
+    const program = join(ctx.home, '.local', 'share', 'cursor-agent', 'versions', '2026.12.23-045d656', 'cursor-agent');
+    await putProgram(program);
+    await putLink(program, join(ctx.home, '.local', 'bin', 'cursor-agent'));
+    const tool = toolOf(await scan(ctx, [cursorAgent, grok]), 'cursor-agent');
+    assert.deepEqual([tool.installed, tool.version, tool.installSources], [true, '2026.12.23-045d656', ['native-installer']]);
+  }));
+
+test('The unified Grok Build installer counts as the Grok Build CLI, not the old Cursor CLI', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, '.local', 'bin');
+    const grokBin = join(ctx.home, '.grok', 'bin');
+    ctx.env.PATH = bin;
+    await putProgram(join(ctx.home, '.grok', 'downloads', 'agent-host-2.0.25-macos-aarch64'));
+    await putLink('../downloads/agent-host-2.0.25-macos-aarch64', join(grokBin, 'agent-host'));
+    await putLink('agent-host', join(grokBin, 'grok'));
+    await putLink(join(grokBin, 'agent-host'), join(bin, 'agent-host'));
+    await putLink(join(grokBin, 'grok'), join(bin, 'grok'));
+    await putLink('agent-host', join(bin, 'cursor-agent'));
+    const { tools } = await scan(ctx, [cursorAgent, grok]);
+    assert.deepEqual(
+      tools.map(t => [t.id, t.installed, t.version, t.installSources]),
+      [['grok', true, '2.0.25', ['native-installer']]],
+    );
+  }));
+
+test('The Grok Build CLI marks servers, skills and plugins that its config turns off', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.grok');
+    await putFile(
+      join(user, 'config.toml'),
+      [
+        'disabled_mcp_servers = ["listed", "fromCursor"]',
+        '[mcp_servers.on]\ncommand = "x"',
+        '[mcp_servers.off]\ncommand = "x"\nenabled = false',
+        '[mcp_servers.listed]\ncommand = "x"',
+        '[skills]\ndisabled = ["wip"]',
+        '[plugins]\nenabled = ["mine", "user/a1b2/both", "installed"]\ndisabled = ["both"]',
+      ].join('\n'),
+    );
+    await putFile(join(ctx.home, '.cursor', 'mcp.json'), { mcpServers: { fromCursor: {} } });
+    for (const skill of ['wip', 'ready']) await putFile(join(user, 'skills', skill, 'SKILL.md'));
+    for (const plugin of ['mine', 'both', 'copied', 'marketplaces']) await mkdir(join(user, 'plugins', plugin), { recursive: true });
+    await putFile(join(user, 'plugins', 'known_marketplaces.json'), {});
+    // A repository turns on its own plugins only.
+    await putFile(join(ctx.cwd, '.grok', 'config.toml'), '[plugins]\nenabled = ["team", "copied"]\n');
+    await mkdir(join(ctx.cwd, '.grok', 'plugins', 'team'), { recursive: true });
+    const tool = toolOf(await scan(ctx, [grok]), 'grok');
+    assert.deepEqual(states(tool, 'mcp'), ['fromCursor (off)', 'listed (off)', 'off (off)', 'on']);
+    assert.deepEqual(states(tool, 'skill'), ['ready', 'wip (off)']);
+    assert.deepEqual(states(tool, 'plugin'), ['both (off)', 'copied (off)', 'installed', 'mine', 'team']);
+  }));
+
+test('The Grok Build CLI lists hook events, rules and instructions up to the repository root', async () =>
+  fixture(async ctx => {
+    const root = ctx.cwd;
+    const user = join(ctx.home, '.grok');
+    ctx.cwd = join(root, 'pkg');
+    await mkdir(join(root, '.git'));
+    await mkdir(ctx.cwd);
+    await putFile(join(root, 'AGENTS.md'));
+    assert.deepEqual((await scan(ctx, [grok])).tools, []);
+    await putFile(join(user, 'hooks', 'audit.json'), { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'secret-command' }] }] } });
+    await putFile(join(user, 'hooks', 'audit.sh'));
+    await putFile(join(user, 'config.toml'), '[[hooks.PreToolUse]]\nmatcher = "Bash"\n');
+    await putFile(join(user, 'managed_config.toml'), '[mcp_servers.company]\ncommand = "x"\n');
+    await putFile(join(user, 'AGENTS.md'));
+    await putFile(join(user, 'rules', 'mine.md'));
+    // Hooks in a project config.toml are not read by Grok.
+    await putFile(join(root, '.grok', 'config.toml'), '[mcp_servers.team]\ncommand = "x"\n[[hooks.Notification]]\n');
+    await putFile(join(root, '.grok', 'hooks', 'team.json'), { hooks: { SessionStart: [] } });
+    await putFile(join(root, '.grok', 'rules', 'team.md'));
+    await putFile(join(root, '.grok', 'rules', 'notes.txt'));
+    await putFile(join(root, '.grok', 'skills', 'deploy', 'SKILL.md'));
+    await putFile(join(root, '.cursor', 'mcp.json'), { mcpServers: { cursorRoot: {} } });
+    const report = await scan(ctx, [grok]);
+    const tool = toolOf(report, 'grok');
+    assert.deepEqual(scoped(tool, 'hook'), ['PreToolUse:user', 'SessionStart:project', 'Stop:user']);
+    assert.deepEqual(scoped(tool, 'mcp'), ['company:user', 'cursorRoot:project', 'team:project']);
+    assert.deepEqual(scoped(tool, 'skill'), ['deploy:project']);
+    assert.deepEqual(scoped(tool, 'config'), [
+      'AGENTS.md:project',
+      'AGENTS.md:user',
+      'audit.json:user',
+      'config.toml:project',
+      'config.toml:user',
+      'managed_config.toml:user',
+      'mcp.json:project',
+      'mine.md:user',
+      'team.json:project',
+      'team.md:project',
+    ]);
+    assert.ok(!JSON.stringify(report).includes('secret-command'));
+  }));
+
+test("The Warp Agent CLI's own MCP servers are listed", async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.config', 'warp-terminal', 'cli', '.mcp.json'), { mcpServers: { cliServer: {} } });
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [warp]), 'warp'), 'mcp'), ['cliServer:user']);
+  }));
+
+test('A Grok Build CLI hook file named plugin.json is not a plugin', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.grok', 'hooks', 'plugin.json'), { hooks: { Stop: [] } });
+    await putFile(join(ctx.home, '.grok', 'hooks', 'review-plugin.json'), { name: 'review', hooks: { SessionStart: [] } });
+    const tool = toolOf(await scan(ctx, [grok]), 'grok');
+    assert.deepEqual(states(tool, 'plugin'), []);
+    assert.deepEqual(states(tool, 'hook'), ['SessionStart', 'Stop']);
+  }));
+
+test('Claude Code lists .claude/AGENTS.md like AGENTS.md', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.claude', 'settings.json'), {});
+    await putFile(join(ctx.cwd, '.claude', 'AGENTS.md'));
+    const instructions = async () =>
+      states(toolOf(await scan(ctx, [claude]), 'claude-code'), 'config').filter(name => name.endsWith('.md'));
+    assert.deepEqual(await instructions(), ['AGENTS.md']);
+    await putFile(join(ctx.cwd, 'CLAUDE.md'));
+    assert.deepEqual(await instructions(), ['CLAUDE.md']);
+  }));
+
+test('Claude Code managed settings that cannot be listed are reported', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.ProgramFiles = join(ctx.home, 'Program Files');
+    const parts = join(ctx.env.ProgramFiles, 'ClaudeCode', 'managed-settings.d');
+    const { fs } = ctx;
+    ctx.fs = { ...fs, list: async path => (path === parts ? { error: 'unreadable' } : fs.list(path)) };
+    const { findings } = await scan(ctx, [claude]);
+    assert.deepEqual(
+      findings.map(f => [f.code, f.path]),
+      [['unreadable-directory', parts]],
     );
   }));
