@@ -27,6 +27,7 @@ import { gsdAdapter as gsd } from '../src/adapters/gsd.js';
 import { headroomAdapter as headroom } from '../src/adapters/headroom.js';
 import { headroomDesktopAdapter as headroomDesktop } from '../src/adapters/headroom-desktop.js';
 import { herdrAdapter as herdr } from '../src/adapters/herdr.js';
+import { impeccableAdapter as impeccable } from '../src/adapters/impeccable.js';
 import { kiroAdapter as kiro } from '../src/adapters/kiro.js';
 import { lmstudioAdapter as lmstudio } from '../src/adapters/lmstudio.js';
 import { ollamaAdapter as ollama } from '../src/adapters/ollama.js';
@@ -1963,6 +1964,81 @@ test('Fallow executable and project config evidence merge to installed and footp
     assert.deepEqual(toolStates(report.tools), [['fallow', true, true]]);
     assert.ok(toolOf(report, 'fallow').evidence.some(e => e.kind === 'executable'));
     assert.ok(toolOf(report, 'fallow').evidence.some(e => e.path === join(ctx.cwd, '.fallowrc.json')));
+  }));
+
+test('Impeccable is a footprint from its skill in any agent folder, resting on skills', async () =>
+  fixture(async ctx => {
+    const xdg = join(ctx.home, 'xdg');
+    const custom = join(ctx.home, 'claude-alt');
+    const codexHome = join(ctx.home, 'codex-alt');
+    const env = { ...ctx.env, XDG_CONFIG_HOME: xdg, CLAUDE_CONFIG_DIR: custom, CODEX_HOME: codexHome, HERMES_HOME: 'relative' };
+    const cases = [
+      [join(ctx.home, '.agents', 'skills'), 'user'],
+      [join(ctx.home, '.claude', 'skills'), 'user'],
+      [join(custom, 'skills'), 'user'],
+      [join(ctx.home, '.codex', 'skills'), 'user'],
+      [join(codexHome, 'skills'), 'user'],
+      [join(ctx.home, '.copilot', 'skills'), 'user'],
+      [join(ctx.home, '.gemini', 'config', 'skills'), 'user'],
+      [join(ctx.home, '.hermes', 'skills'), 'user'],
+      [join(ctx.home, '.pi', 'agent', 'skills'), 'user'],
+      [join(xdg, 'opencode', 'skills'), 'user'],
+      [join(xdg, 'devin', 'skills'), 'user'],
+      [join(ctx.home, 'workspace', 'custom-skills'), 'user'],
+      [join(ctx.cwd, '.claude', 'skills'), 'project'],
+      [join(ctx.cwd, '.codex', 'skills'), 'project'],
+      [join(ctx.cwd, '.github', 'skills'), 'project'],
+    ] as const;
+    for (const [root, scope] of cases) {
+      const skill = join(root, 'impeccable');
+      await mkdir(skill, { recursive: true });
+      // A folder without SKILL.md is not the skill.
+      assert.deepEqual((await scan({ ...ctx, env }, [impeccable])).tools, [], root);
+      await writeFile(join(skill, 'SKILL.md'), '');
+      const { tools } = await scan({ ...ctx, env }, [impeccable]);
+      assert.deepEqual(toolStates(tools), [['impeccable', false, true]], root);
+      assert.deepEqual(tools[0].basis, ['skills']);
+      assert.deepEqual(
+        tools[0].evidence.map(e => [e.path, e.scope]),
+        [[skill, scope]],
+      );
+      await rm(skill, { recursive: true });
+    }
+  }));
+
+test('Impeccable is a footprint from its home folder or project config, and installed by its executable', async () =>
+  fixture(async ctx => {
+    // A bare project .impeccable/ (screenshots, caches) is not evidence.
+    await mkdir(join(ctx.cwd, '.impeccable'));
+    assert.deepEqual((await scan(ctx, [impeccable])).tools, []);
+    await writeFile(join(ctx.cwd, '.impeccable', 'config.json'), '{}');
+    assert.deepEqual(toolStates((await scan(ctx, [impeccable])).tools), [['impeccable', false, true]]);
+
+    const custom = join(ctx.home, 'imp-alt');
+    await mkdir(custom);
+    await mkdir(join(ctx.home, '.impeccable'));
+    const userPaths = async (value?: string) =>
+      (await scan({ ...ctx, env: { ...ctx.env, ...(value && { IMPECCABLE_HOME: value }) } }, [impeccable])).tools[0].evidence
+        .filter(e => e.scope === 'user')
+        .map(e => e.path);
+    assert.deepEqual(await userPaths(), [join(ctx.home, '.impeccable')]);
+    assert.deepEqual(await userPaths('imp-alt'), [join(ctx.home, '.impeccable')]);
+    assert.deepEqual(await userPaths(custom), [custom]);
+
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'impeccable'), '');
+    await chmod(join(bin, 'impeccable'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [impeccable, generic]);
+    assert.deepEqual(toolStates(installed.tools), [['impeccable', true, true]]);
+
+    // Run from home, ~/.impeccable is the user folder only, never also a project.
+    await writeFile(join(ctx.home, '.impeccable', 'config.json'), '{}');
+    const atHome = await scan({ ...ctx, cwd: ctx.home }, [impeccable]);
+    assert.deepEqual(
+      atHome.tools[0].evidence.map(e => e.scope),
+      ['user'],
+    );
   }));
 
 test('Codex lists hook events from hooks.json and config.toml, ignoring trust state and unsupported events', async () =>
