@@ -7,6 +7,7 @@ import { antigravityIdeAdapter as antigravityIde } from './adapters/antigravity-
 import { archonAdapter as archon } from './adapters/archon.js';
 import { beadsAdapter as beads } from './adapters/beads.js';
 import { claudeAdapter as claude } from './adapters/claude.js';
+import { claudeDesktopAdapter as claudeDesktop } from './adapters/claude-desktop.js';
 import { clineAdapter as cline } from './adapters/cline.js';
 import { coderabbitAdapter as coderabbit } from './adapters/coderabbit.js';
 import { codexAdapter as codex } from './adapters/codex.js';
@@ -160,6 +161,7 @@ const adapters = [
   rpm,
   managed,
   claude,
+  claudeDesktop,
   opencode,
   opencodeDesktop,
   codex,

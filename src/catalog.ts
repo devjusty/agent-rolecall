@@ -157,8 +157,21 @@ export const catalog: CatalogEntry[] = [
     id: 'claude-code',
     name: 'Claude Code',
     category: 'agent',
-    packages: { npm: ['@anthropic-ai/claude-code'], pnpm: ['@anthropic-ai/claude-code'] },
+    packages: {
+      npm: ['@anthropic-ai/claude-code'],
+      pnpm: ['@anthropic-ai/claude-code'],
+      'homebrew-cask': ['claude-code', 'claude-code@latest'],
+      dpkg: ['claude-code'],
+      rpm: ['claude-code'],
+    },
     executables: ['claude'],
+  },
+  {
+    id: 'claude-desktop',
+    name: 'Claude Desktop',
+    category: 'agent',
+    packages: { 'homebrew-cask': ['claude'], dpkg: ['claude-desktop'] },
+    executables: ['claude-desktop'],
   },
   {
     id: 'opencode',

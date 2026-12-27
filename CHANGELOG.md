@@ -12,6 +12,10 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 - **Codex plugins:** plugins set in Codex's `config.toml` are now listed by name.
 - **Turned-off items in Codex:** plugins, MCP servers and skills that Codex's `config.toml` turns off are marked `(off)`. In JSON their component has `disabled: true`; `schemaVersion` does not change.
 - **Codex instructions and rules:** `AGENTS.md`, `AGENTS.override.md` and `rules/*.rules` files are now listed by name; their contents are never read.
+- **Claude Desktop** is now detected as its own entry, with the MCP servers in its `claude_desktop_config.json`.
+- **Claude Code installs:** the native installer's version is now shown (`via native-installer`), and the Homebrew casks `claude-code` and `claude-code@latest` and the dpkg/rpm package `claude-code` are recognized.
+- **Turned-off items in Claude Code:** plugins, skills, MCP servers and hooks that its settings turn off are marked `(off)`, with `disabled: true` in JSON. Turned-off plugins were left out before.
+- **Claude Code instructions, rules and admin folder:** `CLAUDE.md`, `CLAUDE.local.md` and `.claude/rules/*.md` are now listed by name, and the settings, MCP servers, skills and instructions an administrator installs are read.
 - **OpenCode Desktop** is now detected as its own entry: its app on macOS, Windows and Linux, its Homebrew cask, and its data folder.
 - **OpenCode V2:** the npm/pnpm package `@opencode/cli`, the Homebrew formula `opencode-v2`, the `opencode2` command and the install script's `~/.opencode/bin` folder are now recognized.
 - **OpenCode configuration:** `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG` and `XDG_CONFIG_HOME` are now followed, the admin folder and the `skill/` folder are read, and `AGENTS.md` is listed by name.
@@ -27,6 +31,7 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 ### Fixed
 
 - Codex project files (`.codex/`) and shared `.agents/skills` folders are now found at each level up to the repository root when the command runs from a subfolder.
+- Claude Code project files are now found when the command runs from a subfolder, by Claude Code's own rule for each file, also with `--lsp`.
 - OpenCode MCP servers written in the V1 form (directly under `mcp`) are now listed.
 - An OpenCode plugin entry that removes a plugin (`-name`) is no longer listed as a plugin.
 - OpenCode project files are now found at each level up to the repository root when the command runs from a subfolder, also with `--lsp`.

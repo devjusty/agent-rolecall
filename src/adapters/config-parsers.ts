@@ -155,6 +155,30 @@ function opencodePluginSpec(entry: unknown): string | undefined {
   return typeof entry === 'string' && !entry.startsWith('-') ? entry : undefined;
 }
 
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter(item => typeof item === 'string') : []);
+
+// What a Claude Code settings file turns off: skills by name, `.mcp.json` servers by name, and all hooks. Settings
+// files are read from lowest to highest precedence, so for a skill and for hooks the last one decides.
+function claudeOffSettings(object: Json, source: Evidence, sink: Sink): void {
+  const skills = isObject(object.skillOverrides) ? Object.entries(object.skillOverrides) : [];
+  sink.skillRules = [...(sink.skillRules ?? []), ...skills.map(([name, value]) => ({ name, enabled: value !== 'off' }))];
+  const servers = strings(object.disabledMcpjsonServers).map(name => ({ name, file: '.mcp.json' }));
+  sink.offServers = [...(sink.offServers ?? []), ...servers];
+  if (typeof object.disableAllHooks === 'boolean') sink.hooksOff = { off: object.disableAllHooks, scope: source.scope };
+}
+
+// Claude Code's `enabledPlugins`. A plugin synced from claude.ai has the key `<name>@synced` (seen on a real install,
+// undocumented); it is listed from its own manifest, so its entry only sets whether it is on.
+function claudePlugins(plugins: Json, source: Evidence, sink: Sink): void {
+  for (const [name, enabled] of Object.entries(plugins)) {
+    if (typeof enabled !== 'boolean') continue;
+    if (name.endsWith('@synced')) {
+      sink.pluginStates ??= new Map();
+      sink.pluginStates.set(name.slice(0, -'@synced'.length), enabled);
+    } else addPlugin(sink, source, pluginIdentifier(name), 'unverified', !enabled);
+  }
+}
+
 const pluginParsers: Record<string, Parser> = {
   codex: (object, source, sink, path, home) => {
     if (basename(path) !== 'config.toml') return;
@@ -164,10 +188,8 @@ const pluginParsers: Record<string, Parser> = {
     sink.skillRules = object.skills.config.flatMap(entry => codexSkillRule(entry, dirname(path), home) ?? []);
   },
   'claude-code': (object, source, sink) => {
-    if (!isObject(object.enabledPlugins)) return;
-    for (const [name, enabled] of Object.entries(object.enabledPlugins)) {
-      if (enabled === true) addPlugin(sink, source, pluginIdentifier(name), 'unverified');
-    }
+    claudeOffSettings(object, source, sink);
+    if (isObject(object.enabledPlugins)) claudePlugins(object.enabledPlugins, source, sink);
   },
   opencode: (object, source, sink) => {
     for (const list of [object.plugin, object.plugins]) {
@@ -191,20 +213,22 @@ function nestedServerMap(object: Json, parent: string, key: string): Json | unde
   return isObject(nested) ? serverMap(nested, key) : undefined;
 }
 
-function currentProjectServers(object: Json, cwd: string): Json | undefined {
-  const projects = object.projects;
-  const project = isObject(projects) ? projects[cwd] : undefined;
-  return isObject(project) ? serverMap(project, 'mcpServers') : undefined;
+function projectEntry(object: Json, folder: string): Json {
+  return serverMap(serverMap(object, 'projects') ?? {}, folder) ?? {};
 }
 
 // `~/.claude.json`: local-scope servers sit under the current project's entry (reported as project scope), and
 // Claude Code's user-scope servers (`claude mcp add --scope user`) under the top-level `mcpServers` key.
 // Grok Build reads the file for Claude compatibility; only the current-project entry is documented for it.
 function addClaudeJsonServers(id: string, object: Json, source: Evidence, sink: Sink, cwd: string): void {
-  const local = currentProjectServers(object, cwd);
+  const project = projectEntry(object, sink.projectRoot ?? cwd);
+  const local = serverMap(project, 'mcpServers');
   if (local) addMcpServers(sink, { ...source, scope: 'project' }, local);
-  const user = id === 'claude-code' ? serverMap(object, 'mcpServers') : undefined;
+  if (id !== 'claude-code') return;
+  const user = serverMap(object, 'mcpServers');
   if (user) addMcpServers(sink, source, user);
+  // Servers turned off for this project in Claude Code's `/mcp` panel.
+  sink.offServers = [...(sink.offServers ?? []), ...strings(project.disabledMcpServers).map(name => ({ name }))];
 }
 
 // Warp's own `.warp/.mcp.json` accepts several wrapper keys, or a flat map of server names; other keys of a flat map are
@@ -264,6 +288,9 @@ export function parseConfig(
     addOpencodeServers(object, source, sink);
     return;
   }
+  // Servers an administrator provides, read only from the managed settings.
+  const managed = id === 'claude-code' && source.scope === 'system' ? serverMap(object, 'managedMcpServers') : undefined;
+  if (managed) addMcpServers(sink, source, managed);
   const servers = mcpServersFor(id, path, object);
   const isOff = id === 'codex' ? (server: Json) => server.enabled === false : undefined;
   if (servers) addMcpServers(sink, source, servers, undefined, isOff);

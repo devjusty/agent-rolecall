@@ -9,6 +9,14 @@ export type Sink = {
   findings: AdapterFinding[];
   // Skills the tool's configuration turns on or off, in file order; applied once every skill folder is scanned.
   skillRules?: SkillRule[];
+  // MCP servers a setting turns off by name; `file` limits it to servers declared in files of that name.
+  offServers?: { name: string; file?: string }[];
+  // On/off settings for plugins listed from their own manifests, by name.
+  pluginStates?: Map<string, boolean>;
+  // The last setting read that turns all hooks on or off.
+  hooksOff?: { off: boolean; scope: Evidence['scope'] };
+  // The folder the tool keys its per-project settings by, when that is not the current directory.
+  projectRoot?: string;
 };
 // Matches skills by name, or one skill by the path of its SKILL.md.
 export type SkillRule = { name: string; enabled: boolean } | { path: string; enabled: boolean };

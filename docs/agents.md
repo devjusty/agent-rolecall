@@ -4,7 +4,8 @@ Agent adapters inspect known user and project configuration locations and, where
 
 | Coding agent                               | Executable checked                                               | Recognized installed package metadata                                                                                               |
 | ------------------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code                                | `claude`                                                         | npm/pnpm `@anthropic-ai/claude-code`                                                                                                |
+| Claude Code                                | `claude` (also in `~/.local/bin/`)                               | npm/pnpm `@anthropic-ai/claude-code`; Homebrew cask `claude-code` or `claude-code@latest`; dpkg/rpm `claude-code`                   |
+| Claude Desktop                             | `claude-desktop`, or the macOS app (see below)                   | Homebrew cask `claude`; dpkg `claude-desktop`                                                                                       |
 | OpenCode                                   | `opencode`, `opencode2` (also in `~/.opencode/bin/`)             | npm/pnpm `@opencode/cli` or `opencode-ai` (V1); Homebrew formula `opencode-v2` or `opencode`                                        |
 | OpenCode Desktop                           | the app itself (see below)                                       | Homebrew cask `opencode-desktop`                                                                                                    |
 | Codex                                      | `codex`                                                          | npm/pnpm `@openai/codex`; Homebrew cask `codex`                                                                                     |
@@ -79,9 +80,24 @@ Codex instructions (`AGENTS.md` and `AGENTS.override.md`) and `rules/*.rules` fi
 
 Codex hook events are read from `hooks.json` and the `[hooks]` table of `config.toml` in `~/.codex` (or `$CODEX_HOME`), each project `.codex/` and the admin folder. Only event names Codex supports are listed; whether a hook is trusted or disabled (`hooks.state`) is not reported.
 
-Claude Code plugins come from `enabledPlugins` in the settings files and from plugins synced from a claude.ai account, `~/.claude/plugins/synced/<account>/<plugin>/.claude-plugin/plugin.json`. A synced plugin is listed because it is on disk; whether it is turned on is not checked. Hooks and MCP servers written inline in that manifest are listed too, but the plugin's other files (`hooks/`, `.mcp.json`, `skills/`) are not read.
+Claude Code plugins come from `enabledPlugins` in the settings files and from plugins synced from a claude.ai account, `~/.claude/plugins/synced/<account>/<plugin>/.claude-plugin/plugin.json`. A synced plugin is listed because it is on disk, and marked `(off)` when `enabledPlugins` holds `<name>@synced: false`. Hooks and MCP servers written inline in that manifest are listed too, but the plugin's other files (`hooks/`, `.mcp.json`, `skills/`) are not read.
 
-Claude Code honors `CLAUDE_CONFIG_DIR` (absolute paths only): its user `settings.json`, `skills/`, `plugins/` and `.claude.json` are read from that folder instead of `~/.claude` and `~/.claude.json`. ECC's Claude install files and GSD Core's Claude manifest are read from the same folder; the Grok Build CLI's Claude-compatible `~/.claude.json` is not (undocumented whether Grok follows it).
+Claude Code's project files are found by its own rule for each file:
+
+- `.claude/settings.json` is read only in the current directory.
+- `.claude/settings.local.json` is read at the repository root and in the current directory (on Windows, only in the current directory).
+- `.claude/skills/`, `.claude/rules/*.md`, `.mcp.json`, `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` are read in the current directory and each parent up to the repository root. Claude Code itself looks above the root for all of these except skills.
+- `AGENTS.md` is listed only when none of those levels has a `CLAUDE.md` or `CLAUDE.local.md`, because Claude Code then reads it instead.
+
+Instructions and rules are listed by name and never opened; `~/.claude/CLAUDE.md` and `~/.claude/rules/*.md` are too. Rules in subfolders of `rules/` and linked rule files are not listed. A project `CLAUDE.md` or `.mcp.json` alone does not make Claude Code appear.
+
+Claude Code plugins, skills and MCP servers turned off in its settings are marked `(off)`, and so are its hooks when `disableAllHooks` is on. Each `enabledPlugins` entry is listed from its own file: a project file that turns off a user plugin does not change the user entry.
+
+Claude Code also reads its machine-wide admin folder, `/Library/Application Support/ClaudeCode` on macOS, `/etc/claude-code` on Linux and `%ProgramFiles%\ClaudeCode` on Windows: `managed-settings.json`, `managed-settings.d/*.json`, `managed-mcp.json`, `CLAUDE.md` and `.claude/skills/`, with scope `system`. Settings managed from claude.ai, macOS MDM or the Windows registry are not read.
+
+**Claude Desktop** (`claude-desktop` in JSON) is its own entry: the Claude app in `/Applications` or `~/Applications` on macOS, the `claude-desktop` launcher on Linux, and the app's data folder, which holds its MCP configuration (see [MCP servers](mcp.md)). On Windows, `Packages\Claude_pzs8sxrjxfjjc` and `Claude-Data` in `%LOCALAPPDATA%` count too. The Claude Code CLI does not read the app's MCP servers, so they are listed only under Claude Desktop.
+
+Claude Code honors `CLAUDE_CONFIG_DIR` (absolute paths only): its user `settings.json`, `CLAUDE.md`, `rules/`, `skills/`, `plugins/` and `.claude.json` are read from that folder instead of `~/.claude` and `~/.claude.json`. ECC's Claude install files and GSD Core's Claude manifest are read from the same folder; the Grok Build CLI's Claude-compatible `~/.claude.json` is not (undocumented whether Grok follows it).
 
 ## Configured MCP servers
 

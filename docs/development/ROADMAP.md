@@ -83,6 +83,15 @@
   - **Desktop app:** recognize the Homebrew cask `codex-app` (deprecated) and research the app's other install methods.
   - **Plugin contents:** list the skills, MCP servers and hooks inside each plugin under `~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/`, and installed plugins that `config.toml` does not name (find out how Codex records those first).
   - **`requirements.toml`:** its `mcp_servers` table is an administrator's list of allowed servers, but it is listed as configured servers.
+- [ ] Claude Code follow-ups (from a review of its docs and a real install, 2.1.358, on 2026-12-27):
+  - **Agents and commands:** list the files in `agents/` and `commands/`. Needs the new component kind in the subagent item above.
+  - **Plugin contents:** list the skills, hooks and MCP servers inside each installed plugin, found through `installed_plugins.json` as `--lsp` already does. Codex needs the same.
+  - **Linked worktrees:** Claude Code uses the main checkout's `settings.local.json`, and its skills when the worktree has none. Which project entry it uses in `~/.claude.json` there is not confirmed.
+  - **Managed settings:** the macOS `com.anthropic.claudecode` managed-preferences plist, the Windows registry keys, and settings managed from claude.ai (`~/.claude/remote-settings.json`).
+  - **Exclusive `managed-mcp.json`:** mark the servers it stops from loading.
+  - **Rules:** files in subfolders of `rules/`, and linked rule files.
+  - **Claude Desktop:** list its desktop extensions; read its Windows and Linux installs on a real machine.
+  - **Native installer on Windows:** the launcher there is not a link, so the version is not known.
 - [ ] OpenCode follow-ups (from a review of its docs and its source at e80e6c1 on 2026-12-27):
   - **Agents and commands:** list the Markdown files in `agent(s)/`, `mode(s)/` and `command(s)/`, and the matching `opencode.json` keys. Needs the new component kind in the subagent item above.
   - **Extra skill sources:** the `skills` setting in `opencode.json` lists more folders and URLs. Read the folders; never show the URLs.
@@ -145,10 +154,10 @@
 Known coverage gaps remain for these additions; most detections have fixture coverage, not real-install verification.
 
 - **Antigravity split:** a pre-2.0 IDE install and the 2.0 app share the `antigravity` cask, app and folders, so both are one entry (Antigravity app (2.0, or IDE before 2.0)), told apart only by the old IDE's `antigravity` launcher (the installed version is not read); dpkg/rpm `antigravity` is unverified; Windows and Linux app data folder names are assumed from macOS; `.agents/rules/` in folders below the current directory are not read.
-- **Claude Code synced plugins:** `~/.claude/plugins/synced/` is undocumented; its layout was checked against one real install (2.1.357, 2026-12-23). Whether a plugin is turned on is not known, a plugin without `.claude-plugin/plugin.json` is not listed, and the skills, hooks, MCP and LSP files inside it are not read (only what its manifest declares inline).
+- **Claude Code synced plugins:** `~/.claude/plugins/synced/` is undocumented; its layout was checked against one real install (2.1.357, 2026-12-23). Its on/off key (`<name>@synced` in `enabledPlugins`) was seen on the same install (2.1.358) and is undocumented too. A plugin without `.claude-plugin/plugin.json` is not listed, and the skills, hooks, MCP and LSP files inside it are not read (only what its manifest declares inline).
 - **Codex hooks:** event names only; trust and disabled state (`hooks.state`), hooks from plugins and linked-worktree hook folders are not reported.
 - **Codex settings:** `project_root_markers`, `project_doc_fallback_filenames`, `[skills.bundled]` and feature switches such as `features.plugins` are not followed; skill rules match folder names, not the name in `SKILL.md`; whether a project is trusted is not reported.
-- **Turned-off items:** only Codex's settings and OpenCode's MCP server settings mark a component `(off)`; other agents' off settings for MCP servers are not read.
+- **Turned-off items:** only Claude Code's and Codex's settings and OpenCode's MCP server settings mark a component `(off)`; other agents' off settings for MCP servers are not read.
 - **Codex managed settings (won't do):** cloud-managed config and requirements are fetched over the network, and agent-rolecall stays offline; the Windows `HKLM\SOFTWARE\Policies\OpenAI\Codex` `RequirementsPath` override would need `reg query`, which breaks the no-exec-outside-trusted-probes rule. MDM on macOS is a Planned item.
 - **Grok Build CLI and `CLAUDE_CONFIG_DIR`:** its Claude-compatible `~/.claude.json` is always read from the home folder, because whether Grok follows `CLAUDE_CONFIG_DIR` is undocumented.
 - **Devin rename (Windsurf):** workflows and subagents are presence only (no component kinds); rules in subdirectories below the current directory (loaded lazily by the agent) are not read; dpkg/rpm names after the rename and the real on-disk layout are unverified against an install.
@@ -252,5 +261,6 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 - [x] Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf) are also developer tools (`alsoCategory`); their command-line agents stay agents only.
 - [x] React Doctor as a developer tool (`src/adapters/react-doctor.ts`, `src/catalog.ts`); the skill-folder search it shares with Impeccable moved to `src/adapters/skill-folders.ts`.
 - [x] Project config found from a subfolder for CodeRabbit, Fallow, Impeccable and React Doctor (`nearestConfig()` in `src/adapters/shared.ts`), following each tool's own lookup, confirmed on 2026-12-27: Fallow by its docs and a run, CodeRabbit by its docs, Impeccable and React Doctor by their source. Outside a Git repository Fallow and React Doctor also look in parent folders; agent-rolecall does not.
+- [x] Claude Desktop as its own entry (`src/adapters/claude-desktop.ts`), and Claude Code's native-install version, more package names, `(off)` marks (`src/adapters/off-settings.ts`), instructions, rules, admin folder, and project files from a subfolder (`src/adapters/claude.ts`).
 - [x] OpenCode Desktop as its own entry (`src/adapters/opencode-desktop.ts`), and OpenCode V2: package names, V1 and V2 MCP servers with `(off)` marks, config folder overrides, admin folder, instructions, and project files at each level up to the repository root (`src/adapters/opencode.ts`).
 - [x] Codex plugins, `(off)` marks for plugins, MCP servers and skills (`disabled` in JSON), instructions, rules files, and project files at each level up to the repository root (`src/adapters/codex.ts`, `config-parsers.ts`); shared `.agents/skills` folders are read at the same levels (`src/adapters/generic.ts`).

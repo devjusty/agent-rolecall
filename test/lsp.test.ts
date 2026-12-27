@@ -79,6 +79,20 @@ test('lsp adapter reads the same OpenCode files as the OpenCode adapter', async 
     ]);
   }));
 
+test('lsp adapter reads Claude plugins enabled in the settings.local.json at the repository root', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.git'));
+    const cwd = join(ctx.cwd, 'pkg');
+    await mkdir(cwd);
+    const plugins = join(ctx.home, '.claude', 'plugins');
+    const installPath = join(plugins, 'cache', 'market', 'go', '1.0.0');
+    await put(join(installPath, '.lsp.json'), { gopls: {} });
+    await put(join(plugins, 'installed_plugins.json'), { plugins: { 'go@market': [{ scope: 'user', installPath }] } });
+    await put(join(ctx.cwd, '.claude', 'settings.local.json'), { enabledPlugins: { 'go@market': true } });
+    const { tools } = await lspAdapter.scan({ ...ctx, cwd });
+    assert.deepEqual(lsp(find(tools, 'claude-code')), [['gopls', 'project']]);
+  }));
+
 test('lsp adapter ignores boolean opencode lsp', async () =>
   fixture(async ctx => {
     await put(join(ctx.home, '.config', 'opencode', 'opencode.json'), { lsp: true });

@@ -9,6 +9,7 @@ import { antigravityIdeAdapter as antigravityIde } from '../src/adapters/antigra
 import { archonAdapter as archon } from '../src/adapters/archon.js';
 import { beadsAdapter as beads } from '../src/adapters/beads.js';
 import { claudeAdapter as claude } from '../src/adapters/claude.js';
+import { claudeDesktopAdapter as claudeDesktop } from '../src/adapters/claude-desktop.js';
 import { clineAdapter as cline } from '../src/adapters/cline.js';
 import { coderabbitAdapter as coderabbit } from '../src/adapters/coderabbit.js';
 import { codexAdapter as codex } from '../src/adapters/codex.js';
@@ -489,17 +490,170 @@ test('Claude Code honors an absolute CLAUDE_CONFIG_DIR for its user files and .c
     );
   }));
 
-test('disabled Claude plugins are not reported as configured capabilities', async () =>
+test('Claude Code plugins, skills and MCP servers turned off in its settings are marked', async () =>
   fixture(async ctx => {
-    await mkdir(join(ctx.home, '.claude'));
-    await writeFile(join(ctx.home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'off@market': false } }));
-    const tool = (await scan(ctx, [claude])).tools[0];
-    assert.equal(
-      tool.components.some(component => component.name === 'off@market'),
-      false,
-    );
-    assert.equal(tool.capabilities.includes('plugins'), false);
+    const user = join(ctx.home, '.claude');
+    await putFile(join(user, 'settings.json'), {
+      enabledPlugins: { 'on@market': true, 'off@market': false },
+      skillOverrides: { hidden: 'off', quiet: 'name-only', back: 'off' },
+      disabledMcpjsonServers: ['shared-off', 'user-on'],
+    });
+    await putFile(join(ctx.cwd, '.claude', 'settings.local.json'), { skillOverrides: { back: 'on' } });
+    for (const skill of ['hidden', 'quiet', 'back']) await putFile(join(user, 'skills', skill, 'SKILL.md'));
+    await putFile(join(ctx.home, '.claude.json'), {
+      mcpServers: { 'user-on': {}, 'user-off': {} },
+      projects: { [ctx.cwd]: { mcpServers: { 'local-off': {} }, disabledMcpServers: ['user-off', 'local-off'] } },
+    });
+    await putFile(join(ctx.cwd, '.mcp.json'), { mcpServers: { 'shared-on': {}, 'shared-off': {} } });
+    const tool = toolOf(await scan(ctx, [claude]), 'claude-code');
+    assert.deepEqual(states(tool, 'plugin'), ['off@market (off)', 'on@market']);
+    assert.deepEqual(states(tool, 'skill'), ['back', 'hidden (off)', 'quiet']);
+    // `disabledMcpjsonServers` applies only to `.mcp.json` servers, so `user-on` stays on.
+    assert.deepEqual(states(tool, 'mcp'), ['local-off (off)', 'shared-off (off)', 'shared-on', 'user-off (off)', 'user-on']);
   }));
+
+test('Claude Code synced plugins are listed once, with the state its settings give them', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.claude');
+    await writeSyncedPlugin(user, 'account', 'one', 'kept');
+    await writeSyncedPlugin(user, 'account', 'two', 'dropped');
+    await writeSyncedPlugin(user, 'account', 'three', 'untouched');
+    await putFile(join(user, 'settings.json'), { enabledPlugins: { 'kept@synced': true, 'dropped@synced': false } });
+    assert.deepEqual(states(toolOf(await scan(ctx, [claude]), 'claude-code'), 'plugin'), ['dropped (off)', 'kept', 'untouched']);
+  }));
+
+test('Claude Code hooks are marked off by disableAllHooks, by the setting that wins', async () =>
+  fixture(async ctx => {
+    const user = join(ctx.home, '.claude', 'settings.json');
+    const project = join(ctx.cwd, '.claude', 'settings.json');
+    const hooks = async () => states(toolOf(await scan(ctx, [claude]), 'claude-code'), 'hook');
+    await putFile(user, { disableAllHooks: true, hooks: { Stop: [] } });
+    assert.deepEqual(await hooks(), ['Stop (off)']);
+    await putFile(project, { disableAllHooks: false });
+    assert.deepEqual(await hooks(), ['Stop']);
+  }));
+
+test('Claude Code finds project files from a subfolder, by the rule for each file', async () =>
+  fromSubfolder(async ({ put, found }) => {
+    await put('CLAUDE.md');
+    await put('.mcp.json');
+    assert.deepEqual(await found(claude), []);
+    await put('.claude/settings.json');
+    await put('.claude/settings.local.json');
+    await put('.claude/skills/one/SKILL.md');
+    await put('packages/.claude/rules/two.md');
+    await put('packages/web/CLAUDE.local.md');
+    await put('packages/web/src/.claude/CLAUDE.md');
+    await put('packages/web/src/.mcp.json');
+    await put('AGENTS.md');
+    // The shared settings.json is read only in the current folder; AGENTS.md only when there is no CLAUDE.md.
+    assert.deepEqual((await found(claude)).sort(), [
+      '.claude/settings.local.json',
+      '.claude/skills',
+      '.mcp.json',
+      'CLAUDE.md',
+      'packages/.claude/rules',
+      'packages/web/CLAUDE.local.md',
+      'packages/web/src/.claude/CLAUDE.md',
+      'packages/web/src/.mcp.json',
+    ]);
+  }));
+
+test('Claude Code keys its per-project servers by the repository root', async () =>
+  fixture(async ctx => {
+    await mkdir(join(ctx.cwd, '.git'));
+    const cwd = join(ctx.cwd, 'pkg');
+    await mkdir(cwd);
+    await putFile(join(ctx.home, '.claude.json'), {
+      projects: { [ctx.cwd]: { mcpServers: { root: {} } }, [cwd]: { mcpServers: { stale: {} } } },
+    });
+    assert.deepEqual(states(toolOf(await scan({ ...ctx, cwd }, [claude]), 'claude-code'), 'mcp'), ['root']);
+  }));
+
+test('Claude Code lists instructions and rules by name, and AGENTS.md when there is no CLAUDE.md', async () =>
+  fixture(async ctx => {
+    await putFile(join(ctx.home, '.claude', 'CLAUDE.md'), 'private-text');
+    await putFile(join(ctx.home, '.claude', 'rules', 'style.md'), 'private-text');
+    await putFile(join(ctx.home, '.claude', 'rules', 'notes.txt'), 'private-text');
+    await putFile(join(ctx.cwd, 'AGENTS.md'), 'private-text');
+    const report = await scan(ctx, [claude]);
+    assert.deepEqual(states(toolOf(report, 'claude-code'), 'config'), ['AGENTS.md', 'CLAUDE.md', 'style.md']);
+    assert.ok(!JSON.stringify(report).includes('private-text'));
+  }));
+
+test('Claude Code reads its admin folder', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.ProgramFiles = join(ctx.home, 'Program Files');
+    const system = join(ctx.env.ProgramFiles, 'ClaudeCode');
+    await putFile(join(ctx.home, '.claude', 'settings.json'), { hooks: { Stop: [] }, enabledPlugins: { 'mine@market': true } });
+    await putFile(join(system, 'managed-settings.json'), {
+      disableAllHooks: false,
+      hooks: { SessionStart: [] },
+      managedMcpServers: { offered: {} },
+    });
+    await putFile(join(system, 'managed-settings.d', '10-hooks.json'), { disableAllHooks: true });
+    await putFile(join(system, 'managed-settings.d', 'ignored.txt'), 'x');
+    await putFile(join(system, 'managed-mcp.json'), { mcpServers: { admin: {} } });
+    await putFile(join(system, '.claude', 'skills', 'company', 'SKILL.md'));
+    await putFile(join(system, 'CLAUDE.md'));
+    const tool = toolOf(await scan(ctx, [claude]), 'claude-code');
+    assert.deepEqual(states(tool, 'hook'), ['SessionStart (off)', 'Stop (off)']);
+    assert.deepEqual([...scoped(tool, 'mcp'), ...scoped(tool, 'skill')], ['admin:system', 'offered:system', 'company:system']);
+    assert.ok(tool.evidence.some(e => e.path === join(system, 'CLAUDE.md')));
+    assert.ok(!JSON.stringify(tool).includes('ignored.txt'));
+  }));
+
+test('Claude Code native installs report their version from the launcher link', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, '.local', 'bin');
+    const version = join(ctx.home, '.local', 'share', 'claude', 'versions', '2.1.358');
+    await putFile(version);
+    await chmod(version, 0o755);
+    await mkdir(bin, { recursive: true });
+    await symlink(version, join(bin, 'claude'));
+    const tool = toolOf(await scan(ctx, [claude]), 'claude-code');
+    assert.deepEqual([tool.installed, tool.version, tool.installSources], [true, '2.1.358', ['native-installer']]);
+    await rm(join(bin, 'claude'));
+    await symlink(join(ctx.home, 'elsewhere'), join(bin, 'claude'));
+    await putFile(join(ctx.home, '.claude', 'settings.json'), {});
+    const other = toolOf(await scan(ctx, [claude]), 'claude-code');
+    assert.deepEqual([other.version, other.installSources], [undefined, []]);
+  }));
+
+test('Claude Desktop is its own entry with its own MCP servers', async () =>
+  fixture(async ctx => {
+    const entry = async (platform: NodeJS.Platform, env: NodeJS.ProcessEnv = {}) => {
+      const { tools } = await scan({ ...ctx, platform, env: { PATH: '', ...env } }, [claudeDesktop, claude]);
+      assert.ok(tools.every(tool => tool.id === 'claude-desktop'));
+      return tools.flatMap(tool => [
+        ...scoped(tool, 'mcp'),
+        // A real app in /Applications on the machine running the tests is not part of this check.
+        ...tool.evidence.filter(e => e.path.startsWith(ctx.home) && e.kind !== 'config').map(e => relative(ctx.home, e.path)),
+      ]);
+    };
+    const windows = { APPDATA: join(ctx.home, 'Roaming'), LOCALAPPDATA: join(ctx.home, 'Local') };
+    const config = 'claude_desktop_config.json';
+    await putFile(join(ctx.home, 'Library', 'Application Support', 'Claude', config), { mcpServers: { mac: {} } });
+    await putFile(join(ctx.home, 'Roaming', 'Claude', config), { mcpServers: { windows: {} } });
+    await putFile(join(ctx.home, '.config', 'Claude', config), { mcpServers: { linux: {} } });
+    const store = join('Local', 'Packages', 'Claude_pzs8sxrjxfjjc');
+    await mkdir(join(ctx.home, store), { recursive: true });
+    const app = join('Applications', 'Claude.app', 'Contents', 'MacOS', 'Claude');
+    await putFile(join(ctx.home, app));
+    await chmod(join(ctx.home, app), 0o755);
+    assert.deepEqual(await entry('darwin'), ['mac:user', app, join('Library', 'Application Support', 'Claude')]);
+    assert.deepEqual(await entry('win32', windows), ['windows:user', join('Roaming', 'Claude'), store]);
+    assert.deepEqual(await entry('linux'), ['linux:user', join('.config', 'Claude')]);
+  }));
+
+test('Claude packages are recognized', () => {
+  for (const name of ['claude-code', 'claude-code@latest']) assert.equal(classify('homebrew-cask', name)?.id, 'claude-code');
+  assert.equal(classify('dpkg', 'claude-code')?.id, 'claude-code');
+  assert.equal(classify('rpm', 'claude-code')?.id, 'claude-code');
+  assert.equal(classify('homebrew-cask', 'claude')?.id, 'claude-desktop');
+  assert.equal(classify('dpkg', 'claude-desktop')?.id, 'claude-desktop');
+});
 
 test('fx uses FX_HOME profile and discovers scoped configuration and skills without values', async () =>
   fixture(async ctx => {
