@@ -1,4 +1,4 @@
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, win32 } from 'node:path';
 import { catalog, classify, type PackageSource } from '../catalog.js';
 import type { Adapter, AdapterFinding, NodeInstall, NodeOrigin, ScanContext, Tool } from '../model.js';
 import { type ManagerFolders, withManagers } from './node-managers.js';
@@ -122,7 +122,8 @@ function nodenvLayout(context: ScanContext): NodeLayout {
 // Vite+ (`vp`): Node.js versions under `<data>/js_runtime/node`, run through shims in its `bin` folder. `VP_HOME`, else
 // the older single folder ~/.vite-plus, `VP_DATA_DIR` and the platform's data folder (Vite+'s rfcs/directory-layout.md).
 function vitePlusRoots({ env, home, platform }: ScanContext): { data: string; bin: string }[] {
-  const absolute = (value: string | undefined): string[] => (value && isAbsolute(value) ? [value] : []);
+  const isFull = platform === 'win32' ? win32.isAbsolute : isAbsolute;
+  const absolute = (value: string | undefined): string[] => (value && isFull(value) ? [value] : []);
   const single = (root: string) => ({ data: root, bin: join(root, 'bin') });
   if (absolute(env.VP_HOME).length) return absolute(env.VP_HOME).map(single);
   const [local = join(home, platform === 'win32' ? 'AppData/Local' : '.local/share')] = absolute(
