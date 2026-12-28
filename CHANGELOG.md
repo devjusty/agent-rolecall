@@ -4,6 +4,10 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- **README:** scan scope now includes parent folders up to the repository root for tools that look upward; disk-read package sources, symlink exceptions, footprint-only agents, and which formats print full home paths match the scanner.
+
 ## [0.1.2] - 2026-12-27
 
 ### Added
