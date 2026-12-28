@@ -25,10 +25,10 @@
     "check": "biome check .",
     "check:fix": "biome check --write .",
     "fallow": "fallow",
-    "fallow:architecture": "fallow architecture --boundaries",
+    "fallow:architecture": "fallow architecture --only-rules boundaries",
     "fallow:audit": "fallow audit",
     "fallow:dead-code": "fallow dead-code",
-    "fallow:dupes": "fallow dupes",
+    "fallow:dupes": "fallow duplication",
     "fallow:health": "fallow health",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "prepack": "npm run clean && npm run build"

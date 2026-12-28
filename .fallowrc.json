@@ -48,6 +48,8 @@
     "coverage": { "requireAllFiles": true }
   },
   "rules": {
-    "boundary-violation": "error"
+    "boundary-violation": "error",
+    "boundary-coverage": "error",
+    "boundary-call-violation": "error"
   }
 }
