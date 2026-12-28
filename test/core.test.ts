@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Adapter, ScanContext } from '../src/model.js';
+import type { Adapter, NodeOrigin, ScanContext } from '../src/model.js';
 import { scan } from '../src/scan.js';
 
 test('merges overlapping evidence and survives a failing adapter', async () => {
@@ -162,4 +162,57 @@ test('a PATH launcher linking into an off-PATH npm install is that install, not 
     separate.findings.map(finding => finding.code),
     ['extra-package-copy'],
   );
+});
+
+test('linking one tool launcher into an off-PATH install does not link the other tools in it', async () => {
+  const install = '/home/a/.nvm/versions/node/v22.0.0';
+  const node: NodeOrigin = { manager: 'nvm', version: 'v22.0.0', active: false };
+  const context = {
+    home: '/home/a',
+    cwd: '/work',
+    platform: 'linux',
+    env: {},
+    fs: {
+      async readLink(path: string) {
+        return path === '/home/a/.local/bin/codex' ? { value: `${install}/bin/codex` } : {};
+      },
+    } as unknown as ScanContext['fs'],
+    probe: {} as ScanContext['probe'],
+  } as ScanContext;
+  const tool = (id: string, launcher?: string) => ({
+    id,
+    name: id,
+    category: 'agent' as const,
+    installed: true,
+    footprint: false,
+    evidence: [
+      // The same object for every package of one install, as the managed detector builds it.
+      {
+        path: `${install}/lib/node_modules/${id}/package.json`,
+        detector: 'x',
+        confidence: 'confirmed' as const,
+        scope: 'user' as const,
+        kind: 'package' as const,
+        node,
+      },
+      ...(launcher
+        ? [{ path: launcher, detector: 'x', confidence: 'confirmed' as const, scope: 'user' as const, kind: 'executable' as const }]
+        : []),
+    ],
+    components: [],
+    capabilities: [],
+    installSources: ['npm'],
+  });
+  const adapter: Adapter = {
+    id: 'x',
+    async scan() {
+      return { tools: [tool('codex', '/home/a/.local/bin/codex'), tool('opencode')], findings: [] };
+    },
+  };
+  const report = await scan(context, [adapter]);
+  assert.deepEqual(
+    report.findings.map(finding => [finding.code, finding.toolIds]),
+    [['package-not-on-path', ['opencode']]],
+  );
+  assert.equal(node.linked, undefined);
 });

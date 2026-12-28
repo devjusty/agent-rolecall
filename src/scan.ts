@@ -65,7 +65,7 @@ async function claimLaunchers(context: ScanContext, tool: Tool): Promise<void> {
   const targets = (await Promise.all(launchers.map(launcher => linkTargets(context, launcher.path)))).flat().map(key);
   for (const item of packages) {
     const install = installFolder(item.path);
-    if (install && targets.some(target => target.startsWith(`${key(install)}/`))) item.node.linked = true;
+    if (install && targets.some(target => target.startsWith(`${key(install)}/`))) item.node = { ...item.node, linked: true };
   }
 }
 
