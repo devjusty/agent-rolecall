@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compare } from '../src/audit.js';
+import { compare } from '../src/comparison.js';
 import type { Component, Finding, Report, Tool } from '../src/model.js';
 import { type FocusFlag, focusReport } from '../src/view.js';
 

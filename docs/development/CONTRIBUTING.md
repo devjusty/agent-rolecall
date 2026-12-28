@@ -7,6 +7,8 @@ authoritative docs:
   readers in `src/sources/`, recognized product and package mappings in
   `src/catalog.ts`, output formatting in `src/render/`, and command behavior in
   `src/cli.ts`.
+- Register each new adapter in `src/registry.ts` and add its product entry to
+  `src/catalog.ts`.
 - Keep scans read-only and offline. Use `ctx.fs` for filesystem access and
   preserve the probe restrictions in [package-manager guidance](../package-managers.md)
   and the [security promises](../../SECURITY.md).

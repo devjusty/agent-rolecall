@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { audit, compare, mergeFindings } from '../src/audit.js';
+import { audit, mergeFindings } from '../src/audit.js';
+import { compare } from '../src/comparison.js';
 import type { Adapter, Evidence, Finding, Report, ScanContext, Tool } from '../src/model.js';
 import { sanitizeReport } from '../src/redact.js';
 import { scan } from '../src/scan.js';
