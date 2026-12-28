@@ -117,6 +117,8 @@ const TOOL_LEVEL = [
   'package-source-unreadable',
   'package-source-unavailable',
   'package-not-on-path',
+  'extra-package-copy',
+  'leftover-node-versions',
   'dead-launcher',
   'duplicate-install',
   'adapter-error',

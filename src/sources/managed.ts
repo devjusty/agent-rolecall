@@ -1,12 +1,13 @@
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { catalog, classify, type PackageSource } from '../catalog.js';
-import type { Adapter, AdapterFinding, NodeOrigin, ScanContext, Tool } from '../model.js';
+import type { Adapter, AdapterFinding, NodeInstall, NodeOrigin, ScanContext, Tool } from '../model.js';
+import { type ManagerFolders, withManagers } from './node-managers.js';
 import { installsOnPath, type OnPath } from './node-origin.js';
 import { NODE_PACKAGE_NAME, packageTool, validVersion } from './package-record.js';
 
 const MAX_VERSIONS = 64;
 
-type Result = { tools: Tool[]; findings: AdapterFinding[]; covered?: string[] };
+type Result = { tools: Tool[]; findings: AdapterFinding[]; covered?: string[]; nodes?: NodeInstall[] };
 type ClassificationSource = 'npm' | 'pnpm';
 type InstallSource = ClassificationSource | 'volta' | 'mise';
 
@@ -118,6 +119,40 @@ function nodenvLayout(context: ScanContext): NodeLayout {
   };
 }
 
+// Vite+ (`vp`): Node.js versions under `<data>/js_runtime/node`, run through shims in its `bin` folder. `VP_HOME`, else
+// the older single folder ~/.vite-plus, `VP_DATA_DIR` and the platform's data folder (Vite+'s rfcs/directory-layout.md).
+function vitePlusRoots({ env, home, platform }: ScanContext): { data: string; bin: string }[] {
+  const absolute = (value: string | undefined): string[] => (value && isAbsolute(value) ? [value] : []);
+  const single = (root: string) => ({ data: root, bin: join(root, 'bin') });
+  if (absolute(env.VP_HOME).length) return absolute(env.VP_HOME).map(single);
+  const [local = join(home, platform === 'win32' ? 'AppData/Local' : '.local/share')] = absolute(
+    platform === 'win32' ? env.LOCALAPPDATA : env.XDG_DATA_HOME,
+  );
+  const base = single(join(local, 'vite-plus'));
+  const [customBin] = absolute(env.VP_BIN_DIR);
+  return [
+    single(join(home, '.vite-plus')),
+    ...absolute(env.VP_DATA_DIR).map(data => ({ data, bin: customBin ?? join(data, 'bin') })),
+    platform === 'win32' ? { ...base, data: join(base.data, 'data') } : base,
+  ];
+}
+
+function vitePlusLayouts(context: ScanContext): NodeLayout[] {
+  const modules = context.platform === 'win32' ? 'node_modules' : 'lib/node_modules';
+  return vitePlusRoots(context).map(({ data, bin }) => {
+    const versionsDir = join(data, 'js_runtime/node');
+    return { manager: 'vite-plus', versionsDir, installFor: version => join(versionsDir, version), modules, shims: bin };
+  });
+}
+
+// Volta's Node.js versions, run through shims in `<root>/bin`. Its global packages are kept apart; see `scanVolta()`.
+function voltaNodeLayout(context: ScanContext): NodeLayout {
+  const root = voltaRoot(context);
+  const versionsDir = join(root, 'tools/image/node');
+  const modules = context.platform === 'win32' ? 'node_modules' : 'lib/node_modules';
+  return { manager: 'volta', versionsDir, installFor: version => join(versionsDir, version), modules, shims: join(root, 'bin') };
+}
+
 // The Windows installer's npm prefix: its built-in `npmrc` sets `prefix=${APPDATA}\npm` and adds that folder to PATH.
 // Globals sit in `<prefix>\node_modules` and launchers in the prefix itself. Package managers are not probed on
 // Windows, so this is the only source for them there. A prefix changed in a user's `.npmrc` is not followed.
@@ -125,9 +160,13 @@ async function scanWindowsNpm(context: ScanContext, onPath: OnPath | undefined, 
   if (context.platform !== 'win32' || !context.env.APPDATA) return;
   const prefix = join(context.env.APPDATA, 'npm');
   const node: NodeOrigin = { manager: 'system', ...(onPath ? { active: onPath.has(prefix) } : {}) };
+  const modules = join(prefix, 'node_modules');
   for (const name of names('npm')) {
-    await scanPackage(context, 'npm', 'npm', name, join(prefix, 'node_modules', name, 'package.json'), result, node);
+    await scanPackage(context, 'npm', 'npm', name, join(modules, name, 'package.json'), result, node);
   }
+  // Nothing else has been read yet, so any finding is about this folder.
+  if (!result.findings.length && (await context.fs.stat(modules)).value === 'directory')
+    result.covered = [...(result.covered ?? []), 'npm'];
 }
 
 // nvm-windows (Windows only). v1 keeps versions in `%NVM_HOME%\v<version>` and links `NVM_SYMLINK` (on PATH) to the
@@ -219,9 +258,14 @@ async function scanNode(context: ScanContext, layout: NodeLayout, onPath: OnPath
   for (const version of versions) {
     const install = layout.installFor(version);
     const node: NodeOrigin = { manager: layout.manager, version, ...(active ? { active: active(install) } : {}) };
+    const before = result.tools.length;
     for (const name of names('npm')) {
       await scanPackage(context, 'npm', 'npm', name, join(install, layout.modules, name, 'package.json'), result, node);
     }
+    // The folder can also hold the manager's own files, such as fnm's `.downloads`.
+    if (!/^v?\d/.test(version)) continue;
+    const tools = result.tools.slice(before).map(tool => ({ id: tool.id, ...(tool.version && { version: tool.version }) }));
+    result.nodes = [...(result.nodes ?? []), { ...node, path: install, ...(tools.length && { tools }) }];
   }
 }
 
@@ -355,33 +399,58 @@ async function scanMise(context: ScanContext, installsRoot: string, result: Resu
   }
 }
 
+function nvmLayouts(context: ScanContext): NodeLayout[] {
+  return nvmRoots(context).map(root => {
+    const versionsDir = join(root, 'versions/node');
+    return { manager: 'nvm', versionsDir, installFor: version => join(versionsDir, version), modules: 'lib/node_modules' };
+  });
+}
+
+function fnmLayouts(context: ScanContext): NodeLayout[] {
+  // On Windows the install folder holds `node.exe` and `node_modules` (npm's prefix is the `node.exe` folder).
+  const modules = context.platform === 'win32' ? 'node_modules' : 'lib/node_modules';
+  return fnmRoots(context).map(root => {
+    const versionsDir = join(root, 'node-versions');
+    return { manager: 'fnm', versionsDir, installFor: version => join(versionsDir, version, 'installation'), modules };
+  });
+}
+
+// Each manager's own folders that can hold its program or script.
+function managerFolders(context: ScanContext): ManagerFolders {
+  const { env, home } = context;
+  const mise = env.MISE_INSTALL_PATH;
+  const asdf = env.ASDF_DIR || join(home, '.asdf');
+  return {
+    nvm: nvmRoots(context),
+    fnm: fnmRoots(context),
+    // This variable names the program itself.
+    mise: mise && isAbsolute(mise) ? [dirname(mise)] : [],
+    asdf: [asdf, join(asdf, 'bin')],
+    nodenv: [join(env.NODENV_ROOT || join(home, '.nodenv'), 'bin')],
+    'nvm-windows': env.NVM_HOME ? [env.NVM_HOME] : [],
+    'vite-plus': vitePlusRoots(context).map(root => root.bin),
+    volta: [join(voltaRoot(context), 'bin')],
+  };
+}
+
 export const managedAdapter: Adapter = {
   id: 'managed',
   async scan(context) {
     const result: Result = { tools: [], findings: [] };
     const onPath = await installsOnPath(context);
     await scanWindowsNpm(context, onPath, result);
-    for (const root of nvmRoots(context)) {
-      const versionsDir = join(root, 'versions/node');
-      const installFor = (version: string) => join(versionsDir, version);
-      await scanNode(context, { manager: 'nvm', versionsDir, installFor, modules: 'lib/node_modules' }, onPath, result);
-    }
-    for (const root of fnmRoots(context)) {
-      const versionsDir = join(root, 'node-versions');
-      const installFor = (version: string) => join(versionsDir, version, 'installation');
-      // On Windows the install folder holds `node.exe` and `node_modules` (npm's prefix is the `node.exe` folder).
-      const modules = context.platform === 'win32' ? 'node_modules' : 'lib/node_modules';
-      await scanNode(context, { manager: 'fnm', versionsDir, installFor, modules }, onPath, result);
-    }
+    for (const layout of [...nvmLayouts(context), ...fnmLayouts(context)]) await scanNode(context, layout, onPath, result);
     const pnpmReads: PnpmRead[] = [];
     for (const root of pnpmRoots(context)) pnpmReads.push(await scanPnpm(context, root, result));
-    if (pnpmReads.includes('read') && !pnpmReads.includes('incomplete')) result.covered = ['pnpm'];
+    if (pnpmReads.includes('read') && !pnpmReads.includes('incomplete')) result.covered = [...(result.covered ?? []), 'pnpm'];
     await scanVolta(context, voltaRoot(context), result);
     await scanMise(context, miseInstallsRoot(context), result);
     await scanNode(context, miseNodeLayout(context), onPath, result);
     await scanNode(context, asdfNodeLayout(context), onPath, result);
     await scanNode(context, nodenvLayout(context), onPath, result);
-    for (const layout of nvmWindowsLayouts(context)) await scanNode(context, layout, onPath, result);
+    for (const layout of [...nvmWindowsLayouts(context), ...vitePlusLayouts(context), voltaNodeLayout(context)])
+      await scanNode(context, layout, onPath, result);
+    if (result.nodes) result.nodes = await withManagers(context, result.nodes, managerFolders(context));
     return result;
   },
 };

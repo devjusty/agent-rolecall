@@ -106,8 +106,8 @@
   - **Managed settings:** the macOS `com.anthropic.claudecode` managed-preferences plist, the Windows registry keys, and settings managed from claude.ai (`~/.claude/remote-settings.json`).
   - **Exclusive `managed-mcp.json`:** mark the servers it stops from loading.
   - **Rules:** files in subfolders of `rules/`, and linked rule files.
-  - **Claude Desktop:** list its desktop extensions; read its Windows and Linux installs on a real machine.
-  - **Native installer on Windows:** the launcher there is not a link, so the version is not known.
+  - **Claude Desktop:** list its desktop extensions; read its Linux install on a real machine (Windows was checked on 2026-12-28).
+  - **Native installer on Windows:** the launcher there is not a link, so the version is not known. It is in the program's own version resource, but the file is over 300 MB, so reading it needs a bounded partial read in `src/fs.ts`.
 - [ ] OpenCode follow-ups (from a review of its docs and its source at e80e6c1 on 2026-12-27):
   - **Agents and commands:** list the Markdown files in `agent(s)/`, `mode(s)/` and `command(s)/`, and the matching `opencode.json` keys. Needs the new component kind in the subagent item above.
   - **Extra skill sources:** the `skills` setting in `opencode.json` lists more folders and URLs. Read the folders; never show the URLs.
@@ -200,18 +200,19 @@ Known coverage gaps remain for these additions; most detections have fixture cov
 - **React Doctor:** paths come from its source (2026-12-27); a `reactDoctor` key in `package.json`, project dependencies, its home-folder settings (location not confirmed), and a project skill at the repository root when run from a subfolder are not detected.
 - **Volta / mise:** only curated npm packages in documented Volta package-image and mise legacy npm install layouts, and npm globals in mise's own Node.js versions, are read; manager executables are not run. Corepack and mise's experimental identity layout are deferred.
 - **Copilot CLI / Goose / Amp / Kiro:** paths come from docs, not real installs. Copilot CLI and Goose have no executable check (name collisions); Goose `GOOSE_PATH_ROOT`, Copilot config roots other than `COPILOT_HOME`, and Kiro `KIRO_AGENT_CONFIG_DIR` are not followed; Kiro agents (`~/.kiro/agents`), the `kiro` IDE launcher, Amp's shared skill roots and hosted/workspace plugins, and the Goose and Kiro desktop or IDE apps are not inventoried (Copilot in VS Code is its own entry).
-- **Warp:** an `oz` command installed by direct download or from the app is not found (the name is too generic for `PATH`); the Linux package name of Warp Preview is undocumented; MCP servers set up only in the app or Warp Drive are not listed; Warp Drive rules and workflows are not read. Paths come from Warp's docs and source; only the macOS settings file and Homebrew cask were checked on a real install (2026-12-27).
+- **Warp:** an `oz` command installed by direct download or from the app is not found (the name is too generic for `PATH`); the Linux package name of Warp Preview is undocumented; MCP servers set up only in the app or Warp Drive are not listed; Warp Drive rules and workflows are not read. Paths come from Warp's docs and source; only the macOS settings file and Homebrew cask (2026-12-27) and the Windows app (2026-12-28) were checked on a real install. The Windows Preview app's folder and program name are not confirmed, so only its `oz-preview` command and settings are found.
 - **Ollama / LM Studio:** reported only as developer tools with path/package evidence; no version, no list of installed models or running server (`127.0.0.1:11434` / `1234` are deliberately not probed); paths checked against Ollama's docs and install script and LM Studio's cask and docs (2026-12-22), not a real install; LM Studio's Windows folder is assumed; Linux AppImage/dpkg installs are not checked; Ollama's `~/.ollama` can exist from the desktop app alone; `OLLAMA_MODELS` pointing at a non-absolute path is ignored. Whether local runtimes belong in this inventory at all (vs. a separate category) is undecided.
 
+- **Vite+:** paths come from its `rfcs/directory-layout.md` (2026-12-28), not a real install; packages installed with `vp install -g` (`<data>/packages`) are not read.
 - **Windows (audited 2026-12-23):**
   - No package-manager probe runs on Windows (`src/probe.ts`; manager shims need a shell), so Homebrew/npm/pnpm package lists are never queried there.
   - nvm-windows: a v1 root moved in `settings.txt` (which also holds proxy settings) and a custom v2 root (registry) are not followed.
   - Scoop (`~/scoop/apps/<app>/current`), winget and Chocolatey installs are not read.
   - Goose: `%APPDATA%\Block\goose\config\config.yaml` is checked, but that path is not verified against source, and recipes there are not read.
   - Suspected, not checked against source: Crush (`%LOCALAPPDATA%\crush`?), and Amp uses `~/.config/amp` in its adapter, which may not be its Windows config folder.
-  - Desktop apps installed under `%LOCALAPPDATA%\Programs\...` with no launcher on `PATH` are missed (except VS Code, whose `%APPDATA%` profiles are read, and OpenCode Desktop, whose app folder is checked).
+  - Desktop apps installed under `%LOCALAPPDATA%\Programs\...` with no launcher on `PATH` are missed (except VS Code, whose `%APPDATA%` profiles are read, and OpenCode Desktop and Warp, whose app folders are checked).
   - Only the installer's npm prefix `%APPDATA%\npm` is read; a prefix set in a user's `.npmrc` is not followed (`.npmrc` can hold tokens).
-  - Covered: dot-folders in the home folder (`~/.claude`, `~/.codex`, ...), `PATHEXT` executables, `%APPDATA%\npm`, pnpm (`%LOCALAPPDATA%\pnpm`) fnm (`%APPDATA%\fnm`) and nvm-windows globals, Volta, mise, VS Code, the Codex admin folder, Ollama, LM Studio, Herdr, 9Router, Headroom Desktop, CodeRabbit, Beads, Claude Desktop (`%APPDATA%\Claude`, `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc`, `%LOCALAPPDATA%\Claude-Data`) and OpenCode Desktop (`%LOCALAPPDATA%\Programs\OpenCode*`, `%APPDATA%` data folders) Windows folders.
+  - Covered: dot-folders in the home folder (`~/.claude`, `~/.codex`, ...), `PATHEXT` executables, `%APPDATA%\npm`, pnpm (`%LOCALAPPDATA%\pnpm`) fnm (`%APPDATA%\fnm`) and nvm-windows globals, Volta, mise, VS Code, the Codex admin folder, Ollama, LM Studio, Herdr, 9Router, Headroom Desktop, CodeRabbit, Beads, Claude Desktop (`%APPDATA%\Claude`, `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc`, `%LOCALAPPDATA%\Claude-Data`, its app execution alias), Warp (`%LOCALAPPDATA%\Programs\Warp`, `%ProgramFiles%\Warp`) and OpenCode Desktop (`%LOCALAPPDATA%\Programs\OpenCode*`, `%APPDATA%` data folders) Windows folders.
 
 ## Deferred minors (from the managed Node sources review)
 

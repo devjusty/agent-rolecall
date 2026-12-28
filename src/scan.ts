@@ -2,7 +2,9 @@ import { audit, mergeFindings } from './audit.js';
 import { catalog } from './catalog.js';
 import { compare } from './comparison.js';
 import { evidenceBasis, pathDirectories } from './fs.js';
-import type { Adapter, AdapterFinding, Report, ScanContext, Tool } from './model.js';
+import type { Adapter, AdapterFinding, NodeInstall, Report, ScanContext, Tool } from './model.js';
+import { leftoverFindings, nodeReport } from './node-current.js';
+import { hasLauncher, offPathPackages } from './node-label.js';
 import { sanitizeReport } from './redact.js';
 import { suggestions } from './suggestions.js';
 
@@ -39,11 +41,29 @@ function merge(tools: Map<string, Tool>, versions: Map<string, Set<string>>, inc
   existing.version = seen.size === 1 ? [...seen][0] : undefined;
 }
 
+// The version of a tool whose launcher was found, when its npm packages are all copies that are not on PATH: the one its
+// other sources agree on, if any.
+function launcherVersion(tool: Tool, found: Tool[]): string | undefined {
+  const others = found.filter(item => item.id === tool.id && !item.evidence.some(source => source.node?.active === false));
+  const versions = new Set(others.flatMap(item => item.version ?? []));
+  return versions.size === 1 ? [...versions][0] : undefined;
+}
+
+// What is known about a tool only once every detector has run.
+function finish(tool: Tool, found: Tool[]): void {
+  tool.basis = evidenceBasis(tool.evidence);
+  if (hasLauncher(tool) && offPathPackages(tool).length) tool.version = launcherVersion(tool, found);
+  const alsoCategory = catalog.find(entry => entry.id === tool.id)?.alsoCategory;
+  if (alsoCategory) tool.alsoCategory = alsoCategory;
+}
+
 export async function scan(context: ScanContext, adapters: Adapter[]): Promise<Report> {
   const tools = new Map<string, Tool>();
   const versions = new Map<string, Set<string>>();
   const findings: AdapterFinding[] = [];
   const covered: string[] = [];
+  const found: Tool[] = [];
+  const nodes: NodeInstall[] = [];
   let completed = 0;
   for (const adapter of adapters) {
     try {
@@ -51,6 +71,8 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
       completed++;
       findings.push(...result.findings);
       covered.push(...(result.covered ?? []));
+      nodes.push(...(result.nodes ?? []));
+      found.push(...result.tools);
       for (const incoming of result.tools) merge(tools, versions, incoming);
     } catch {
       findings.push({
@@ -67,14 +89,13 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
       message: 'All detectors failed; inventory is incomplete',
     });
   const ordered = [...tools.values()].sort((a, b) => a.id.localeCompare(b.id));
-  for (const tool of ordered) {
-    tool.basis = evidenceBasis(tool.evidence);
-    const alsoCategory = catalog.find(entry => entry.id === tool.id)?.alsoCategory;
-    if (alsoCategory) tool.alsoCategory = alsoCategory;
-  }
-  const audited = mergeFindings(
-    audit(ordered, findings, { covered, versions, pathDirs: pathDirectories(context, context.platform === 'win32') }),
-  ).map(finding => ({ ...finding, suggestion: suggestions[finding.code] }));
+  for (const tool of ordered) finish(tool, found);
+  const node = await nodeReport(context, nodes);
+  findings.push(...leftoverFindings(node));
+  const pathDirs = pathDirectories(context, context.platform === 'win32');
+  const audited = mergeFindings(audit(ordered, findings, { covered, versions, pathDirs, nodeVersion: node?.current?.version })).map(
+    finding => ({ ...finding, suggestion: suggestions[finding.code] }),
+  );
   return sanitizeReport({
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
@@ -82,5 +103,6 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
     tools: ordered,
     findings: audited,
     comparison: compare(ordered, audited),
+    ...(node && { node }),
   });
 }

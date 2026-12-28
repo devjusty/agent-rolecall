@@ -156,6 +156,7 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
       env: process.env,
       fs: createReadonlyFs(),
       probe: createMetadataProbe(process.env),
+      node: { version: process.version, path: process.execPath },
     };
     io.progress?.(rollCallLine(context));
     const report = await scan(context, adaptersFor(parsed.view.has('lsp')));

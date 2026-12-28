@@ -14,13 +14,13 @@ export function statusLabel(tool: Pick<Tool, 'installed' | 'footprint'> & { basi
 }
 
 // Display name for a tool id, falling back to the id for tools that are not in the report.
-export function toolNamer(report: Report): (id: string) => string {
+export function toolNamer(report: Pick<Report, 'tools'>): (id: string) => string {
   const names = new Map(report.tools.map(tool => [tool.id, tool.name]));
   return id => names.get(id) ?? id;
 }
 
 export const tilde = (path: string, home: string): string =>
-  home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
+  home && (path === home || path.startsWith(`${home}/`) || path.startsWith(`${home}\\`)) ? `~${path.slice(home.length)}` : path;
 
 // A component's name, marked when its own configuration turns it off.
 export const offLabel = (component: Component, name = component.name): string => (component.disabled ? `${name} (off)` : name);

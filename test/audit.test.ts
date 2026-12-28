@@ -217,14 +217,30 @@ test('package-not-on-path names the inactive Node.js installs when no install is
   assert.equal(report.findings[0].message, finding.message);
 });
 
-test('package-not-on-path is not raised when an install is on PATH, active is unknown, a launcher exists, or the npm is the system one', () => {
+test('package-not-on-path is not raised when an install is on PATH, active is unknown, or the npm is the system one', () => {
   const inactive = npmPackage('/a/package.json', { manager: 'nvm', version: 'v18.0.0', active: false });
   const cases = [
     [inactive, npmPackage('/b/package.json', { manager: 'nvm', version: 'v22.0.0', active: true })],
     [npmPackage('/a/package.json', { manager: 'nvm', version: 'v18.0.0' })],
-    [inactive, { ...source, kind: 'executable' as const, path: '/usr/local/bin/opencode' }],
     [inactive, npmPackage('npm:opencode-ai', { manager: 'system' })],
     [{ ...inactive, node: undefined }],
   ];
   for (const evidence of cases) assert.deepEqual(audit([npmTool(evidence)], []), [], JSON.stringify(evidence));
+});
+
+test('an npm copy off PATH beside a launcher is an extra copy, unless another install source explains the launcher', () => {
+  const inactive = npmPackage('/a/package.json', { manager: 'fnm', version: 'v18.0.0', active: false });
+  const tool = npmTool([inactive, { ...source, kind: 'executable' as const, path: '/usr/local/bin/opencode' }]);
+  assert.deepEqual(
+    audit([tool], []).map(f => [f.code, f.path, f.message]),
+    [
+      [
+        'extra-package-copy',
+        '/a/package.json',
+        'Also installed with npm in Node.js installs whose global bin folder is not on PATH (fnm v18.0.0)',
+      ],
+    ],
+  );
+  const codes = audit([{ ...tool, installSources: ['native-installer', 'npm'] }], []).map(f => f.code);
+  assert.deepEqual(codes, ['duplicate-install']);
 });

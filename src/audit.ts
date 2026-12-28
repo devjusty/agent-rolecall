@@ -1,20 +1,18 @@
 import { duplicateFindings } from './duplicates.js';
-import type { AdapterFinding, Evidence, Finding, NodeOrigin, Tool } from './model.js';
-import { nodeLabel } from './node-label.js';
+import type { AdapterFinding, Finding, Tool } from './model.js';
+import { hasLauncher, nodeLabel, offPathPackages } from './node-label.js';
 
-// A tool installed with npm only in Node.js installs whose global bin folder is not on PATH, and with no launcher found.
-function notOnPath(tool: Tool): AdapterFinding | undefined {
-  const installs = tool.evidence.filter((item): item is Evidence & { node: NodeOrigin } => item.node !== undefined);
-  if (!installs.length || installs.some(item => item.node.active !== false)) return undefined;
-  if (tool.evidence.some(item => item.kind === 'executable')) return undefined;
-  const labels = [...new Set(installs.map(item => nodeLabel(item.node)))];
-  return {
-    code: 'package-not-on-path',
-    severity: 'info',
-    message: `Installed with npm only in Node.js installs whose global bin folder is not on PATH (${labels.join(', ')})`,
-    toolId: tool.id,
-    path: installs[0].path,
-  };
+// A tool installed with npm only in Node.js installs whose global bin folder is not on PATH. When a launcher was found
+// it is another install's, so the npm one is an extra copy; `duplicate-install` covers it when that install is known too.
+function notOnPath(tool: Tool, nodeVersion?: string): AdapterFinding | undefined {
+  const installs = offPathPackages(tool);
+  if (!installs.length) return undefined;
+  const labels = [...new Set(installs.map(item => nodeLabel(item.node)))].join(', ');
+  const where = `in Node.js installs whose global bin folder is not on PATH (${labels})${nodeVersion ? `; this scan runs on Node.js ${nodeVersion}` : ''}`;
+  const about = { severity: 'info' as const, toolId: tool.id, path: installs[0].path };
+  if (!hasLauncher(tool)) return { code: 'package-not-on-path', message: `Installed with npm only ${where}`, ...about };
+  if (tool.installSources.length > 1) return undefined;
+  return { code: 'extra-package-copy', message: `Also installed with npm ${where}`, ...about };
 }
 
 const managedLayouts = [
@@ -22,13 +20,13 @@ const managedLayouts = [
   { source: 'pnpm', path: /[\\/]global[\\/]/ },
 ] as const;
 
-// `covered`: package managers whose globals were read from disk. `versions`: every version found for a tool, by id.
-type ScanFacts = { covered?: string[]; versions?: Map<string, Set<string>>; pathDirs?: string[] };
+// `nodeVersion`: the Node.js running the scan. `covered`: package managers whose globals were read from disk. `versions`: every version found for a tool, by id.
+type ScanFacts = { covered?: string[]; versions?: Map<string, Set<string>>; pathDirs?: string[]; nodeVersion?: string };
 
 export function audit(
   tools: Tool[],
   findings: AdapterFinding[],
-  { covered = [], versions = new Map(), pathDirs = [] }: ScanFacts = {},
+  { covered = [], versions = new Map(), pathDirs = [], nodeVersion }: ScanFacts = {},
 ): AdapterFinding[] {
   const confirmedPackages = new Set(tools.filter(tool => tool.evidence.some(item => item.kind === 'package')).map(tool => tool.id));
   // npm/pnpm "not probed" findings are moot when managed.ts already read that manager's globals from disk: it says so
@@ -51,7 +49,7 @@ export function audit(
     return true;
   });
   for (const tool of tools) {
-    const hidden = notOnPath(tool);
+    const hidden = notOnPath(tool, nodeVersion);
     if (hidden) output.push(hidden);
     const seen = new Set<string>();
     tool.components = tool.components.filter(component => {

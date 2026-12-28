@@ -1,6 +1,7 @@
 import type { Finding, Report } from '../model.js';
 import { alsoNote, orderedFindings, shownCategory, summaryLine, tilde, toolNamer, viewLine, visibleSections } from './shared.js';
 import { componentSection } from './terminal-components.js';
+import { nodeSection } from './terminal-node.js';
 import { type Paint, paint } from './terminal-text.js';
 import { type EntryOptions, toolSection } from './terminal-tools.js';
 
@@ -51,6 +52,8 @@ export function renderTerminal(report: Report, expanded = false, width?: number,
     ...(visible.agents && unattributed.length ? toolSection('Unattributed', unattributed, options, false) : []),
     ...visible.components.flatMap(kind => [...componentSection(report, kind, width), '']),
   ];
+  // A focused view leaves tools out, so an install's list of tools would be wrong there.
+  if (expanded && !report.view) lines.push(...nodeSection(report, p, width));
   if (expanded && report.findings.length) lines.push(`${p.bold('Findings')}: ${report.findings.length}`, ...findingLines(report, p), '');
   const hint = !expanded && report.findings.length ? ' Run with --audit to see the findings.' : '';
   lines.push(`Summary: ${summaryLine(report)}.${hint}`);

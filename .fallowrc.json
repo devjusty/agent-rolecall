@@ -26,6 +26,7 @@
           "src/duplicates.ts",
           "src/fs.ts",
           "src/model.ts",
+          "src/node-current.ts",
           "src/node-label.ts",
           "src/probe.ts",
           "src/redact.ts",

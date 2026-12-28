@@ -13,9 +13,21 @@ export type Evidence = {
 };
 
 export type NodeOrigin = {
-  manager: 'system' | 'nvm' | 'fnm' | 'mise' | 'asdf' | 'nodenv' | 'nvm-windows';
+  manager: 'system' | 'nvm' | 'fnm' | 'mise' | 'asdf' | 'nodenv' | 'nvm-windows' | 'vite-plus' | 'volta';
   version?: string;
   active?: boolean;
+};
+
+export type NodeManager = NodeOrigin['manager'] | 'pnpm' | 'proto' | 'homebrew' | 'scoop' | 'winget' | 'nix' | 'snap';
+
+// One Node.js on this machine. `path`: its install folder, or its program for the one running the scan. `tools`: the
+// known tools npm installed in it, each with the version of that copy. `managerFound`: whether the version manager itself
+// was found; absent when that is not known.
+export type NodeInstall = Omit<NodeOrigin, 'manager'> & {
+  manager: NodeManager;
+  path: string;
+  tools?: { id: string; version?: string }[];
+  managerFound?: boolean;
 };
 
 export type Component = {
@@ -79,6 +91,8 @@ export type Report = {
   tools: Tool[];
   findings: Finding[];
   comparison: Comparison;
+  // The Node.js that ran the scan, and the ones version managers keep on disk; absent when none is known.
+  node?: { current?: NodeInstall; installs: NodeInstall[] };
   // Active focus flags (sorted, without dashes) when the report was narrowed; absent for a full report.
   view?: string[];
 };
@@ -106,9 +120,11 @@ export type ScanContext = {
   env: NodeJS.ProcessEnv;
   fs: ReadonlyFs;
   probe: MetadataProbe;
+  // The Node.js running the scan.
+  node?: { version: string; path: string };
 };
 export type Adapter = {
   id: string;
-  // `covered` names package managers whose global packages were completely read from disk, even if no known tool was found.
-  scan(context: ScanContext): Promise<{ tools: Tool[]; findings: AdapterFinding[]; covered?: string[] }>;
+  // `nodes` lists Node.js installs found on disk. `covered` names package managers whose global packages were completely read from disk, even if no known tool was found.
+  scan(context: ScanContext): Promise<{ tools: Tool[]; findings: AdapterFinding[]; covered?: string[]; nodes?: NodeInstall[] }>;
 };

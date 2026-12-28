@@ -1746,6 +1746,40 @@ test('OpenCode Desktop is told apart from the CLI by the link its Linux packages
     assert.deepEqual(toolStates(tools), [['opencode-desktop', true, false]]);
   }));
 
+test('The version comes from the install the launcher belongs to, not from an npm copy off PATH', async () =>
+  fixture(async ctx => {
+    const part = (version: string | undefined, installSources: string[], evidence: Partial<Tool['evidence'][number]>): Adapter => ({
+      id: installSources[0] ?? 'launcher',
+      scan: async () => ({
+        findings: [],
+        tools: [
+          {
+            id: 'codex',
+            name: 'Codex',
+            category: 'agent',
+            installed: true,
+            footprint: false,
+            components: [],
+            capabilities: [],
+            version,
+            installSources,
+            evidence: [{ path: '/x', detector: 'x', confidence: 'confirmed', scope: 'system', kind: 'package', ...evidence }],
+          },
+        ],
+      }),
+    });
+    const copy = (active: boolean) => part('0.42.0', ['npm'], { node: { manager: 'fnm', version: 'v22.18.0', active } });
+    const launcher = (version?: string) => part(version, version ? ['native-installer'] : [], { kind: 'executable', path: '/bin/codex' });
+    const version = async (...adapters: Adapter[]) => toolOf(await scan(ctx, adapters), 'codex').version;
+    assert.equal(await version(copy(false), launcher()), undefined);
+    assert.equal(await version(copy(false), launcher('1.2.3')), '1.2.3');
+    assert.equal(await version(copy(true), launcher()), '0.42.0');
+    assert.equal(await version(copy(false)), '0.42.0');
+    const lines = renderTerminal(await scan(ctx, [copy(false), launcher()]));
+    assert.match(lines, /Codex .*codex/);
+    assert.doesNotMatch(lines, /Codex .*npm/);
+  }));
+
 test('OpenCode V2 and desktop packages are recognized', () => {
   assert.equal(classify('homebrew-formula', 'opencode-v2')?.id, 'opencode');
   assert.equal(classify('npm', '@opencode/cli')?.id, 'opencode');

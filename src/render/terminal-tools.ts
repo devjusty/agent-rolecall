@@ -1,9 +1,9 @@
 import type { NodeOrigin, Tool } from '../model.js';
-import { nodeLabel } from '../node-label.js';
+import { hasLauncher, nodeLabel, offPathPackages } from '../node-label.js';
 import { offLabel, tilde } from './shared.js';
 import { type DetailRow, type Paint, scopedRows, wrapItems } from './terminal-text.js';
 
-const nodeOrder = ['system', 'nvm', 'fnm', 'mise', 'asdf', 'nodenv', 'nvm-windows'];
+const nodeOrder = ['system', 'nvm', 'fnm', 'mise', 'asdf', 'nodenv', 'nvm-windows', 'vite-plus', 'volta'];
 
 // `npm (system, nvm v24.18.0 on PATH, fnm v20.11.0)`: the Node.js installs holding a tool's npm packages.
 function npmSource(tool: Tool): string {
@@ -26,7 +26,10 @@ function npmSource(tool: Tool): string {
 
 // Where an installed tool comes from: its package sources, else its launcher; `config only` when not installed.
 function source(tool: Tool, home: string, expanded: boolean): string {
-  if (tool.installSources.length) return tool.installSources.map(item => (expanded && item === 'npm' ? npmSource(tool) : item)).join(', ');
+  // An npm copy that is not on PATH is not where a launcher found elsewhere comes from.
+  const extra = hasLauncher(tool) && offPathPackages(tool).length > 0;
+  const sources = tool.installSources.filter(item => !(extra && item === 'npm'));
+  if (sources.length) return sources.map(item => (expanded && item === 'npm' ? npmSource(tool) : item)).join(', ');
   const executables = [...new Set(tool.evidence.filter(item => item.kind === 'executable').map(item => item.path))];
   if (executables.length) return `${tilde(executables[0], home)}${executables.length > 1 ? ` (+${executables.length - 1} more)` : ''}`;
   return tool.installed ? 'installed' : 'config only';
