@@ -12,6 +12,12 @@ export function appSupport(context: ScanContext, name: string): string[] {
   return [join(context.home, '.config', name)];
 }
 
+// The MCP file before ~/.gemini/config. Once the new file is in use, the old one can stay behind empty, which says nothing.
+async function legacyMcp({ fs }: ScanContext, legacy: string, current: string): Promise<string[]> {
+  const [old, now] = await Promise.all([legacy, current].map(path => fs.readText(path)));
+  return old.value?.trim() === '' && now.value?.trim() ? [] : [legacy];
+}
+
 // Customization files all three Antigravity products (app, IDE, CLI) read: ~/.gemini/config, the legacy
 // ~/.gemini/antigravity skills and MCP file, global AGENTS.md/GEMINI.md, and project `.agents/` files and rules from the
 // repository root down. Shared, so they never show a product on their own. ~/.gemini/GEMINI.md is also Gemini CLI's own.
@@ -26,7 +32,7 @@ export async function antigravityShared(context: ScanContext) {
         ['mcp_config.json', 'hooks.json', 'config.json'].map(file => join(config, file)),
         'user',
       ),
-      ...at([join(gemini, 'antigravity', 'mcp_config.json')], 'user'),
+      ...at(await legacyMcp(context, join(gemini, 'antigravity', 'mcp_config.json'), join(config, 'mcp_config.json')), 'user'),
       ...at([join(project, 'mcp_config.json'), join(project, 'hooks.json')], 'project'),
     ],
     plain: [

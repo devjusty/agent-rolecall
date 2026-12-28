@@ -15,8 +15,9 @@ const notProbedNote: Record<Manager, string> = {
   dpkg: '',
   rpm: '',
 };
-const failureMessage: Record<string, (manager: Manager) => string> = {
-  'not-found': manager => `${manager} not probed (not in trusted dirs${notProbedNote[manager]})`,
+const failureMessage: Record<string, (manager: Manager, platform: NodeJS.Platform) => string> = {
+  'not-found': (manager, platform) =>
+    `${manager} not probed (${platform === 'win32' ? 'no manager is run on Windows' : 'not in trusted dirs'}${notProbedNote[manager]})`,
   timeout: manager => `${manager} inventory unavailable (timed out)`,
   'too-large': manager => `${manager} inventory unavailable (output too large)`,
 };
@@ -34,7 +35,7 @@ export async function packages(
     if (result.error === 'not-found' && !(await context.fs.findOnPath(managerBinary[manager], context)).length) {
       return { tools: [], findings: [] };
     }
-    const message = (failureMessage[result.error] ?? unavailableMessage)(manager);
+    const message = (failureMessage[result.error] ?? unavailableMessage)(manager, context.platform);
     return { tools: [], findings: [{ code: 'package-source-unavailable', severity: 'info', message }] };
   }
   let parsed: unknown;

@@ -2,6 +2,7 @@ import { isAbsolute, join } from 'node:path';
 import type { ScanContext } from '../model.js';
 import { agentAdapter, workspaceDirs } from './shared.js';
 import type { Located } from './sink.js';
+import { absolute } from './skill-folders.js';
 
 const user = (path: string): Located => ({ path, scope: 'user' });
 const project = (path: string): Located => ({ path, scope: 'project' });
@@ -33,8 +34,18 @@ function cliDirs(context: ScanContext): { tui: string; bin: string } | undefined
   return local ? { tui: join(local, 'Warp', 'tui'), bin: join(local, 'Warp', 'bin') } : undefined;
 }
 
+// Where the Windows app's installer puts it, for one user or for all: `warp.exe`, and its `oz` launcher in `bin`.
+function windowsAppDirs({ env, platform }: ScanContext): { path: string; names: string[] }[] {
+  if (platform !== 'win32') return [];
+  const roots = [...absolute(env.LOCALAPPDATA).map(local => join(local, 'Programs')), ...absolute(env.ProgramFiles)];
+  return roots.flatMap(root => [
+    { path: join(root, 'Warp'), names: ['warp'] },
+    { path: join(root, 'Warp', 'bin'), names: ['oz'] },
+  ]);
+}
+
 // Warp, a terminal with a built-in agent, plus its two command-line agents: the Warp Agent CLI (`warp`) and the older
-// Oz CLI (`oz`). Both names are too generic for a PATH check, so `warp` counts only in its install folder. MCP servers
+// Oz CLI (`oz`). Both names are too generic for a PATH check, so they count only in Warp's own install folders. MCP servers
 // and skills are in ~/.warp on every platform and channel.
 export const warpAdapter = agentAdapter('warp', 'Warp', async context => {
   const warpHome = join(context.home, '.warp');
@@ -47,7 +58,7 @@ export const warpAdapter = agentAdapter('warp', 'Warp', async context => {
   const root = levels.slice(-1).filter(notHome);
   return {
     executable: ['warp-terminal', 'oz-preview'],
-    executableDirs: cli ? [{ path: cli.bin, names: ['warp'] }] : [],
+    executableDirs: [...(cli ? [{ path: cli.bin, names: ['warp'] }] : []), ...windowsAppDirs(context)],
     data: cli ? [user(cli.tui)] : [],
     config: [
       ...settingsDirs(context).map(dir => user(join(dir, 'settings.toml'))),

@@ -647,6 +647,52 @@ test('Claude Desktop is its own entry with its own MCP servers', async () =>
     assert.deepEqual(await entry('linux'), ['linux:user', join('.config', 'Claude')]);
   }));
 
+test('Claude Desktop on Windows is installed when its execution alias points to its package', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.LOCALAPPDATA = join(ctx.home, 'Local');
+    const alias = join(ctx.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'claude-desktop.exe');
+    const real = ctx.fs;
+    // An alias can only be read as a link: looking it up on PATH or following it fails.
+    const pointingTo = (target: string) => {
+      ctx.fs = { ...real, readLink: async path => (path === alias ? { value: target } : real.readLink(path)) };
+      return scan(ctx, [claudeDesktop]);
+    };
+    const apps = 'C:\\Program Files\\WindowsApps\\';
+    const tool = toolOf(await pointingTo(`${apps}Claude_19.39161.4.0_x64__pzs8sxrjxfjjc\\app\\Claude.exe`), 'claude-desktop');
+    assert.deepEqual([tool.installed, tool.version, tool.installSources], [true, '19.39161.4.0', ['msix']]);
+    assert.deepEqual(
+      tool.evidence.map(e => [e.kind, e.path]),
+      [['executable', alias]],
+    );
+    for (const other of [
+      `${apps}Claude_19.39161.4.0_x64__someoneelse00\\app\\Claude.exe`,
+      `${apps}Microsoft.DesktopAppInstaller_1.0.0.0_x64__8wekyb3d8bbwe\\Redirector.exe`,
+    ])
+      assert.deepEqual((await pointingTo(other)).tools, [], other);
+  }));
+
+test('Claude Desktop on Windows reads only the configuration in use', async () =>
+  fixture(async ctx => {
+    ctx.platform = 'win32';
+    ctx.env.APPDATA = join(ctx.home, 'Roaming');
+    ctx.env.LOCALAPPDATA = join(ctx.home, 'Local');
+    const servers = async () => scoped(toolOf(await scan(ctx, [claudeDesktop]), 'claude-desktop'), 'mcp');
+    const config = 'claude_desktop_config.json';
+    const family = 'Claude_pzs8sxrjxfjjc';
+    const packaged = join(ctx.env.LOCALAPPDATA, 'Packages', family, 'LocalCache', 'Roaming', 'Claude');
+    const current = join(ctx.env.LOCALAPPDATA, 'Claude-Data', family);
+    await putFile(join(ctx.env.APPDATA, 'Claude', config), { mcpServers: { oldest: {} } });
+    await mkdir(packaged, { recursive: true });
+    assert.deepEqual(await servers(), ['oldest:user']);
+    await putFile(join(packaged, config), { mcpServers: { older: {} } });
+    assert.deepEqual(await servers(), ['older:user']);
+    await mkdir(current, { recursive: true });
+    assert.deepEqual(await servers(), []);
+    await putFile(join(current, config), { mcpServers: { current: {} } });
+    assert.deepEqual(await servers(), ['current:user']);
+  }));
+
 test('Claude packages are recognized', () => {
   for (const name of ['claude-code', 'claude-code@latest']) assert.equal(classify('homebrew-cask', name)?.id, 'claude-code');
   assert.equal(classify('dpkg', 'claude-code')?.id, 'claude-code');
@@ -1063,6 +1109,18 @@ test('Antigravity does not claim shared .agents/skills directory as footprint', 
       report.tools.some((tool: { id: string }) => tool.id === 'gemini-cli'),
       false,
     );
+  }));
+
+test('An empty legacy Antigravity MCP file is ignored once the current one is in use', async () =>
+  fixture(async ctx => {
+    const gemini = join(ctx.home, '.gemini');
+    await putFile(join(gemini, 'antigravity', 'mcp_config.json'), '');
+    await putFile(join(gemini, 'config', 'mcp_config.json'), { mcpServers: { current: {} } });
+    const report = await scan(ctx, [antigravityApp]);
+    assert.deepEqual(report.findings, []);
+    assert.deepEqual(scoped(toolOf(report, 'antigravity'), 'mcp'), ['current:user']);
+    await putFile(join(gemini, 'antigravity', 'mcp_config.json'), { mcpServers: { legacy: {} } });
+    assert.deepEqual(scoped(toolOf(await scan(ctx, [antigravityApp]), 'antigravity'), 'mcp'), ['current:user', 'legacy:user']);
   }));
 
 test('empty config emits info finding instead of malformed-config warning', async () =>
@@ -1664,12 +1722,62 @@ test('OpenCode Desktop is its own entry, found by its app or data folder on each
     assert.deepEqual(await evidence('linux'), ['directory .config/ai.opencode.desktop.dev', 'directory .local/share/rune-opencode']);
   }));
 
+test('OpenCode Desktop on Windows is found where its V2 and V1 installers put it', async () => {
+  for (const app of [
+    ['Programs', 'OpenCode', 'opencode-desktop.exe'],
+    ['OpenCode', 'OpenCode.exe'],
+  ])
+    await fixture(async ctx => {
+      const local = join(ctx.home, 'Local');
+      await putFile(join(local, ...app));
+      // The CLI each installer bundles is not the app.
+      await putFile(join(local, ...app.slice(0, -1), 'opencode-cli.exe'));
+      const { tools } = await scan({ ...ctx, platform: 'win32', env: { PATH: '', LOCALAPPDATA: local } }, [opencodeDesktop, opencode]);
+      assert.deepEqual(toolStates(tools), [['opencode-desktop', true, false]]);
+      assert.equal(tools[0].evidence.length, 1);
+    });
+});
+
 test('OpenCode Desktop is told apart from the CLI by the link its Linux packages add', async () =>
   fixture(async ctx => {
     const link = join('/opt', 'OpenCode', 'ai.opencode');
     const fs: typeof ctx.fs = { ...ctx.fs, findOnPath: async (name, { env }) => (join(env.PATH ?? '', name) === link ? [link] : []) };
     const { tools } = await scan({ ...ctx, fs }, [opencodeDesktop, opencode]);
     assert.deepEqual(toolStates(tools), [['opencode-desktop', true, false]]);
+  }));
+
+test('The version comes from the install the launcher belongs to, not from an npm copy off PATH', async () =>
+  fixture(async ctx => {
+    const part = (version: string | undefined, installSources: string[], evidence: Partial<Tool['evidence'][number]>): Adapter => ({
+      id: installSources[0] ?? 'launcher',
+      scan: async () => ({
+        findings: [],
+        tools: [
+          {
+            id: 'codex',
+            name: 'Codex',
+            category: 'agent',
+            installed: true,
+            footprint: false,
+            components: [],
+            capabilities: [],
+            version,
+            installSources,
+            evidence: [{ path: '/x', detector: 'x', confidence: 'confirmed', scope: 'system', kind: 'package', ...evidence }],
+          },
+        ],
+      }),
+    });
+    const copy = (active: boolean) => part('0.42.0', ['npm'], { node: { manager: 'fnm', version: 'v22.18.0', active } });
+    const launcher = (version?: string) => part(version, version ? ['native-installer'] : [], { kind: 'executable', path: '/bin/codex' });
+    const version = async (...adapters: Adapter[]) => toolOf(await scan(ctx, adapters), 'codex').version;
+    assert.equal(await version(copy(false), launcher()), undefined);
+    assert.equal(await version(copy(false), launcher('1.2.3')), '1.2.3');
+    assert.equal(await version(copy(true), launcher()), '0.42.0');
+    assert.equal(await version(copy(false)), '0.42.0');
+    const lines = renderTerminal(await scan(ctx, [copy(false), launcher()]));
+    assert.match(lines, /Codex .*codex/);
+    assert.doesNotMatch(lines, /Codex .*npm/);
   }));
 
 test('OpenCode V2 and desktop packages are recognized', () => {
@@ -1681,7 +1789,8 @@ test('OpenCode V2 and desktop packages are recognized', () => {
 
 test('OmO follows OMO_HOME, binary-install state and project .omo files up to home', async () =>
   fixture(async ctx => {
-    // ctx.cwd is a sibling of home in the fixture; put the project under home to test the upward walk.
+    // OmO looks in every folder up to home. A folder outside this home would lead into the real one.
+    ctx.cwd = join(ctx.home, 'work');
     const project = join(ctx.home, 'code', 'repo', 'pkg');
     await mkdir(project, { recursive: true });
     await mkdir(join(ctx.home, 'code', '.omo'), { recursive: true });
@@ -1712,6 +1821,8 @@ test('OmO follows OMO_HOME, binary-install state and project .omo files up to ho
 
 test('review fixes: URL plugin names, Gemini extension files, dot skill dirs, bare .omo', async () =>
   fixture(async ctx => {
+    // OmO looks in every folder up to home. A folder outside this home would lead into the real one.
+    ctx.cwd = join(ctx.home, 'work');
     await mkdir(join(ctx.home, '.config', 'opencode'), { recursive: true });
     await writeFile(
       join(ctx.home, '.config', 'opencode', 'opencode.json'),
@@ -2157,6 +2268,25 @@ test('skill links into a package name the owning package without following the l
     assert.equal(message('nested'), 'Skill link points into the inner package, outside known skill directories');
     const skill = report.tools[0].components.find(c => c.kind === 'skill' && c.name === 'fallow');
     assert.equal(skill?.status, 'unverified');
+  }));
+
+test('skill links into the packages of the project are checked, not flagged', async () =>
+  fixture(async ctx => {
+    const skills = join(ctx.cwd, '.claude', 'skills');
+    const store = join('node_modules', '.pnpm', 'kit@1.0.0', 'node_modules', 'kit');
+    await mkdir(skills, { recursive: true });
+    await putFile(join(ctx.cwd, store, 'skills', 'kit', 'SKILL.md'));
+    await symlink(join(ctx.cwd, store), join(ctx.cwd, 'node_modules', 'kit'));
+    await symlink(join('..', '..', store, 'skills', 'kit'), join(skills, 'stored'));
+    await symlink(join('..', '..', 'node_modules', 'kit', 'skills', 'kit'), join(skills, 'through-link'));
+    await symlink(join('..', '..', store.replace('1.0.0', '0.9.0'), 'skills', 'kit'), join(skills, 'old-version'));
+    const report = await scan(ctx, [claude]);
+    const status = (name: string) => report.tools[0].components.find(c => c.name === name)?.status;
+    assert.deepEqual(['stored', 'through-link', 'old-version'].map(status), ['present', 'unverified', 'missing']);
+    assert.deepEqual(
+      report.findings.map(f => f.code),
+      ['missing-reference'],
+    );
   }));
 
 test('ReadonlyFs.links lists symlink names and raw targets only, never through a symlinked directory', async () =>
@@ -2754,6 +2884,29 @@ test('Warp launchers count only under distinctive names or in the install folder
     assert.equal(tool.installed, true);
     assert.ok(tool.evidence.some(e => e.kind === 'executable' && e.path === launcher));
   });
+});
+
+test('The Warp app on Windows is found in its install folder, for one user or for all', async () => {
+  for (const [variable, folder, name] of [
+    ['LOCALAPPDATA', ['Programs', 'Warp'], 'warp.exe'],
+    ['LOCALAPPDATA', ['Programs', 'Warp', 'bin'], 'oz.cmd'],
+    ['ProgramFiles', ['Warp'], 'warp.exe'],
+  ] as const) {
+    await fixture(async ctx => {
+      ctx.platform = 'win32';
+      ctx.env[variable] = join(ctx.home, 'root');
+      const app = join(ctx.home, 'root', ...folder, name);
+      await putFile(app);
+      const tool = toolOf(await scan(ctx, [warp]), 'warp');
+      assert.equal(tool.installed, true);
+      assert.deepEqual(
+        tool.evidence.map(e => [e.kind, e.path.toLowerCase()]),
+        [['executable', app.toLowerCase()]],
+      );
+      ctx.platform = 'linux';
+      assert.deepEqual((await scan(ctx, [warp])).tools, []);
+    });
+  }
 });
 
 test('Warp CLI install folder alone is a footprint', async () =>

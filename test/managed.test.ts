@@ -4,8 +4,10 @@ import { delimiter, join, win32 } from 'node:path';
 import { test } from 'node:test';
 import { createReadonlyFs } from '../src/fs.js';
 import type { ScanContext } from '../src/model.js';
+import { isCurrent } from '../src/node-current.js';
 import { scan } from '../src/scan.js';
 import { managedAdapter } from '../src/sources/managed.js';
+import { npmAdapter } from '../src/sources/npm.js';
 import { pnpmAdapter } from '../src/sources/pnpm.js';
 import { makeTempDir } from './helpers.js';
 
@@ -361,7 +363,7 @@ test('two node versions that disagree leave the version unset', async () => {
 
 test('non-catalog packages are ignored', async () => {
   const result = await managedAdapter.scan(context({ [nvm('v22.0.0', 'lodash')]: '{"version":"4.0.0"}' }));
-  assert.deepEqual(result, { tools: [], findings: [] });
+  assert.deepEqual([result.tools, result.findings], [[], []]);
 });
 
 test('malformed package.json yields a warning and no tool', async () => {
@@ -818,6 +820,21 @@ test('an untrusted pnpm gives no finding when its global folder was read, even w
   assert.deepEqual(await untrustedPnpmFindings(nested), []);
 });
 
+test('npm on Windows gives no finding when its global folder was read', async () => {
+  const roaming = 'C:/Users/a/AppData/Roaming';
+  const messages = async (files: Record<string, string>) => {
+    const ctx = context(files, { APPDATA: roaming, PATH: `${roaming}/npm` }, 'win32');
+    ctx.fs.findOnPath = async name => [`${roaming}/npm/${name}.cmd`];
+    ctx.probe = { run: async () => ({ stdout: '', error: 'not-found' }) };
+    return (await scan(ctx, [managedAdapter, npmAdapter])).findings.map(finding => finding.message);
+  };
+  const skipped = 'npm not probed (no manager is run on Windows; nvm/fnm/pnpm roots are scanned from disk)';
+  assert.deepEqual(await messages({ [`${roaming}/npm/node_modules/unrelated/package.json`]: '{}' }), []);
+  assert.deepEqual(await messages({}), [skipped]);
+  const broken = await messages({ [`${roaming}/npm/node_modules/opencode-ai/package.json`]: '{' });
+  assert.ok(broken.includes(skipped));
+});
+
 test('an untrusted pnpm is still reported when its global folder is missing or has an unknown layout', async () => {
   assert.deepEqual(await untrustedPnpmFindings({}), [pnpmNotProbed]);
   assert.deepEqual(await untrustedPnpmFindings({ [`${pnpmGlobal}/v99/a/b/package.json`]: unrelated }), [pnpmNotProbed]);
@@ -859,4 +876,176 @@ test('stray files in the pnpm global folder are ignored', async () => {
   const result = await managedAdapter.scan(ctx);
   assert.deepEqual(result.findings, []);
   assert.deepEqual(result.covered, ['pnpm']);
+});
+
+const runningOn = async (ctx: ScanContext, path: string) =>
+  (await scan({ ...ctx, node: { version: 'v26.0.0', path } }, [managedAdapter])).node?.current?.manager;
+
+test('the manager of the Node.js running the scan is read from its path', async () => {
+  for (const [path, manager] of [
+    ['/home/a/.nvm/versions/node/v26.0.0/bin/node', 'nvm'],
+    ['/run/user/1/fnm_multishells/1_2/bin/node', 'fnm'],
+    ['/home/a/.volta/tools/image/node/26.0.0/bin/node', 'volta'],
+    ['/home/a/.vite-plus/js_runtime/node/26.0.0/bin/node', 'vite-plus'],
+    ['/home/a/.local/share/mise/installs/node/26.0.0/bin/node', 'mise'],
+    ['/home/a/.asdf/installs/nodejs/26.0.0/bin/node', 'asdf'],
+    ['/home/a/.nodenv/versions/26.0.0/bin/node', 'nodenv'],
+    ['/home/a/.proto/tools/node/26.0.0/bin/node', 'proto'],
+    ['/home/a/.local/share/pnpm/nodejs/26.0.0/bin/node', 'pnpm'],
+    ['/opt/homebrew/Cellar/node/26.0.0/bin/node', 'homebrew'],
+    ['/nix/store/abc-nodejs-26.0.0/bin/node', 'nix'],
+    ['/snap/node/1/bin/node', 'snap'],
+    ['/usr/bin/node', 'system'],
+  ])
+    assert.equal(await runningOn(context({}), path), manager, path);
+  for (const [path, manager] of [
+    ['C:\\Users\\a\\scoop\\apps\\nodejs\\current\\node.exe', 'scoop'],
+    ['C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Packages\\OpenJS.NodeJS\\node.exe', 'winget'],
+    ['C:\\Program Files\\nodejs\\node.exe', 'system'],
+  ])
+    assert.equal(await runningOn(context({}, {}, 'win32'), path), manager, path);
+});
+
+test('NVM_SYMLINK counts only while it is a link, not when nvm-windows left the variable behind', async () => {
+  const env = { NVM_SYMLINK: 'C:/Program Files/nodejs' };
+  const path = 'c:\\program files\\nodejs\\node.exe';
+  assert.equal(await runningOn(context({}, env, 'win32'), path), 'system');
+  assert.equal(await runningOn(context({}, env, 'win32', { [env.NVM_SYMLINK]: 'C:/nvm/v26.0.0' }), path), 'nvm-windows');
+});
+
+test('the report lists every Node.js a version manager keeps, with the tools npm put in it', async () => {
+  const fnm = '/home/a/.fnm/node-versions';
+  const files = {
+    [`${fnm}/v22.0.0/installation/lib/node_modules/@openai/codex/package.json`]: '{"version":"0.42.0"}',
+    [`${fnm}/v24.0.0/installation/bin/node`]: '',
+    [`${fnm}/.downloads/partial`]: '',
+  };
+  const { node } = await scan(context(files, { PATH: '/usr/bin' }), [managedAdapter]);
+  assert.equal(node?.current, undefined);
+  assert.deepEqual(
+    node?.installs.map(({ path, managerFound, ...install }) => ({ ...install, path: normalizePath(path) })),
+    [
+      {
+        manager: 'fnm',
+        version: 'v22.0.0',
+        active: false,
+        path: `${fnm}/v22.0.0/installation`,
+        tools: [{ id: 'codex', version: '0.42.0' }],
+      },
+      { manager: 'fnm', version: 'v24.0.0', active: false, path: `${fnm}/v24.0.0/installation` },
+    ],
+  );
+  assert.equal((await scan(context({}), [managedAdapter])).node, undefined);
+});
+
+test('Vite+ Node.js versions are found in its old and new folders, and VP_HOME replaces both', async () => {
+  const old = '/home/a/.vite-plus/js_runtime/node/22.0.0';
+  const data = '/home/a/.local/share/vite-plus/js_runtime/node/24.0.0';
+  const custom = '/opt/vp/js_runtime/node/26.0.0';
+  const files = {
+    [`${old}/bin/node`]: '',
+    [`${data}/lib/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}',
+    [`${custom}/bin/node`]: '',
+  };
+  const found = async (env: NodeJS.ProcessEnv) =>
+    (await managedAdapter.scan(context(files, env))).nodes?.map(node => [node.manager, normalizePath(node.path), node.active]);
+  // Its shims pick the version, so with them on PATH it is not known which one is in use.
+  assert.deepEqual(await found({ PATH: '/home/a/.local/share/vite-plus/bin' }), [
+    ['vite-plus', old, false],
+    ['vite-plus', data, undefined],
+  ]);
+  assert.deepEqual(await found({ VP_HOME: '/opt/vp', PATH: '/usr/bin' }), [['vite-plus', custom, false]]);
+  const local = 'C:/Users/a/AppData/Local';
+  const windows = `${local}/vite-plus/data/js_runtime/node/24.0.0`;
+  const onWindows = await managedAdapter.scan(context({ [`${windows}/node.exe`]: '' }, { LOCALAPPDATA: local }, 'win32'));
+  assert.deepEqual(
+    onWindows.nodes?.map(node => [node.manager, normalizePath(node.path)]),
+    [['vite-plus', windows]],
+  );
+});
+
+test('a Vite+ data folder named twice is scanned once', async () => {
+  const data = '/home/a/.local/share/vite-plus';
+  const files = { [`${data}/js_runtime/node/24.0.0/lib/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}' };
+  const found = async (env: NodeJS.ProcessEnv) => (await managedAdapter.scan(context(files, env))).nodes?.length;
+  assert.equal(await found({ PATH: '/usr/bin' }), 1);
+  assert.equal(await found({ PATH: '/usr/bin', VP_DATA_DIR: data }), 1);
+  // Windows: separators differ between the variable and the default.
+  const local = 'C:/Users/a/AppData/Local';
+  const windows = { [`${local}/vite-plus/data/js_runtime/node/24.0.0/node.exe`]: '' };
+  const onWindows = async (env: NodeJS.ProcessEnv) => (await managedAdapter.scan(context(windows, env, 'win32'))).nodes?.length;
+  assert.equal(await onWindows({ LOCALAPPDATA: local }), 1);
+  assert.equal(await onWindows({ LOCALAPPDATA: local, VP_DATA_DIR: 'C:\\Users\\a\\AppData\\Local\\vite-plus\\data' }), 1);
+});
+
+test('with two installs of one version, the one the running node sits in is current', () => {
+  const a = { manager: 'nvm', version: 'v24.0.0', path: '/home/a/.nvm/versions/node/v24.0.0' } as const;
+  const b = { manager: 'nvm', version: 'v24.0.0', path: '/home/a/.config/nvm/versions/node/v24.0.0' } as const;
+  const current = { manager: 'nvm', version: 'v24.0.0', path: `${b.path}/bin/node` } as const;
+  const node = { current, installs: [a, b] };
+  assert.deepEqual(
+    [a, b].map(install => isCurrent(install, node)),
+    [false, true],
+  );
+  // A running node outside every install (a link) is matched by manager and version.
+  const linked = { ...node, current: { ...current, path: '/run/link/node' } };
+  assert.deepEqual(
+    [a, b].map(install => isCurrent(install, linked)),
+    [true, true],
+  );
+});
+
+test('each version manager is looked for on PATH, in its own folders and where installers put it', async () => {
+  const fnm = { '/home/a/.fnm/node-versions/v22.0.0/installation/bin/node': '' };
+  const nvm = { '/home/a/.nvm/versions/node/v22.0.0/bin/node': '' };
+  const managerFound = async (files: Record<string, string>, programs: string[] = [], env: NodeJS.ProcessEnv = { PATH: '/usr/bin' }) => {
+    const ctx = context(files, env);
+    ctx.fs.findOnPath = async (name, search) => programs.filter(program => normalizePath(join(search.env.PATH ?? '', name)) === program);
+    return (await managedAdapter.scan(ctx)).nodes?.map(node => node.managerFound);
+  };
+  assert.deepEqual(await managerFound(fnm), [false]);
+  for (const place of ['/usr/bin/fnm', '/home/a/.fnm/fnm', '/home/a/.cargo/bin/fnm', '/opt/homebrew/bin/fnm'])
+    assert.deepEqual(await managerFound(fnm, [place]), [true], place);
+  // Another tool's program does not count, and without a PATH the answer is not known.
+  assert.deepEqual(await managerFound(fnm, ['/usr/bin/nvm']), [false]);
+  assert.deepEqual(await managerFound(fnm, [], {}), [undefined]);
+  // nvm is a shell script, not a program.
+  assert.deepEqual(await managerFound(nvm), [false]);
+  assert.deepEqual(await managerFound({ ...nvm, '/home/a/.nvm/nvm.sh': '' }), [true]);
+  assert.deepEqual(await managerFound({ ...nvm, '/opt/homebrew/Cellar/nvm/0.40.0/nvm.sh': '' }), [true]);
+});
+
+test('MISE_INSTALL_PATH is followed, and a missing nvm-windows is reported only for version 1', async () => {
+  const mise = context(
+    { '/home/a/.local/share/mise/installs/node/22.0.0/bin/node': '' },
+    { PATH: '/usr/bin', MISE_INSTALL_PATH: '/opt/x/mise' },
+  );
+  mise.fs.findOnPath = async (name, search) => (normalizePath(join(search.env.PATH ?? '', name)) === '/opt/x/mise' ? ['/opt/x/mise'] : []);
+  assert.deepEqual(
+    (await managedAdapter.scan(mise)).nodes?.map(node => node.managerFound),
+    [true],
+  );
+  const local = 'C:/Users/a/AppData/Local';
+  const windows = async (install: string, env: NodeJS.ProcessEnv) => {
+    const ctx = context({ [`${install}/node.exe`]: '' }, { PATH: 'C:/Windows', LOCALAPPDATA: local, ...env }, 'win32');
+    return (await managedAdapter.scan(ctx)).nodes?.map(node => node.managerFound);
+  };
+  assert.deepEqual(await windows('C:/nvm/v22.0.0', { NVM_HOME: 'C:/nvm' }), [false]);
+  assert.deepEqual(await windows(`${local}/Author Software/nvm/installs/v22.0.0`, {}), [undefined]);
+});
+
+test('Node.js versions whose manager is gone are one finding, unless one of them is in use', async () => {
+  const versions = '/home/a/.fnm/node-versions';
+  const files = { [`${versions}/v22.0.0/installation/bin/node`]: '', [`${versions}/v24.0.0/installation/bin/node`]: '' };
+  const leftovers = async (PATH: string, node?: ScanContext['node']) =>
+    (await scan({ ...context(files, { PATH }), node }, [managedAdapter])).findings.map(f => [
+      f.code,
+      f.message,
+      normalizePath(f.path ?? ''),
+    ]);
+  assert.deepEqual(await leftovers('/usr/bin'), [
+    ['leftover-node-versions', 'fnm was not found, but Node.js versions it installed are still on disk (v22.0.0, v24.0.0)', versions],
+  ]);
+  assert.deepEqual(await leftovers(`${versions}/v24.0.0/installation/bin`), []);
+  assert.deepEqual(await leftovers('/usr/bin', { version: 'v24.0.0', path: '/run/fnm_multishells/1/bin/node' }), []);
 });

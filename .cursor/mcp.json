@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "fallow": {
-      "command": "fallow-mcp",
-      "args": [],
+      "command": "pnpm",
+      "args": ["exec", "fallow-mcp"],
       "env": {
         "FALLOW_MCP_SKILLS": "off"
       }

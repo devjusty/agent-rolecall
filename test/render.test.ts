@@ -597,3 +597,37 @@ test('findings are ordered by severity, folded in the terminal, and show their f
     ['Note', 'Note', 'Dead', 'Broken', 'Dead'],
   );
 });
+
+test('--audit shows the Node.js installs in a full report only', () => {
+  const install = (version: string) => ({ manager: 'fnm' as const, version, path: `/home/a/fnm/${version}` });
+  const node = {
+    current: { manager: 'fnm' as const, version: 'v24.0.0', path: '/run/fnm_multishells/1/bin/node' },
+    installs: [
+      { ...install('v22.0.0'), active: false, managerFound: false, tools: [{ id: 'herdr', version: '1.0.0' }, { id: 'gone' }] },
+      { ...install('v24.0.0'), active: true },
+    ],
+  };
+  const full = renderTerminal({ ...report, node }, true);
+  assert.ok(
+    full.includes(
+      [
+        'Node.js: v24.0.0 runs this scan, from fnm (/run/fnm_multishells/1/bin/node)',
+        '  - fnm v22.0.0  ~/fnm/v22.0.0 (fnm not found)',
+        '      npm tools: Herdr 1.0.0, gone',
+        '  - fnm v24.0.0  ~/fnm/v24.0.0 (runs this scan, on PATH)',
+        '',
+      ].join('\n'),
+    ),
+    full,
+  );
+  assert.doesNotMatch(renderTerminal({ ...report, node }), /Node\.js/);
+  assert.doesNotMatch(renderTerminal({ ...report, node, view: ['agents'] }, true), /Node\.js/);
+  assert.deepEqual(JSON.parse(renderJson({ ...report, node })).node, node);
+});
+
+test('a path in the home folder is shortened on Windows too', () => {
+  const home = 'C:\\Users\\a';
+  const finding = { ...report.findings[0], path: `${home}\\.codex\\config.toml` };
+  const text = renderTerminal({ ...report, scope: { ...report.scope, home }, findings: [finding] }, true);
+  assert.ok(text.includes('(~\\.codex\\config.toml)'), text);
+});

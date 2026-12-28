@@ -4,9 +4,29 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Node.js in `--audit`:** the full terminal report now shows which Node.js runs the scan and the version manager it comes from, then every version that nvm, fnm, mise, asdf, nodenv, nvm-windows, Vite+ and Volta keep, with the known tools npm put in each, and whether the manager itself was found. JSON always has this in a new `node` field; `schemaVersion` does not change.
+- **Leftover Node.js versions:** a new finding, `leftover-node-versions`, names versions still on disk when the version manager that installed them was not found.
+- **Vite+:** npm packages in the Node.js versions it manages are now found.
+
 ### Changed
 
+- **`package-not-on-path`** names the Node.js version running the scan, and its suggested fix also mentions removing the old copy.
+- **Windows:** paths in the home folder are now shortened to `~` in the terminal, as on macOS and Linux.
+
 - **README:** scan scope now includes parent folders up to the repository root for tools that look upward; disk-read package sources, symlink exceptions, footprint-only agents, and which formats print full home paths match the scanner.
+
+### Fixed
+
+- **Claude Desktop on Windows** is now reported as installed, with its version (`via msix`), instead of as a footprint only. Its MCP servers are read from the folder the app uses now (`%LOCALAPPDATA%\Claude-Data`), or from its package's folder for earlier versions; files left in an older place are no longer listed.
+- **Warp on Windows** is now reported as installed when its app is in `%LOCALAPPDATA%\Programs\Warp` or `%ProgramFiles%\Warp`, instead of as a footprint only.
+- **OpenCode Desktop on Windows** is now reported as installed where its V2 installer (`%LOCALAPPDATA%\Programs\OpenCode\opencode-desktop.exe`) and V1 installer (`%LOCALAPPDATA%\OpenCode`) put it.
+- **Node.js installs:** a Vite+ data folder named twice (for example `VP_DATA_DIR` set to the default) is scanned once, and when two version-manager roots hold the same version, only the one the running Node.js sits in is marked as running this scan.
+- **Leftover npm copies:** when a tool's launcher is found and its only npm packages are in Node.js versions that are not on `PATH`, their version is no longer shown as the tool's, and the terminal shows the launcher instead of `npm`. A new finding, `extra-package-copy`, names the leftover copy. A launcher that is a link into that Node.js install is that install's own, so it is not reported as an extra copy and the package's version is kept. The JSON `node` object of such a package gains `linked: true`.
+- **npm on Windows:** the "not probed" finding no longer appears when npm's global folder (`%APPDATA%\npm`) was read. When it does appear, it gives the real reason: no package manager is run on Windows.
+- **Skill links into the project's own `node_modules`** are now checked and shown as linked, or as broken when the package version is gone, instead of being flagged as outside known skill directories.
+- **Antigravity:** an empty legacy `~/.gemini/antigravity/mcp_config.json` is ignored once `~/.gemini/config/mcp_config.json` is in use.
 
 ## [0.1.2] - 2026-12-27
 

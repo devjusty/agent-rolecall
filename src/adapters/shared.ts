@@ -22,6 +22,8 @@ type Locations = {
   skipExecutables?: string[];
   // Launchers an app installs off PATH: each directory is searched for its own names (which may be too generic for PATH).
   executableDirs?: { path: string; names: string[] }[];
+  // Launchers the adapter has already confirmed, for those a PATH lookup cannot check (Windows app execution aliases).
+  launchers?: string[];
   // Directories whose presence alone is evidence (role `data`), e.g. an app's state folder; their contents are not read.
   data?: Located[];
   // Files and folders other clients also read (project `.mcp.json`, another client's config, `AGENTS.md`, a skills
@@ -154,7 +156,7 @@ async function scanExecutables(id: string, context: ScanContext, sink: Sink, fou
     { names: [found.executable ?? []].flat(), search: context },
     ...(found.executableDirs ?? []).map(dir => ({ names: dir.names, search: { ...context, env: { ...context.env, PATH: dir.path } } })),
   ];
-  const paths: string[] = [];
+  const paths: string[] = [...(found.launchers ?? [])];
   const dead: string[] = [];
   for (const { names, search } of searches) {
     for (const name of names) {
@@ -236,13 +238,13 @@ export function agentAdapter(id: string, name: string, locations: (context: Scan
 }
 
 // Folders a linked skill may point into. The project's shared root is trusted at each level up to the repository root, so a
-// link reads the same from any folder of the repository.
+// link reads the same from any folder of the repository. So are the project's own installed packages, which can ship skills.
 async function skillRoots(context: ScanContext, found: Locations): Promise<string[]> {
   const levels = await workspaceDirs(context);
   return [
     join(context.home, '.agents', 'skills'),
     join(context.home, '.config', 'agents', 'skills'),
-    ...levels.map(dir => join(dir, '.agents', 'skills')),
+    ...levels.flatMap(dir => [join(dir, '.agents', 'skills'), join(dir, 'node_modules')]),
     ...[...(found.skills || []), ...(found.shared?.skills || [])].map(item => item.path),
   ];
 }

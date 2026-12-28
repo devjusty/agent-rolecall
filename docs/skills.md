@@ -47,16 +47,16 @@ A skills folder reached through a symlink (for example a dotfile manager linking
 
 - Its name and raw link target are read as data; the link is never opened or followed.
 - The target is resolved from the link text.
-- If the target lies inside a known skill root (the shared roots above, or the agent's own skills folders), agent-rolecall checks that folder directly:
+- If the target lies inside a known skill root (the shared roots above, the agent's own skills folders, or `node_modules` in the current directory or a parent up to the repository root), agent-rolecall checks that folder directly:
 
 | Target                                  | Shown in `--skills` | Finding                             |
 | --------------------------------------- | ------------------- | ----------------------------------- |
 | Folder with `SKILL.md`                  | `linked`            | —                                   |
 | Missing, or a folder without `SKILL.md` | `broken link`       | `missing-reference` (`warning`)     |
-| Itself a symlink (a chain)              | `unverified link`   | —                                   |
+| Itself a symlink, or behind one         | `unverified link`   | —                                   |
 | Outside every known skill root          | `unverified link`   | `skill-link-outside-roots` (`info`) |
 
-For a link outside the known roots whose target path lies inside a `node_modules` folder (npm and Yarn globals, pnpm's store, nested dependencies), the finding names the owning package, read from the path text only. For example, `fallow agent install` links skills into pnpm's store, which shows as `Skill link points into the fallow package, outside known skill directories`. Such a link keeps working only while that package version stays in the store; pruning the store breaks it.
+For a link outside the known roots whose target path lies inside another `node_modules` folder (npm and Yarn globals, pnpm's store, nested dependencies), the finding names the owning package, read from the path text only. For example, a skill linked into pnpm's store by `fallow agent install` shows as `Skill link points into the fallow package, outside known skill directories`. Such a link keeps working only while that package version stays in the store; pruning the store breaks it.
 
 Dot-named links are ignored.
 
