@@ -137,7 +137,11 @@ function vitePlusRoots({ env, home, platform }: ScanContext): { data: string; bi
     platform === 'win32' ? { ...base, data: join(base.data, 'data') } : base,
   ];
   // The same data folder named twice (e.g. `VP_DATA_DIR` set to the default) is one install.
-  return roots.filter((root, index) => roots.findIndex(other => other.data === root.data) === index);
+  const key = ({ data }: { data: string }) => {
+    const path = data.replaceAll('\\', '/').replace(/\/+$/, '');
+    return platform === 'win32' ? path.toLowerCase() : path;
+  };
+  return roots.filter((root, index) => roots.findIndex(other => key(other) === key(root)) === index);
 }
 
 function vitePlusLayouts(context: ScanContext): NodeLayout[] {

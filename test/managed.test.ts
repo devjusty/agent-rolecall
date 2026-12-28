@@ -970,6 +970,12 @@ test('a Vite+ data folder named twice is scanned once', async () => {
   const found = async (env: NodeJS.ProcessEnv) => (await managedAdapter.scan(context(files, env))).nodes?.length;
   assert.equal(await found({ PATH: '/usr/bin' }), 1);
   assert.equal(await found({ PATH: '/usr/bin', VP_DATA_DIR: data }), 1);
+  // Windows: separators differ between the variable and the default.
+  const local = 'C:/Users/a/AppData/Local';
+  const windows = { [`${local}/vite-plus/data/js_runtime/node/24.0.0/node.exe`]: '' };
+  const onWindows = async (env: NodeJS.ProcessEnv) => (await managedAdapter.scan(context(windows, env, 'win32'))).nodes?.length;
+  assert.equal(await onWindows({ LOCALAPPDATA: local }), 1);
+  assert.equal(await onWindows({ LOCALAPPDATA: local, VP_DATA_DIR: 'C:\\Users\\a\\AppData\\Local\\vite-plus\\data' }), 1);
 });
 
 test('with two installs of one version, the one the running node sits in is current', () => {
