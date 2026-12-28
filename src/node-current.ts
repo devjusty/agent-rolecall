@@ -45,9 +45,19 @@ export async function nodeReport(context: ScanContext, installs: NodeInstall[]):
   return { ...(current && { current }), installs };
 }
 
-// Whether `install` is the Node.js that ran the scan.
-export const isCurrent = (install: NodeInstall, current: NodeInstall | undefined): boolean =>
-  install.manager === current?.manager && bare(install.version) === bare(current.version);
+const within = (path: string, folder: string): boolean => {
+  const norm = (value: string) => value.replaceAll('\\', '/').replace(/\/+$/, '');
+  return norm(path).startsWith(`${norm(folder)}/`);
+};
+
+// Whether `install` is the Node.js that ran the scan. When the running program sits inside one of the installs, that one
+// is it (two roots can hold the same version); otherwise manager and version decide (links such as NVM_SYMLINK).
+export function isCurrent(install: NodeInstall, node: Report['node']): boolean {
+  const current = node?.current;
+  if (!current) return false;
+  if (node.installs.some(item => within(current.path, item.path))) return within(current.path, install.path);
+  return install.manager === current.manager && bare(install.version) === bare(current.version);
+}
 
 // The folder that holds a manager's versions, from the path of one of them.
 const versionsFolder = ({ path, version = '' }: NodeInstall): string => path.slice(0, path.lastIndexOf(version)).replace(/[\\/]+$/, '');
@@ -61,7 +71,7 @@ export function leftoverFindings(node: Report['node']): AdapterFinding[] {
     folders.set(folder, [...(folders.get(folder) ?? []), install]);
   }
   const unused = [...folders].filter(([, installs]) =>
-    installs.every(install => install.managerFound === false && !install.active && !isCurrent(install, node?.current)),
+    installs.every(install => install.managerFound === false && !install.active && !isCurrent(install, node)),
   );
   return unused.map(([path, installs]) => {
     const versions = installs.map(install => install.version).join(', ');

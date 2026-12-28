@@ -12,7 +12,7 @@ function origin({ manager }: NodeInstall): string {
 function installLines(install: NodeInstall, column: number, { node, scope, tools }: Report, p: Paint, width?: number): string[] {
   const nameOf = toolNamer({ tools });
   const marks = [
-    isCurrent(install, node?.current) ? 'runs this scan' : '',
+    isCurrent(install, node) ? 'runs this scan' : '',
     install.active ? 'on PATH' : '',
     install.managerFound === false ? `${install.manager} not found` : '',
   ].filter(Boolean);

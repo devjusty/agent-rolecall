@@ -4,6 +4,7 @@ import { delimiter, join, win32 } from 'node:path';
 import { test } from 'node:test';
 import { createReadonlyFs } from '../src/fs.js';
 import type { ScanContext } from '../src/model.js';
+import { isCurrent } from '../src/node-current.js';
 import { scan } from '../src/scan.js';
 import { managedAdapter } from '../src/sources/managed.js';
 import { npmAdapter } from '../src/sources/npm.js';
@@ -960,6 +961,31 @@ test('Vite+ Node.js versions are found in its old and new folders, and VP_HOME r
   assert.deepEqual(
     onWindows.nodes?.map(node => [node.manager, normalizePath(node.path)]),
     [['vite-plus', windows]],
+  );
+});
+
+test('a Vite+ data folder named twice is scanned once', async () => {
+  const data = '/home/a/.local/share/vite-plus';
+  const files = { [`${data}/js_runtime/node/24.0.0/lib/node_modules/opencode-ai/package.json`]: '{"version":"1.0.0"}' };
+  const found = async (env: NodeJS.ProcessEnv) => (await managedAdapter.scan(context(files, env))).nodes?.length;
+  assert.equal(await found({ PATH: '/usr/bin' }), 1);
+  assert.equal(await found({ PATH: '/usr/bin', VP_DATA_DIR: data }), 1);
+});
+
+test('with two installs of one version, the one the running node sits in is current', () => {
+  const a = { manager: 'nvm', version: 'v24.0.0', path: '/home/a/.nvm/versions/node/v24.0.0' } as const;
+  const b = { manager: 'nvm', version: 'v24.0.0', path: '/home/a/.config/nvm/versions/node/v24.0.0' } as const;
+  const current = { manager: 'nvm', version: 'v24.0.0', path: `${b.path}/bin/node` } as const;
+  const node = { current, installs: [a, b] };
+  assert.deepEqual(
+    [a, b].map(install => isCurrent(install, node)),
+    [false, true],
+  );
+  // A running node outside every install (a link) is matched by manager and version.
+  const linked = { ...node, current: { ...current, path: '/run/link/node' } };
+  assert.deepEqual(
+    [a, b].map(install => isCurrent(install, linked)),
+    [true, true],
   );
 });
 

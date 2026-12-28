@@ -131,11 +131,13 @@ function vitePlusRoots({ env, home, platform }: ScanContext): { data: string; bi
   );
   const base = single(join(local, 'vite-plus'));
   const [customBin] = absolute(env.VP_BIN_DIR);
-  return [
+  const roots = [
     single(join(home, '.vite-plus')),
     ...absolute(env.VP_DATA_DIR).map(data => ({ data, bin: customBin ?? join(data, 'bin') })),
     platform === 'win32' ? { ...base, data: join(base.data, 'data') } : base,
   ];
+  // The same data folder named twice (e.g. `VP_DATA_DIR` set to the default) is one install.
+  return roots.filter((root, index) => roots.findIndex(other => other.data === root.data) === index);
 }
 
 function vitePlusLayouts(context: ScanContext): NodeLayout[] {
