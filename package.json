@@ -41,7 +41,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@types/node": "^22.0.0",
-    "fallow": "^3.59.0",
+    "fallow": "^4.1.0",
     "typescript": "^5.0.0"
   },
   "license": "MIT",

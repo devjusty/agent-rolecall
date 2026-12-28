@@ -8,3 +8,10 @@ minimumReleaseAgeExclude:
   - "@fallow-cli/win32-arm64-msvc@3.59.0"
   - "@fallow-cli/win32-x64-msvc@3.59.0"
   - fallow@3.59.0
+permissions:
+  fallow:
+    skills: [fallow, fallow-setup]
+skills:
+  dirs:
+    - .agents/skills
+    - .claude/skills
