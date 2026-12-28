@@ -22,14 +22,18 @@ export async function versionsFolderInstall(context: ScanContext, app: string, p
   return target === expected && isVersion(version) && (await context.fs.stat(target)).value ? version : undefined;
 }
 
-// Adds the version `findVersion` returns to the adapter's tool, as installed by the tool's own installer.
-export function withNativeVersion(agent: Adapter, findVersion: (context: ScanContext) => Promise<string | undefined>): Adapter {
+// Adds the version `findVersion` returns to the adapter's tool, as installed by `source` (by default the tool's own installer).
+export function withNativeVersion(
+  agent: Adapter,
+  findVersion: (context: ScanContext) => Promise<string | undefined>,
+  source = 'native-installer',
+): Adapter {
   return {
     id: agent.id,
     async scan(context) {
       const [result, version] = await Promise.all([agent.scan(context), findVersion(context)]);
       if (!version) return result;
-      return { ...result, tools: result.tools.map(tool => ({ ...tool, version, installSources: ['native-installer'] })) };
+      return { ...result, tools: result.tools.map(tool => ({ ...tool, version, installSources: [source] })) };
     },
   };
 }

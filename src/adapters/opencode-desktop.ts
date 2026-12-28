@@ -15,7 +15,13 @@ function appDirs({ env, home, platform }: ScanContext): { path: string; names: s
       APPS.map(app => ({ path: join(root, `${app}.app`, 'Contents', 'MacOS'), names: [app] })),
     );
   if (platform === 'win32')
-    return absolute(env.LOCALAPPDATA).flatMap(root => APPS.map(app => ({ path: join(root, 'Programs', app), names: [app] })));
+    // V2 installs `opencode-desktop.exe` under Programs; V1's installer put `OpenCode.exe` straight in %LOCALAPPDATA%.
+    return absolute(env.LOCALAPPDATA).flatMap(root =>
+      APPS.flatMap(app => [
+        { path: join(root, 'Programs', app), names: [app, 'opencode-desktop'] },
+        { path: join(root, app), names: [app] },
+      ]),
+    );
   // The .deb and .rpm put the app at /usr/bin/opencode, the CLI's name, but only they add this link.
   return APPS.map(app => ({ path: join('/opt', app), names: ['ai.opencode', ...ELECTRON_DATA] }));
 }

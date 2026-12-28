@@ -1,4 +1,4 @@
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import type { Component, Evidence, ScanContext } from '../model.js';
 import type { Located, Sink, SkillRule } from './sink.js';
 
@@ -47,14 +47,21 @@ export async function addSkillEntry(context: ScanContext, sink: Sink, path: stri
   sink.capabilities.add('skills');
 }
 
-async function linkStatus(context: ScanContext, target: string, manifest: string): Promise<Status> {
+// Whether `target`, or a folder between it and `root`, is itself a link (a chain, or npm's and pnpm's package links).
+async function crossesLink(context: ScanContext, target: string, root: string): Promise<boolean> {
+  for (let path = target; path === root || path.startsWith(root + sep); path = dirname(path)) {
+    if ((await context.fs.readLink(path)).value !== undefined) return true;
+  }
+  return false;
+}
+
+async function linkStatus(context: ScanContext, target: string, manifest: string, root: string): Promise<Status> {
   if ((await context.fs.stat(target)).value === 'directory') {
     const result = await context.fs.stat(manifest);
     return result.value === 'file' ? 'present' : result.error ? 'unverified' : 'missing';
   }
-  // A target that is itself a link (chain) cannot be verified without following it.
-  const chained = (await context.fs.links(dirname(target))).value?.some(item => item.name === basename(target));
-  return chained ? 'unverified' : 'missing';
+  // A target behind another link cannot be verified without following it.
+  return (await crossesLink(context, target, root)) ? 'unverified' : 'missing';
 }
 
 // Package that owns a link target, read from the path text only: the segment after the last `node_modules`
@@ -101,7 +108,8 @@ export async function addLinkedSkills(
     const target = resolve(dirname(path), link.target);
     const manifest = join(target, 'SKILL.md');
     let status: Status = 'unverified';
-    if (roots.some(root => target === root || target.startsWith(root + sep))) status = await linkStatus(context, target, manifest);
+    const root = roots.find(folder => target === folder || target.startsWith(folder + sep));
+    if (root) status = await linkStatus(context, target, manifest, root);
     else
       sink.findings.push({
         code: 'skill-link-outside-roots',
