@@ -1,6 +1,6 @@
 {
   "name": "agent-rolecall",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Offline inventory of coding agents and curated developer tools",
   "type": "module",
   "bin": {

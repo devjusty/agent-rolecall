@@ -4,6 +4,8 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-28
+
 ### Added
 
 - **Node.js in `--audit`:** the full terminal report now shows which Node.js runs the scan and the version manager it comes from, then every version that nvm, fnm, mise, asdf, nodenv, nvm-windows, Vite+ and Volta keep, with the known tools npm put in each, and whether the manager itself was found. JSON always has this in a new `node` field; `schemaVersion` does not change.
@@ -14,7 +16,6 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 - **`package-not-on-path`** names the Node.js version running the scan, and its suggested fix also mentions removing the old copy.
 - **Windows:** paths in the home folder are now shortened to `~` in the terminal, as on macOS and Linux.
-
 - **README:** scan scope now includes parent folders up to the repository root for tools that look upward; disk-read package sources, symlink exceptions, footprint-only agents, and which formats print full home paths match the scanner.
 
 ### Fixed
@@ -133,7 +134,8 @@ First public release: a read-only, offline scanner that inventories the coding a
 
 - Never executes discovered agent code; does not follow symlinks; reads only known locations with bounded file sizes and listings; redacts URLs, tokens, `.env` paths and command-like strings from reports. See [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/devjusty/agent-rolecall/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/devjusty/agent-rolecall/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/devjusty/agent-rolecall/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/devjusty/agent-rolecall/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/devjusty/agent-rolecall/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/devjusty/agent-rolecall/releases/tag/v0.1.0
