@@ -2,9 +2,10 @@ import { audit, mergeFindings } from './audit.js';
 import { catalog } from './catalog.js';
 import { compare } from './comparison.js';
 import { evidenceBasis, pathDirectories } from './fs.js';
+import { linkTargets } from './link-targets.js';
 import type { Adapter, AdapterFinding, NodeInstall, Report, ScanContext, Tool } from './model.js';
 import { leftoverFindings, nodeReport } from './node-current.js';
-import { hasLauncher, offPathPackages } from './node-label.js';
+import { hasLauncher, isOffPath, offPathPackages } from './node-label.js';
 import { sanitizeReport } from './redact.js';
 import { suggestions } from './suggestions.js';
 
@@ -44,9 +45,28 @@ function merge(tools: Map<string, Tool>, versions: Map<string, Set<string>>, inc
 // The version of a tool whose launcher was found, when its npm packages are all copies that are not on PATH: the one its
 // other sources agree on, if any.
 function launcherVersion(tool: Tool, found: Tool[]): string | undefined {
-  const others = found.filter(item => item.id === tool.id && !item.evidence.some(source => source.node?.active === false));
+  const others = found.filter(item => item.id === tool.id && !item.evidence.some(source => isOffPath(source.node)));
   const versions = new Set(others.flatMap(item => item.version ?? []));
   return versions.size === 1 ? [...versions][0] : undefined;
+}
+
+// The Node.js install folder an npm package sits in: `<install>/lib/node_modules/<name>`, or on Windows
+// `<install>\node_modules\<name>`.
+const installFolder = (packagePath: string): string | undefined => /^(.*?)[\\/](?:lib[\\/])?node_modules[\\/]/.exec(packagePath)?.[1];
+
+// A launcher on PATH that is a link into an off-PATH Node.js install belongs to that install, not to another copy of
+// the tool. Link targets are read as text, never opened.
+async function claimLaunchers(context: ScanContext, tool: Tool): Promise<void> {
+  const packages = offPathPackages(tool);
+  if (!packages.length) return;
+  const launchers = tool.evidence.filter(item => item.kind === 'executable');
+  const windows = context.platform === 'win32';
+  const key = (path: string) => (windows ? path.replaceAll('\\', '/').toLowerCase() : path);
+  const targets = (await Promise.all(launchers.map(launcher => linkTargets(context, launcher.path)))).flat().map(key);
+  for (const item of packages) {
+    const install = installFolder(item.path);
+    if (install && targets.some(target => target.startsWith(`${key(install)}/`))) item.node.linked = true;
+  }
 }
 
 // What is known about a tool only once every detector has run.
@@ -89,6 +109,7 @@ export async function scan(context: ScanContext, adapters: Adapter[]): Promise<R
       message: 'All detectors failed; inventory is incomplete',
     });
   const ordered = [...tools.values()].sort((a, b) => a.id.localeCompare(b.id));
+  for (const tool of ordered) await claimLaunchers(context, tool);
   for (const tool of ordered) finish(tool, found);
   const node = await nodeReport(context, nodes);
   findings.push(...leftoverFindings(node));

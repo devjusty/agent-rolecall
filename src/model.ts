@@ -16,6 +16,8 @@ export type NodeOrigin = {
   manager: 'system' | 'nvm' | 'fnm' | 'mise' | 'asdf' | 'nodenv' | 'nvm-windows' | 'vite-plus' | 'volta';
   version?: string;
   active?: boolean;
+  // A launcher found on PATH links into this install, so its global bin folder is not on PATH but the tool is reachable.
+  linked?: boolean;
 };
 
 export type NodeManager = NodeOrigin['manager'] | 'pnpm' | 'proto' | 'homebrew' | 'scoop' | 'winget' | 'nix' | 'snap';

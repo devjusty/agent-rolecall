@@ -1,8 +1,7 @@
-import { basename, dirname, isAbsolute, join, resolve, win32 } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { pathDirectories } from '../fs.js';
+import { linkTargets } from '../link-targets.js';
 import type { ScanContext } from '../model.js';
-
-const MAX_LINK_HOPS = 2;
 
 // Folders on PATH, looked up by path: resolved, and case-insensitive on Windows, where `C:\Users\A` and `c:\users\a`
 // name the same folder.
@@ -31,18 +30,4 @@ export async function installsOnPath(context: ScanContext): Promise<OnPath | und
     }
   }
   return { has: path => found.has(key(path)) };
-}
-
-// The chain of link targets starting at `path`, empty when `path` is not a link.
-async function linkTargets(context: ScanContext, path: string): Promise<string[]> {
-  const targets: string[] = [];
-  let current = path;
-  for (let hop = 0; hop < MAX_LINK_HOPS; hop++) {
-    const target = (await context.fs.readLink(current)).value;
-    if (target === undefined) break;
-    const absolute = context.platform === 'win32' ? win32.isAbsolute(target) : isAbsolute(target);
-    current = absolute ? target : join(dirname(current), target);
-    targets.push(current);
-  }
-  return targets;
 }

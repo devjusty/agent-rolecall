@@ -105,7 +105,7 @@ For these managers, `active` says whether that version's global bin folder is on
 
 When every Node.js install holding a tool's npm package is known not to be on `PATH`, and no launcher for the tool was found on `PATH`, a `package-not-on-path` finding (`info`) names those versions, for example `Installed with npm only in Node.js installs whose global bin folder is not on PATH (nvm v18.19.0)`.
 
-When a launcher was found, it belongs to another install, so such a package is an extra copy: its version is not shown as the tool's, and an `extra-package-copy` finding (`info`) names it. When the other install's source is known too, `duplicate-install` says so instead.
+When a launcher was found, it belongs to another install (unless it is a link into that same Node.js install, which marks the package `linked` and reports nothing), so such a package is an extra copy: its version is not shown as the tool's, and an `extra-package-copy` finding (`info`) names it. When the other install's source is known too, `duplicate-install` says so instead.
 
 ### Which Node.js is in use
 
