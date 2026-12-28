@@ -12,6 +12,7 @@
     "zones": [
       { "name": "cli", "patterns": ["src/cli.ts"] },
       { "name": "bin", "patterns": ["bin/**"] },
+      { "name": "registry", "patterns": ["src/registry.ts"] },
       { "name": "adapters", "patterns": ["src/adapters/**"] },
       { "name": "sources", "patterns": ["src/sources/**"] },
       { "name": "render", "patterns": ["src/render/**"] },
@@ -21,9 +22,11 @@
         "patterns": [
           "src/audit.ts",
           "src/catalog.ts",
+          "src/comparison.ts",
           "src/duplicates.ts",
           "src/fs.ts",
           "src/model.ts",
+          "src/node-label.ts",
           "src/probe.ts",
           "src/redact.ts",
           "src/scan.ts",
@@ -34,7 +37,8 @@
     ],
     "rules": [
       { "from": "bin", "allow": ["cli"] },
-      { "from": "cli", "allow": ["adapters", "sources", "render", "core"] },
+      { "from": "cli", "allow": ["registry", "render", "core"] },
+      { "from": "registry", "allow": ["adapters", "sources", "core"] },
       { "from": "adapters", "allow": ["adapters", "core"] },
       { "from": "sources", "allow": ["sources", "core"] },
       { "from": "render", "allow": ["render", "core"] },
@@ -44,6 +48,8 @@
     "coverage": { "requireAllFiles": true }
   },
   "rules": {
-    "boundary-violation": "error"
+    "boundary-violation": "error",
+    "boundary-coverage": "error",
+    "boundary-call-violation": "error"
   }
 }

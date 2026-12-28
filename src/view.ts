@@ -1,5 +1,5 @@
-import { compare } from './audit.js';
 import { catalog } from './catalog.js';
+import { compare } from './comparison.js';
 import type { Component, Finding, Report, Tool } from './model.js';
 
 // Focus flags narrow a finished report to part of the inventory, in every output format.

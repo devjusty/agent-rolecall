@@ -1,5 +1,6 @@
-import { audit, compare, mergeFindings } from './audit.js';
+import { audit, mergeFindings } from './audit.js';
 import { catalog } from './catalog.js';
+import { compare } from './comparison.js';
 import { evidenceBasis, pathDirectories } from './fs.js';
 import type { Adapter, AdapterFinding, Report, ScanContext, Tool } from './model.js';
 import { sanitizeReport } from './redact.js';

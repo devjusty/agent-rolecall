@@ -1,10 +1,6 @@
 import { duplicateFindings } from './duplicates.js';
-import type { AdapterFinding, Comparison, Evidence, Finding, NodeOrigin, Tool } from './model.js';
-
-// `nvm v18.19.0`, or `system` for the probed npm.
-export function nodeLabel(node: NodeOrigin): string {
-  return node.version ? `${node.manager} ${node.version}` : node.manager;
-}
+import type { AdapterFinding, Evidence, Finding, NodeOrigin, Tool } from './model.js';
+import { nodeLabel } from './node-label.js';
 
 // A tool installed with npm only in Node.js installs whose global bin folder is not on PATH, and with no launcher found.
 function notOnPath(tool: Tool): AdapterFinding | undefined {
@@ -97,25 +93,4 @@ export function mergeFindings(findings: AdapterFinding[]): Finding[] {
   }
   const order = (f: Finding) => `${f.toolIds?.[0] ?? ''}:${f.code}:${f.path ?? ''}`;
   return [...merged.values()].sort((a, b) => order(a).localeCompare(order(b)));
-}
-
-const count = (findings: Finding[], id: string, severity: Finding['severity']) =>
-  findings.filter(finding => finding.toolIds?.includes(id) && finding.severity === severity).length;
-
-export function compare(tools: Tool[], findings: Finding[]): Comparison {
-  return {
-    tools: tools
-      .map(tool => ({
-        id: tool.id,
-        installed: tool.installed,
-        footprint: tool.footprint,
-        capabilities: [...tool.capabilities].sort(),
-        findings: {
-          info: count(findings, tool.id, 'info'),
-          warning: count(findings, tool.id, 'warning'),
-          error: count(findings, tool.id, 'error'),
-        },
-      }))
-      .sort((a, b) => a.id.localeCompare(b.id)),
-  };
 }
