@@ -47,6 +47,7 @@ import { createReadonlyFs } from '../src/fs.js';
 import type { Adapter, Report, ScanContext, Tool } from '../src/model.js';
 import { renderTerminal } from '../src/render/terminal.js';
 import { scan } from '../src/scan.js';
+import { homebrewAdapter as homebrew } from '../src/sources/homebrew.js';
 import { makeTempDir } from './helpers.js';
 
 function toolOf(report: Report, id: string): Tool {
@@ -2064,6 +2065,46 @@ test('Caveman detected from caveman executable', async () =>
     assert.deepEqual(toolStates(installed.tools), [['caveman', true, false]]);
     assert.equal(installed.tools[0].category, 'developer-tool');
     assert.equal(installed.tools[0].evidence[0].path, join(bin, 'caveman'));
+  }));
+
+test('Fabric merges Homebrew and both executable paths', async () =>
+  fixture(async ctx => {
+    const empty = await scan(ctx, [homebrew, generic]);
+    assert.equal(
+      empty.tools.some(tool => tool.id === 'fabric'),
+      false,
+    );
+
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    for (const name of ['fabric', 'fabric-ai']) {
+      await writeFile(join(bin, name), '');
+      await chmod(join(bin, name), 0o755);
+    }
+    const installed = await scan(
+      {
+        ...ctx,
+        env: { PATH: bin },
+        probe: {
+          async run() {
+            return {
+              stdout: JSON.stringify({
+                formulae: [{ name: 'fabric-ai', installed: [{ version: '1.0.0' }] }],
+                casks: [],
+              }),
+            };
+          },
+        },
+      },
+      [homebrew, generic],
+    );
+    const tool = toolOf(installed, 'fabric');
+    assert.equal(tool.installed, true);
+    assert.deepEqual(tool.installSources, ['homebrew']);
+    assert.deepEqual(
+      tool.evidence.filter(evidence => evidence.kind === 'executable').map(evidence => evidence.path),
+      [join(bin, 'fabric'), join(bin, 'fabric-ai')],
+    );
   }));
 
 test('GSD Core finds its Claude manifest under an absolute CLAUDE_CONFIG_DIR', async () =>
