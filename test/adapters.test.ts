@@ -2107,6 +2107,62 @@ test('Fabric merges Homebrew and both executable paths', async () =>
     );
   }));
 
+test('Promptfoo detects its executable, ignores pf and merges Homebrew evidence', async () =>
+  fixture(async ctx => {
+    const empty = await scan(ctx, [homebrew, generic]);
+    assert.equal(
+      empty.tools.some(tool => tool.id === 'promptfoo'),
+      false,
+    );
+
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'pf'), '');
+    await chmod(join(bin, 'pf'), 0o755);
+    const aliasOnly = await scan({ ...ctx, env: { PATH: bin } }, [generic]);
+    assert.equal(
+      aliasOnly.tools.some(tool => tool.id === 'promptfoo'),
+      false,
+    );
+
+    await writeFile(join(bin, 'promptfoo'), '');
+    await chmod(join(bin, 'promptfoo'), 0o755);
+    const executableOnly = await scan({ ...ctx, env: { PATH: bin } }, [generic]);
+    const executableTools = executableOnly.tools.filter(tool => tool.id === 'promptfoo');
+    assert.equal(executableTools.length, 1);
+    assert.equal(executableTools[0].installed, true);
+    assert.deepEqual(
+      executableTools[0].evidence.filter(evidence => evidence.kind === 'executable').map(evidence => evidence.path),
+      [join(bin, 'promptfoo')],
+    );
+
+    const combined = await scan(
+      {
+        ...ctx,
+        env: { PATH: bin },
+        probe: {
+          async run() {
+            return {
+              stdout: JSON.stringify({
+                formulae: [{ name: 'promptfoo', installed: [{ version: '1.0.0' }] }],
+                casks: [],
+              }),
+            };
+          },
+        },
+      },
+      [homebrew, generic],
+    );
+    const combinedTools = combined.tools.filter(tool => tool.id === 'promptfoo');
+    assert.equal(combinedTools.length, 1);
+    assert.equal(combinedTools[0].installed, true);
+    assert.deepEqual(combinedTools[0].installSources, ['homebrew']);
+    assert.deepEqual(
+      combinedTools[0].evidence.filter(evidence => evidence.kind === 'executable').map(evidence => evidence.path),
+      [join(bin, 'promptfoo')],
+    );
+  }));
+
 test('GSD Core finds its Claude manifest under an absolute CLAUDE_CONFIG_DIR', async () =>
   fixture(async ctx => {
     const dir = join(ctx.home, 'claude-alt');
