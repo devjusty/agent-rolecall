@@ -4,6 +4,10 @@ All notable changes to agent-rolecall are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Caveman:** the npm/pnpm package `@caveman-ai/cli` and `caveman` executable are now detected as a developer tool.
+
 ## [0.1.3] - 2026-12-28
 
 ### Added
