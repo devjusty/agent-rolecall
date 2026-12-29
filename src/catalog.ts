@@ -147,6 +147,13 @@ export const catalog: CatalogEntry[] = [
     executables: ['caveman'],
   },
   {
+    id: 'fabric',
+    name: 'Fabric',
+    category: 'developer-tool',
+    packages: { 'homebrew-formula': ['fabric-ai'] },
+    executables: ['fabric', 'fabric-ai'],
+  },
+  {
     id: 'fallow',
     name: 'Fallow',
     category: 'developer-tool',

@@ -136,6 +136,34 @@ test('Caveman package metadata maps npm and pnpm package', async () => {
   assert.deepEqual(report.tools[0].installSources, ['npm', 'pnpm']);
 });
 
+test('Fabric package metadata maps only its Homebrew formula', async () => {
+  assert.equal(classify('homebrew-formula', 'fabric-ai')?.id, 'fabric');
+  assert.equal(classify('homebrew-formula', 'fabric'), undefined);
+  assert.equal(classify('homebrew-cask', 'fabric-ai'), undefined);
+  assert.equal(classify('npm', 'fabric-ai'), undefined);
+  assert.equal(classify('pnpm', 'fabric-ai'), undefined);
+  const entry = catalog.find(candidate => candidate.id === 'fabric');
+  assert.equal(entry?.category, 'developer-tool');
+  assert.deepEqual(entry?.packages, { 'homebrew-formula': ['fabric-ai'] });
+  assert.deepEqual(entry?.executables, ['fabric', 'fabric-ai']);
+
+  const report = await scan(
+    context({
+      homebrew: JSON.stringify({
+        formulae: [{ name: 'fabric-ai', installed: [{ version: '1.0.0' }] }],
+        casks: [],
+      }),
+    }),
+    [homebrew],
+  );
+  assert.deepEqual(
+    report.tools.map(tool => tool.id),
+    ['fabric'],
+  );
+  assert.equal(report.tools[0].installed, true);
+  assert.deepEqual(report.tools[0].installSources, ['homebrew']);
+});
+
 test('Crush package metadata maps only its formula and scoped npm package', async () => {
   assert.equal(classify('homebrew-formula', 'crush')?.id, 'crush');
   assert.equal(classify('npm', '@charmland/crush')?.id, 'crush');
