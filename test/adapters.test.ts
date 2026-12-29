@@ -47,6 +47,7 @@ import { createReadonlyFs } from '../src/fs.js';
 import type { Adapter, Report, ScanContext, Tool } from '../src/model.js';
 import { renderTerminal } from '../src/render/terminal.js';
 import { scan } from '../src/scan.js';
+import { homebrewAdapter as homebrew } from '../src/sources/homebrew.js';
 import { makeTempDir } from './helpers.js';
 
 function toolOf(report: Report, id: string): Tool {
@@ -2051,6 +2052,115 @@ test('Beads detected from project .beads, BEADS_DIR and bd executable', async ()
     await chmod(join(bin, 'bd'), 0o755);
     const installed = await scan({ ...ctx, env: { PATH: bin } }, [beads, generic]);
     assert.deepEqual(toolStates(installed.tools), [['beads', true, true]]);
+  }));
+
+test('Caveman detected from caveman executable', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    assert.deepEqual(toolStates((await scan(ctx, [generic])).tools), []);
+    await writeFile(join(bin, 'caveman'), '');
+    await chmod(join(bin, 'caveman'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [generic]);
+    assert.deepEqual(toolStates(installed.tools), [['caveman', true, false]]);
+    assert.equal(installed.tools[0].category, 'developer-tool');
+    assert.equal(installed.tools[0].evidence[0].path, join(bin, 'caveman'));
+  }));
+
+test('Fabric merges Homebrew and both executable paths', async () =>
+  fixture(async ctx => {
+    const empty = await scan(ctx, [homebrew, generic]);
+    assert.equal(
+      empty.tools.some(tool => tool.id === 'fabric'),
+      false,
+    );
+
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    for (const name of ['fabric', 'fabric-ai']) {
+      await writeFile(join(bin, name), '');
+      await chmod(join(bin, name), 0o755);
+    }
+    const installed = await scan(
+      {
+        ...ctx,
+        env: { PATH: bin },
+        probe: {
+          async run() {
+            return {
+              stdout: JSON.stringify({
+                formulae: [{ name: 'fabric-ai', installed: [{ version: '1.0.0' }] }],
+                casks: [],
+              }),
+            };
+          },
+        },
+      },
+      [homebrew, generic],
+    );
+    const tool = toolOf(installed, 'fabric');
+    assert.equal(tool.installed, true);
+    assert.deepEqual(tool.installSources, ['homebrew']);
+    assert.deepEqual(
+      tool.evidence.filter(evidence => evidence.kind === 'executable').map(evidence => evidence.path),
+      [join(bin, 'fabric'), join(bin, 'fabric-ai')],
+    );
+  }));
+
+test('Promptfoo detects its executable, ignores pf and merges Homebrew evidence', async () =>
+  fixture(async ctx => {
+    const empty = await scan(ctx, [homebrew, generic]);
+    assert.equal(
+      empty.tools.some(tool => tool.id === 'promptfoo'),
+      false,
+    );
+
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    await writeFile(join(bin, 'pf'), '');
+    await chmod(join(bin, 'pf'), 0o755);
+    const aliasOnly = await scan({ ...ctx, env: { PATH: bin } }, [generic]);
+    assert.equal(
+      aliasOnly.tools.some(tool => tool.id === 'promptfoo'),
+      false,
+    );
+
+    await writeFile(join(bin, 'promptfoo'), '');
+    await chmod(join(bin, 'promptfoo'), 0o755);
+    const executableOnly = await scan({ ...ctx, env: { PATH: bin } }, [generic]);
+    const executableTools = executableOnly.tools.filter(tool => tool.id === 'promptfoo');
+    assert.equal(executableTools.length, 1);
+    assert.equal(executableTools[0].installed, true);
+    assert.deepEqual(
+      executableTools[0].evidence.filter(evidence => evidence.kind === 'executable').map(evidence => evidence.path),
+      [join(bin, 'promptfoo')],
+    );
+
+    const combined = await scan(
+      {
+        ...ctx,
+        env: { PATH: bin },
+        probe: {
+          async run() {
+            return {
+              stdout: JSON.stringify({
+                formulae: [{ name: 'promptfoo', installed: [{ version: '1.0.0' }] }],
+                casks: [],
+              }),
+            };
+          },
+        },
+      },
+      [homebrew, generic],
+    );
+    const combinedTools = combined.tools.filter(tool => tool.id === 'promptfoo');
+    assert.equal(combinedTools.length, 1);
+    assert.equal(combinedTools[0].installed, true);
+    assert.deepEqual(combinedTools[0].installSources, ['homebrew']);
+    assert.deepEqual(
+      combinedTools[0].evidence.filter(evidence => evidence.kind === 'executable').map(evidence => evidence.path),
+      [join(bin, 'promptfoo')],
+    );
   }));
 
 test('GSD Core finds its Claude manifest under an absolute CLAUDE_CONFIG_DIR', async () =>

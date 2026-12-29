@@ -140,6 +140,20 @@ export const catalog: CatalogEntry[] = [
     executables: ['coderabbit'],
   },
   {
+    id: 'caveman',
+    name: 'Caveman',
+    category: 'developer-tool',
+    packages: { npm: ['@caveman-ai/cli'], pnpm: ['@caveman-ai/cli'] },
+    executables: ['caveman'],
+  },
+  {
+    id: 'fabric',
+    name: 'Fabric',
+    category: 'developer-tool',
+    packages: { 'homebrew-formula': ['fabric-ai'] },
+    executables: ['fabric', 'fabric-ai'],
+  },
+  {
     id: 'fallow',
     name: 'Fallow',
     category: 'developer-tool',
@@ -152,6 +166,13 @@ export const catalog: CatalogEntry[] = [
     category: 'developer-tool',
     packages: { npm: ['impeccable'], pnpm: ['impeccable'] },
     executables: ['impeccable'],
+  },
+  {
+    id: 'promptfoo',
+    name: 'Promptfoo',
+    category: 'developer-tool',
+    packages: { 'homebrew-formula': ['promptfoo'], npm: ['promptfoo'], pnpm: ['promptfoo'] },
+    executables: ['promptfoo'],
   },
   {
     id: 'claude-code',
