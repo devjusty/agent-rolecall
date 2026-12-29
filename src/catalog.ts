@@ -168,6 +168,13 @@ export const catalog: CatalogEntry[] = [
     executables: ['impeccable'],
   },
   {
+    id: 'promptfoo',
+    name: 'Promptfoo',
+    category: 'developer-tool',
+    packages: { 'homebrew-formula': ['promptfoo'], npm: ['promptfoo'], pnpm: ['promptfoo'] },
+    executables: ['promptfoo'],
+  },
+  {
     id: 'claude-code',
     name: 'Claude Code',
     category: 'agent',
