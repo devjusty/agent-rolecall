@@ -1,0 +1,97 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Agent Rolecall",
+  "colors": {
+    "primary": "#4F46E5",
+    "light": "#6366F1",
+    "dark": "#4338CA"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": [
+          "overview"
+        ]
+      },
+      {
+        "group": "Inventory",
+        "pages": [
+          "agents",
+          "developer-tools",
+          "skills",
+          "mcp",
+          "lsp",
+          "package-managers"
+        ]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "security",
+          "changelog"
+        ]
+      },
+      {
+        "group": "Development",
+        "pages": [
+          "contributing-agent-guide",
+          "development/contributing",
+          "development/releasing",
+          "development/roadmap",
+          "development/interactive-cli-options"
+        ]
+      },
+      {
+        "group": "Design specs",
+        "pages": [
+          "specs/2026-12-18-agent-inventory-design",
+          "specs/2026-12-18-fx-crush-inventory-design",
+          "specs/2026-12-18-managed-node-sources-design",
+          "specs/2026-12-18-mcp-inventory-design",
+          "specs/2026-12-18-readme-expansion-design",
+          "specs/2026-12-19-fallow-detection-design",
+          "specs/2026-12-19-lsp-inventory-design",
+          "specs/2026-12-19-managed-node-sources-design",
+          "specs/2026-12-20-focus-flags-design",
+          "specs/2026-12-23-developer-tooling-roadmap-design",
+          "specs/2026-12-23-npm-node-origin-design",
+          "specs/2026-12-27-more-findings-design",
+          "specs/2026-12-27-warp-detection-design"
+        ]
+      },
+      {
+        "group": "Implementation plans",
+        "pages": [
+          "plans/2026-12-18-agent-inventory-mvp",
+          "plans/2026-12-18-fx-crush-inventory",
+          "plans/2026-12-18-managed-node-sources",
+          "plans/2026-12-18-mcp-inventory-worktree-copy",
+          "plans/2026-12-18-mcp-inventory",
+          "plans/2026-12-18-readme-expansion",
+          "plans/2026-12-19-agent-docs-fallow-worktree-copy",
+          "plans/2026-12-19-agent-docs",
+          "plans/2026-12-19-fallow-detection",
+          "plans/2026-12-19-lsp-inventory",
+          "plans/2026-12-19-managed-node-sources",
+          "plans/2026-12-20-focus-flags",
+          "plans/2026-12-23-developer-tooling-roadmap",
+          "plans/2026-12-27-more-findings",
+          "plans/2026-12-27-warp-detection"
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/devjusty/agent-rolecall"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/devjusty/agent-rolecall"
+    }
+  }
+}
