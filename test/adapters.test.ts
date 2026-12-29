@@ -2053,6 +2053,19 @@ test('Beads detected from project .beads, BEADS_DIR and bd executable', async ()
     assert.deepEqual(toolStates(installed.tools), [['beads', true, true]]);
   }));
 
+test('Caveman detected from caveman executable', async () =>
+  fixture(async ctx => {
+    const bin = join(ctx.home, 'bin');
+    await mkdir(bin);
+    assert.deepEqual(toolStates((await scan(ctx, [generic])).tools), []);
+    await writeFile(join(bin, 'caveman'), '');
+    await chmod(join(bin, 'caveman'), 0o755);
+    const installed = await scan({ ...ctx, env: { PATH: bin } }, [generic]);
+    assert.deepEqual(toolStates(installed.tools), [['caveman', true, false]]);
+    assert.equal(installed.tools[0].category, 'developer-tool');
+    assert.equal(installed.tools[0].evidence[0].path, join(bin, 'caveman'));
+  }));
+
 test('GSD Core finds its Claude manifest under an absolute CLAUDE_CONFIG_DIR', async () =>
   fixture(async ctx => {
     const dir = join(ctx.home, 'claude-alt');

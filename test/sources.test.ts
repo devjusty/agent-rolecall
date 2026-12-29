@@ -111,6 +111,31 @@ test('Fallow package metadata maps npm and pnpm only', async () => {
   assert.deepEqual(report.tools[0].installSources, ['npm', 'pnpm']);
 });
 
+test('Caveman package metadata maps npm and pnpm package', async () => {
+  assert.equal(classify('npm', '@caveman-ai/cli')?.id, 'caveman');
+  assert.equal(classify('pnpm', '@caveman-ai/cli')?.id, 'caveman');
+  assert.equal(classify('npm', 'caveman'), undefined);
+  assert.equal(classify('pnpm', 'caveman'), undefined);
+  const entry = catalog.find(candidate => candidate.id === 'caveman');
+  assert.equal(entry?.category, 'developer-tool');
+  assert.deepEqual(entry?.packages, { npm: ['@caveman-ai/cli'], pnpm: ['@caveman-ai/cli'] });
+  assert.deepEqual(entry?.executables, ['caveman']);
+
+  const report = await scan(
+    context({
+      npm: JSON.stringify({ dependencies: { '@caveman-ai/cli': { version: '5.1.0' } } }),
+      pnpm: JSON.stringify([{ dependencies: [{ name: '@caveman-ai/cli', version: '5.1.0' }] }]),
+    }),
+    [npm, pnpm],
+  );
+  assert.deepEqual(
+    report.tools.map(tool => tool.id),
+    ['caveman'],
+  );
+  assert.equal(report.tools[0].installed, true);
+  assert.deepEqual(report.tools[0].installSources, ['npm', 'pnpm']);
+});
+
 test('Crush package metadata maps only its formula and scoped npm package', async () => {
   assert.equal(classify('homebrew-formula', 'crush')?.id, 'crush');
   assert.equal(classify('npm', '@charmland/crush')?.id, 'crush');

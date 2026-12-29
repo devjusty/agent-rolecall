@@ -140,6 +140,13 @@ export const catalog: CatalogEntry[] = [
     executables: ['coderabbit'],
   },
   {
+    id: 'caveman',
+    name: 'Caveman',
+    category: 'developer-tool',
+    packages: { npm: ['@caveman-ai/cli'], pnpm: ['@caveman-ai/cli'] },
+    executables: ['caveman'],
+  },
+  {
     id: 'fallow',
     name: 'Fallow',
     category: 'developer-tool',
